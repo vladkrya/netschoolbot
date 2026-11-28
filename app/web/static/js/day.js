@@ -10,7 +10,7 @@
 'use strict';
 
 import {
-  $, banner, addDays, api, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf,
+  $, banner, addDays, api, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf, initData, tg, openExternal,
   parseIso, plural, showFailure, showLoading, skeleton, state, WEEKDAYS, WEEKDAYS_FULL, weekdayIndex, weekOffsetOf, stillMotion,
 } from './core.js';
 import { ICONS } from './icons.js';
@@ -307,31 +307,52 @@ function daySummary(lessons) {
 }
 
 let ogePromoRequest;
-let ogeAccountNo = null;
+let showOgePromo = false;
+let openingOgePromo = false;
 
 function loadOgePromo() {
   if (!state.profile || state.profile.readonly || ogePromoRequest) return;
   ogePromoRequest = api('/api/student-class')
     .then(({ data }) => {
       const number = data?.account_no;
-      if (Number.isSafeInteger(number) && number > 0 && /^\s*[89](?![0-9])/.test(data?.name ?? '')) {
-        ogeAccountNo = number;
+      if (Number.isInteger(number) && number >= 10000 && number <= 99999 && /^\s*[89](?![0-9])/.test(data?.name ?? '')) {
+        showOgePromo = true;
       }
-      if (ogeAccountNo && state.tab === 'day' && renderedDayDate === state.date) renderDay(true);
+      if (showOgePromo && state.tab === 'day' && renderedDayDate === state.date) renderDay(true);
     })
     .catch(() => { ogePromoRequest = undefined; });
 }
+
+document.addEventListener('click', async (event) => {
+  if (!event.target.closest('[data-oge-promo]') || state.profile?.readonly || openingOgePromo) return;
+  openingOgePromo = true;
+  const telegram = initData && tg?.openLink;
+  let tab;
+  try {
+    tab = telegram ? null : window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    const { data } = await api('/api/sdam-link', { method: 'POST' });
+    if (tab && !tab.closed) tab.location.replace(data.url);
+    else if (telegram) openExternal(data.url);
+    else location.assign(data.url);
+  } catch {
+    tab?.close();
+    banner('Не удалось открыть Сдам. Попробуйте ещё раз.', true);
+  } finally {
+    openingOgePromo = false;
+  }
+});
 
 window.addEventListener('netschool:profile', () => {
   if (state.tab === 'day' && renderedDayDate) loadOgePromo();
 });
 
 function ogePromoHtml() {
-  if (!ogeAccountNo || state.profile?.readonly) return '';
-  return `<a class="oge-promo" href="https://sdam.colave.ru/?sgoshka&amp;sgoshka_id=${ogeAccountNo}" target="_blank" rel="noopener noreferrer">
+  if (!showOgePromo || state.profile?.readonly) return '';
+  return `<button type="button" class="oge-promo" data-oge-promo>
     <span>Новинка в СГОшке: бесплатные тренажёры для подготовки к ОГЭ</span>
     <span class="oge-promo-arrow" aria-hidden="true">↗</span>
-  </a>`;
+  </button>`;
 }
 
 let renderedKey = '';

@@ -2941,6 +2941,9 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .oge-promo {
   --oge-gradient: linear-gradient(90deg, #294274, #563592);
   display: flex;
+  width: 100%;
+  border: 0;
+  text-align: start;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

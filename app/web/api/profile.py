@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import hmac
+import os
+import re
+import secrets
+import time
 from dataclasses import asdict, replace
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
@@ -264,6 +271,31 @@ async def student_class(request: web.Request) -> web.Response:
         "name": name, "label": formatting.class_label(name),
         "account_no": await app.accounts.number(user.telegram_id),
     }})
+
+
+@routes.post("/api/sdam-link")
+async def sdam_link(request: web.Request) -> web.Response:
+    app, user = context(request), current_user(request)
+    secret = os.environ.get("SDAM_SGOSHKA_SECRET", "")
+    if len(secret) < 32:
+        return json_error("Вход в Сдам временно недоступен", status=503)
+
+    account_no = str(await app.accounts.number(user.telegram_id))
+    if not re.fullmatch(r"[0-9]{5}", account_no):
+        return json_error("Для входа в Сдам нужен пятизначный номер аккаунта", status=403)
+
+    stamp = str(int(time.time()))
+    nonce = secrets.token_urlsafe(24)
+    message = f"sdam-sgoshka-v1\n{account_no}\n{stamp}\n{nonce}"
+    signature = hmac.new(secret.encode(), message.encode(), hashlib.sha256).hexdigest()
+    query = urlencode({
+        "sgoshka_id": account_no, "sgoshka_ts": stamp,
+        "sgoshka_nonce": nonce, "sgoshka_sig": signature,
+    })
+    return web.json_response(
+        {"ok": True, "data": {"url": f"https://sdam.colave.ru/?sgoshka&{query}"}},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @routes.get("/api/pwa-link")

@@ -1896,6 +1896,41 @@ class TestSecurityHeaders:
         assert 'POST' in bridge.headers['Access-Control-Allow-Methods']
 
 
+class TestSdamLink:
+    async def test_signed_link_uses_session_account_and_fresh_nonce(self, client, token, app_context, monkeypatch):
+        import hmac
+        from urllib.parse import parse_qs, urlsplit
+
+        secret = "test-secret" * 4
+        monkeypatch.setenv("SDAM_SGOSHKA_SECRET", secret)
+        account = str(await app_context.accounts.number(1))
+        nonces = set()
+        for _ in range(2):
+            response = await client.post(
+                f"{BASE}/api/sdam-link", params={"token": token}, json={"sgoshka_id": "99999"},
+            )
+            assert response.status == 200
+            assert response.headers["Cache-Control"] == "no-store"
+            url = urlsplit((await response.json())["data"]["url"])
+            assert (url.scheme, url.netloc, url.path) == ("https", "sdam.colave.ru", "/")
+            assert url.query.startswith("sgoshka&")
+            query = parse_qs(url.query)
+            assert query["sgoshka_id"] == [account]
+            stamp, = query["sgoshka_ts"]
+            nonce, = query["sgoshka_nonce"]
+            message = f"sdam-sgoshka-v1\n{account}\n{stamp}\n{nonce}"
+            assert query["sgoshka_sig"] == [hmac.digest(secret.encode(), message.encode(), "sha256").hex()]
+            assert len(nonce) >= 24
+            nonces.add(nonce)
+        assert len(nonces) == 2
+
+    async def test_requires_session_and_secret(self, client, token, monkeypatch):
+        monkeypatch.delenv("SDAM_SGOSHKA_SECRET", raising=False)
+        url = f"{BASE}/api/sdam-link"
+        assert (await client.post(url)).status == 401
+        assert (await client.post(url, params={"token": token})).status == 503
+
+
 class TestStudentClass:
     async def test_class_is_cached_and_survives_school_outage(self, client, token, app_context, monkeypatch):
         calls = []
