@@ -274,7 +274,9 @@ def lessons_from_day(day: Any, *, today: dt.date | None = None) -> list[Lesson]:
     return lessons
 
 
-def diary_days(days: list[Any], *, today: dt.date | None = None) -> list[DiaryDay]:
+def diary_days(
+    days: list[Any], *, today: dt.date | None = None, only_current_homework: bool = True
+) -> list[DiaryDay]:
     """Собрать дни дневника: расписание, оценки и домашние задания."""
     result: list[DiaryDay] = []
     for day in days:
@@ -286,7 +288,7 @@ def diary_days(days: list[Any], *, today: dt.date | None = None) -> list[DiaryDa
                 day=day_date,
                 lessons=lessons_from_day(day, today=today),
                 marks=marks_from_day(day),
-                homework=homework_from_day(day, today=today),
+                homework=homework_from_day(day, today=today, only_current=only_current_homework),
             )
         )
     result.sort(key=lambda d: d.day)

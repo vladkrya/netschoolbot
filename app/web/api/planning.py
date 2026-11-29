@@ -143,11 +143,15 @@ async def search(request: web.Request) -> web.Response:
     app, user = context(request), current_user(request)
     today = user.today()
     year_start = dt.date(academic_year_start(today), 9, 1)
+    end = today + dt.timedelta(days=14)
 
     async def homework():
-        days = await app.diary.fetch_period(user, year_start, today + dt.timedelta(days=14), today=today)
+        days = await app.diary.fetch_period(user, year_start, end, today=today, only_current_homework=False)
         observed = await app.state.observed_homework(user.telegram_id)
-        items = sorted((item for day in days for item in day.homework), key=lambda h: (h.due_date, h.subject))
+        items = sorted(
+            (item for day in days for item in day.homework if year_start <= item.due_date <= end),
+            key=lambda h: (h.due_date, h.subject),
+        )
         changes = await app.state.homework_history(user, {item.revision_key for item in items if item.revision_key})
         return [
             {**_homework_to_json(item, observed, changes), "label": formatting.date_label(item.due_date)}
@@ -162,7 +166,8 @@ async def search(request: web.Request) -> web.Response:
     found_homework, found_mail, failed, pending = [], [], [], []
     # Оба индекса собираются одновременно, а не по очереди.
     indexes = await asyncio.gather(
-        _index(app, user, "search:homework", SEARCH_HOMEWORK_FRESH, homework),
+        _index(app, user, f"search:homework:v2:{year_start}:{user.selected_student_id}",
+               SEARCH_HOMEWORK_FRESH, homework),
         _index(app, user, "search:mail", SEARCH_MAIL_FRESH, mail),
         return_exceptions=True,
     )

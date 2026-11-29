@@ -207,7 +207,8 @@ class DiaryService:
         return await self.fetch_period(user, start, end, today=today)
 
     async def fetch_period(
-        self, user: User, start: dt.date, end: dt.date, *, today: dt.date | None = None
+        self, user: User, start: dt.date, end: dt.date, *,
+        today: dt.date | None = None, only_current_homework: bool = True,
     ) -> list[DiaryDay]:
         """Дневник за произвольный период. Запрашивается по неделям."""
         today = today or msk_today()
@@ -216,7 +217,7 @@ class DiaryService:
         raw_days = await self._with_session(
             user, lambda client: _collect_weeks_weighted(client, start, end, today=today)
         )
-        return diary_days(raw_days, today=today)
+        return diary_days(raw_days, today=today, only_current_homework=only_current_homework)
 
     async def fetch_marks(self, user: User, **kwargs) -> list[MarkRecord]:
         days = await self.fetch_diary(user, **kwargs)

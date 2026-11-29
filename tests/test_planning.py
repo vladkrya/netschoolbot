@@ -3,10 +3,14 @@
 
 import datetime as dt
 from dataclasses import replace
+from unittest.mock import AsyncMock
 
 from app.domain.models import ApiMode, Credentials, LoginType, Student
+from app.domain.periods import academic_year_start
 from app.domain.records import HomeworkRecord
+from app.netschool.service import DiaryService
 from tests.test_repositories import make_user
+from tests.test_service import day
 from tests.test_watcher import record
 from tests.test_web import BASE, client, token  # noqa: F401 — фикстуры
 from tests.test_bot_handlers import app as app_context  # noqa: F401 — фикстура
@@ -34,6 +38,29 @@ class TestCountdown:
 
 
 class TestSearch:
+    async def test_search_includes_past_homework_and_ignores_old_index(
+        self, client, token, app_context, monkeypatch,
+    ):
+        today = make_user().today()
+        since = dt.date(academic_year_start(today), 9, 1)
+        dates = [since + dt.timedelta(days=offset) for offset in (-1, 0, 1, 2, 3, 4)]
+        days = [day(date, subject="Литература", mark=None) for date in dates]
+        for entry in days:
+            assignment = entry.lessons[0].assignments[0]
+            assignment.kind = "Домашнее задание"
+            assignment.content = "Выучить стихотворение наизусть"
+        diary = DiaryService(None, None)
+        monkeypatch.setattr(diary, "_with_session", AsyncMock(return_value=days))
+        monkeypatch.setattr(app_context.diary, "fetch_period", diary.fetch_period)
+        await app_context.cache.put(make_user().telegram_id, "search:homework", [])
+
+        status, body = await get(client, "/api/search", token, q="наизусть")
+
+        assert status == 200
+        assert [item["date"] for item in body["data"]["homework"]] == [
+            date.isoformat() for date in reversed(dates[1:])
+        ]
+
     async def test_finds_homework_and_mail(self, client, token, app_context):
         today = dt.date.today()
         app_context.diary.homework = [
