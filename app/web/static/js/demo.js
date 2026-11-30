@@ -315,6 +315,9 @@ export async function demoApi(path, options = {}) {
       marks: [{ studentId: 1, assignmentId: 1, mark: '5' }, { studentId: 1, assignmentId: 2, mark: '4' },
         { studentId: 2, assignmentId: 1, mark: '4' }, { studentId: 2, assignmentId: 3, mark: '5' },
         { studentId: 3, assignmentId: 2, mark: '3' }],
+      attendance: [{ studentId: 1, classMeetingId: 1, reason: 'УП' },
+        { studentId: 2, classMeetingId: 2, reason: 'ОТ' },
+        { studentId: 3, classMeetingId: 3, reason: 'Б' }],
       avgMarks: [{ studentId: 1, avgMark: 4.5 }, { studentId: 2, avgMark: 4.5 }, { studentId: 3, avgMark: 3 }],
     }] });
   }

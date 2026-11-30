@@ -465,6 +465,159 @@ class DiaryService:
             payload = await call(client)
             return payload if isinstance(payload, dict) else {}
 
+    async def save_teacher_mark(
+        self, user: User, *, class_id: int, subject_group_id: int, term_id: int,
+        year_id: int, meeting_id: int, assignment_id: int, student_id: int,
+        mark: int, previous: int | None,
+    ) -> None:
+        from .teacher_journal import TeacherJournalConflict, mark_form
+
+        async with self._pool.acquire_teacher(user) as client:
+            params = {"classId": class_id, "grade": -1, "sgId": subject_group_id,
+                      "termId": term_id, "v": 1, "yearId": year_id}
+            period = (await client._authed_get("grade/journal", params=params)).json()
+            sheet_params = {"cmid": meeting_id, "sgid": subject_group_id, "termid": term_id}
+            sheet = (await client._authed_get("grade/journal/edit", params=sheet_params)).json()
+            roster = (await client._authed_get("grade/studentList", params={
+                "extraActivity": "false", "sgId": subject_group_id, "termId": term_id,
+            })).json()
+            try:
+                journal, = period["journals"]
+                if [row["id"] for row in roster] != [row["id"] for row in journal["students"]]:
+                    raise TeacherJournalConflict("Состав учеников на уроке изменился. Обновите журнал.")
+                form = mark_form(
+                    journal, sheet, class_id=class_id, subject_group_id=subject_group_id,
+                    meeting_id=meeting_id, assignment_id=assignment_id,
+                    student_id=student_id, mark=mark, previous=previous,
+                )
+            except (KeyError, ValueError, TypeError) as exc:
+                raise TeacherJournalConflict("Не удалось прочитать полный лист урока.") from exc
+            response = await client._authed_post("grade/journal/edit", data=form)
+            try:
+                reply = response.json()
+            except ValueError as exc:
+                raise TeacherJournalConflict("СГО не подтвердил сохранение. Обновите журнал.") from exc
+            if reply != {"message": None}:
+                raise TeacherJournalConflict("СГО не подтвердил сохранение. Обновите журнал.")
+            updated = (await client._authed_get("grade/journal", params=params)).json()
+            try:
+                saved, = updated["journals"]
+                stored = next(
+                    row["mark"] for row in saved["marks"]
+                    if row["studentId"] == student_id and row["assignmentId"] == assignment_id
+                )
+            except (KeyError, StopIteration, TypeError, ValueError) as exc:
+                raise TeacherJournalConflict("Не удалось проверить запись оценки в СГО.") from exc
+            if str(stored) != str(mark):
+                raise TeacherJournalConflict("СГО не вернул сохранённую оценку. Обновите журнал.")
+
+    async def save_teacher_column(
+        self, user: User, *, class_id: int, subject_group_id: int, term_id: int,
+        year_id: int, meeting_id: int, weight: int, name: str | None = None,
+        assignment_id: int | None = None,
+    ) -> int:
+        from .teacher_journal import TeacherJournalConflict, mark_form
+
+        async with self._pool.acquire_teacher(user) as client:
+            period = (await client._authed_get("grade/journal", params={
+                "classId": class_id, "grade": -1, "sgId": subject_group_id,
+                "termId": term_id, "v": 1, "yearId": year_id,
+            })).json()
+            try:
+                journal, = period["journals"]
+                if not any(row["id"] == meeting_id for row in journal["classMeeting"]):
+                    raise TeacherJournalConflict("Урок отсутствует в выбранном журнале.")
+                if assignment_id is not None and not any(
+                    row["id"] == assignment_id and row["classMeetingId"] == meeting_id
+                    for row in journal["assignments"]
+                ):
+                    raise TeacherJournalConflict("Колонка отсутствует в выбранном уроке.")
+            except (KeyError, TypeError, ValueError) as exc:
+                raise TeacherJournalConflict("Не удалось проверить урок и колонки.") from exc
+
+            group = (await client._authed_get(f"subjectgroups/{subject_group_id}", params={
+                "expand": "class",
+            })).json()
+            class_info = group.get("class") or {}
+            if class_info.get("id") != class_id:
+                raise TeacherJournalConflict("Не удалось подтвердить класс предметной группы.")
+            grade = class_info.get("grade", -1)
+
+            if assignment_id is None:
+                sheet = (await client._authed_get("grade/journal/edit", params={
+                    "cmid": meeting_id, "sgid": subject_group_id, "termid": term_id,
+                })).json()
+                roster = (await client._authed_get("grade/studentList", params={
+                    "extraActivity": "false", "sgId": subject_group_id, "termId": term_id,
+                })).json()
+                try:
+                    if [row["id"] for row in roster] != [row["id"] for row in journal["students"]]:
+                        raise TeacherJournalConflict("Состав учеников на уроке изменился. Обновите журнал.")
+                    form = mark_form(journal, sheet, class_id=class_id,
+                                     subject_group_id=subject_group_id, meeting_id=meeting_id)
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise TeacherJournalConflict("Не удалось прочитать полный лист урока.") from exc
+                response = await client._http._send("PUT", "assignments", json={
+                    "id": 0, "assignTypeId": 4, "description": "", "name": name,
+                    "isNotAssigned": False, "sgId": subject_group_id, "cmId": meeting_id,
+                    "classAssignment": 1, "attachmentGuids": [], "classId": class_id, "grade": grade,
+                })
+                try:
+                    assignment_id = response.json()
+                except ValueError as exc:
+                    raise TeacherJournalConflict(
+                        "СГО не вернул ID колонки. Обновите журнал перед повторной попыткой."
+                    ) from exc
+                if type(assignment_id) is not int or assignment_id <= 0:
+                    raise TeacherJournalConflict(
+                        "СГО не вернул ID колонки. Обновите журнал перед повторной попыткой."
+                    )
+                form.update({"AN": name, "AType": 4, "RegimeAddAssign": 0, "grade": grade})
+                try:
+                    saved = await client._authed_post("grade/journal/edit", data=form)
+                    if saved.json() != {"message": None}:
+                        raise TeacherJournalConflict("СГО не подтвердил сохранение урока.")
+                    await self._save_teacher_column_weight(
+                        client, assignment_id, class_id, grade, meeting_id, subject_group_id, weight,
+                    )
+                except Exception as exc:
+                    raise TeacherJournalConflict(
+                        "Колонка создана, но СГО не подтвердил сохранение урока или веса. "
+                        "Обновите журнал и проверьте колонку перед повторной попыткой."
+                    ) from exc
+            else:
+                await self._save_teacher_column_weight(
+                    client, assignment_id, class_id, grade, meeting_id, subject_group_id, weight,
+                )
+            return assignment_id
+
+    @staticmethod
+    async def _save_teacher_column_weight(
+        client: Any, assignment_id: int, class_id: int, grade: int, meeting_id: int,
+        subject_group_id: int, weight: int,
+    ) -> None:
+        from .teacher_journal import TeacherJournalConflict, assignment_weight_payload
+
+        path = f"assignments/{assignment_id}"
+        params = {"expand": ["activitydetails", "diagnosticInfo", "subjectgroup", "attachments"]}
+        current = (await client._authed_get(path, params=params)).json()
+        try:
+            if current["id"] != assignment_id:
+                raise TeacherJournalConflict("СГО вернул другое задание.")
+            body = assignment_weight_payload(current, weight=weight, class_id=class_id,
+                                             meeting_id=meeting_id, group_id=subject_group_id)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise TeacherJournalConflict("Не удалось прочитать настройки задания.") from exc
+        if str(current.get("weight")) == str(weight):
+            return
+        body["grade"] = grade
+        response = await client._authed_post("assignments", json=body)
+        if response.status_code != 204:
+            raise TeacherJournalConflict("СГО не подтвердил изменение веса.")
+        refreshed = (await client._authed_get(path, params=params)).json()
+        if str(refreshed.get("weight")) != str(weight):
+            raise TeacherJournalConflict("СГО не вернул новый вес задания. Обновите журнал.")
+
     async def fetch_bells(self, user: User) -> list[dict[str, Any]] | None:
         """Расписание звонков школы (веб-API ``schedule/times``).
 

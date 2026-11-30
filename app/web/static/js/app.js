@@ -1010,15 +1010,16 @@ async function start() {
   const profileLoad = loadProfile().catch(() => null);
   // Первая вкладка панели — та, с которой открывается приложение.
   const requestedSettings = location.hash === '#settings';
+  const requestedTeacher = location.hash === '#teacher';
   const url = new URL(location.href);
   const notificationTab = url.searchParams.get('notification');
   const requestedTab = ['homework', 'totals', 'schedule', 'mail'].includes(notificationTab)
     && (notificationTab !== 'mail' || (!isReadOnly() && !isMyschool())) ? notificationTab : null;
   if (notificationTab) url.searchParams.delete('notification');
-  if (requestedSettings || requestedModeration) url.hash = '';
-  if (notificationTab || requestedSettings || requestedModeration) history.replaceState(history.state, '', url);
+  if (requestedSettings || requestedModeration || requestedTeacher) url.hash = '';
+  if (notificationTab || requestedSettings || requestedModeration || requestedTeacher) history.replaceState(history.state, '', url);
   // Перезапуск на новую версию (update.js) — туда же, где были: вкладка, день, прокрутка.
-  const savedResume = requestedSettings || requestedModeration ? null : takeResume();
+  const savedResume = requestedSettings || requestedModeration || requestedTeacher ? null : takeResume();
   const resume = requestedTab ? null : savedResume;
   if (resume?.date) restoreDay(resume.date);
   if (Number.isInteger(resume?.scheduleWeek)) state.scheduleWeek = resume.scheduleWeek;
@@ -1040,6 +1041,7 @@ async function start() {
   // если страница открыта без токена (по initData Telegram).
   try {
     const profile = await profileLoad;
+    if (requestedTeacher && profile?.teacher_journal) await switchTab('teacher');
     if (requestedModeration && profile?.moderation) {
       const { openModeration } = await import('./moderation.js');
       openModeration();

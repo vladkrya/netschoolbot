@@ -856,6 +856,17 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
   user-select: none;
   -webkit-user-select: none;
 }
+.teacher-mark {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.teacher-mark:focus-visible { outline: 2px solid currentColor; }
 .teacher-table tr.row-selected th.teacher-student {
   background: color-mix(in srgb, var(--primary) 22%, var(--card)) !important;
   box-shadow: inset 3px 0 0 var(--primary);
