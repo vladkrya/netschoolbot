@@ -914,16 +914,19 @@ const METHODS = [
 export function showSgoLogin(info = {}) {
   const choice = {};
   // Уже в дневнике и входит заново — можно передумать и вернуться.
-  const footer = () => `
-    <div class="account-links">
-      ${info.needs_sgo ? '' : '<button class="link" data-act="close">Вернуться в дневник</button>'}
-      ${!info.telegram && info.needs_sgo ? '<button class="link" data-act="logout">Выйти из аккаунта</button><button class="link danger" data-act="delete">Удалить аккаунт</button>' : ''}
-    </div>`;
+  const footer = () => {
+    const links = [
+      !info.needs_sgo && '<button class="link" data-act="close">Вернуться в дневник</button>',
+      !tg?.initData && '<button class="link" data-act="logout">Выйти из аккаунта</button>',
+      !info.telegram && info.needs_sgo && '<button class="link danger" data-act="delete">Удалить аккаунт</button>',
+    ].filter(Boolean);
+    return links.length ? `<div class="account-links">${links.join('')}</div>` : '';
+  };
   const bindFooter = (card) => {
     card.querySelector('[data-act="delete"]')?.addEventListener('click', () => showDeleteAccount(regionStep));
     card.querySelector('[data-act="logout"]')?.addEventListener('click', async () => {
-      await post('/api/account/logout', {}).catch(() => {});
-      reload();
+      const { signOut } = await import('./profile.js');
+      await signOut();
     });
     card.querySelector('[data-act="close"]')?.addEventListener('click', () => {
       clearTimeout(timer);

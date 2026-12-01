@@ -2189,6 +2189,14 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   --sgo-rule: #395470;
   --sgo-accent: #a4caff;
 }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .sgo-screen {
+    --sgo-ink: #e0edff;
+    --sgo-paper: #1c3049;
+    --sgo-rule: #395470;
+    --sgo-accent: #a4caff;
+  }
+}
 .sgo-shell {
   display: grid;
   grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
