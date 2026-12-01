@@ -3413,3 +3413,15 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 
 .moderation-notice-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
 .moderation-notice-actions form { margin-block: 6px; }
+
+.ld-qr-viewfinder { width: min(220px, 100%); height: auto; aspect-ratio: 1; background: var(--card-2); margin: 4px auto 0; border-radius: var(--radius); }
+.ld-qr-viewfinder .device-qr { width: 100%; height: auto; margin: 0; }
+.account-wait[role="status"] { text-align: center; }
+.qr-searching .qr-target-box::after { content: ""; position: absolute; inset: 14px 12px auto; height: 2px; border-radius: 2px; background: #fff; opacity: .8; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.no-motion) .qr-searching .qr-target-box::after { animation: qr-search-sweep 1.7s ease-in-out infinite alternate; }
+}
+@keyframes qr-search-sweep {
+  from { transform: translateY(0); }
+  to { transform: translateY(166px); }
+}

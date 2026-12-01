@@ -3,7 +3,7 @@ const trail = [190, 19], fade = [420, 32], pop = [520, 16];
 const frame = [240, 20], row = [170, 21], reveal = [230, 24];
 const clamp = (value, max = 1) => Math.min(max, Math.max(0, value));
 
-export function animateQrRead(view, image, { location, version }, fromCamera, onDone) {
+export function animateQrRead(view, image, { location, version }, fromCamera, onDone, codeSize) {
   const width = view.clientWidth, height = view.clientHeight;
   if (!width || !height) {
     onDone();
@@ -34,7 +34,7 @@ export function animateQrRead(view, image, { location, version }, fromCamera, on
   const { topLeftCorner: tl, topRightCorner: tr, bottomLeftCorner: bl, bottomRightCorner: br } = location;
   const codeX = fromCamera ? midX + ((tl.x + tr.x + bl.x + br.x) / 4 - image.width / 2) * scale : midX;
   const codeY = fromCamera ? midY + ((tl.y + tr.y + bl.y + br.y) / 4 - image.height / 2) * scale : midY;
-  const side = Math.min(width, height) * .4;
+  const side = codeSize ?? Math.min(width, height) * .4;
   const pitch = side / size;
   const source = image.getContext('2d').getImageData(0, 0, image.width, image.height).data;
   const modules = [];
@@ -107,10 +107,33 @@ export function animateQrRead(view, image, { location, version }, fromCamera, on
     label.style.clipPath = `inset(0 ${(1 - clamp(pill.x)) * 50}%)`;
     label.style.opacity = clamp(pill.x * 3);
     tick.style.transform = `scale(${clamp(check.x, 1.3)})`;
+    if (!view.isConnected) return;
     if (time < 1.55) id = requestAnimationFrame(render);
     else onDone();
   }
 
   id = requestAnimationFrame(render);
   return () => cancelAnimationFrame(id);
+}
+
+export async function animateLoginQr(view) {
+  const img = view.querySelector('img');
+  if (!img) return;
+  await img.decode();
+  const { default: jsQR } = await import('./vendor/jsQR.js');
+  if (!view.isConnected || !img.isConnected) return;
+  const image = document.createElement('canvas');
+  image.width = img.naturalWidth;
+  image.height = img.naturalHeight;
+  const ctx = image.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const match = jsQR(ctx.getImageData(0, 0, image.width, image.height).data, image.width, image.height);
+  if (!match) {
+    view.remove();
+    return;
+  }
+  const qrWidth = match.location.topRightCorner.x - match.location.topLeftCorner.x;
+  const css = getComputedStyle(img);
+  const contentWidth = img.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  animateQrRead(view, image, match, false, () => {}, qrWidth * contentWidth / image.width);
 }

@@ -32,6 +32,8 @@ class SiteLogin:
     declined: bool = False
     # Как подтвердили: в боте или QR-кодом — для «Устройств».
     method: str = "bot"
+    qr: bool = False
+    scanned: bool = False
 
     @property
     def expired(self) -> bool:
@@ -46,13 +48,13 @@ class SiteLogins:
         for code in [code for code, item in self._pending.items() if item.expired]:
             del self._pending[code]
 
-    def start(self, ip: str, browser: str) -> str | None:
+    def start(self, ip: str, browser: str, *, qr: bool = False) -> str | None:
         """Новый запрос. None — слишком много незавершённых."""
         self._prune()
         if len(self._pending) >= MAX_PENDING:
             return None
         code = secrets.token_urlsafe(16)  # 22 символа: влезает в параметр /start
-        self._pending[code] = SiteLogin(time.monotonic(), ip, browser)
+        self._pending[code] = SiteLogin(time.monotonic(), ip, browser, qr=qr)
         return code
 
     def get(self, code: str) -> SiteLogin | None:

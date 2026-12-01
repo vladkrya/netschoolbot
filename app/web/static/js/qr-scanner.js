@@ -6,7 +6,7 @@ import { closeSheet, openSheet } from './sheet.js';
 import { animateQrRead } from './qr-scan-motion.js';
 import jsQR from './vendor/jsQR.js';
 
-export function openWebQrScanner(onSuccess) {
+export function openWebQrScanner(onSuccess, onRead) {
   let stream = null;
   let scanTimer;
   let active = true;
@@ -61,10 +61,11 @@ export function openWebQrScanner(onSuccess) {
     let code = text;
     try { code = new URL(text).searchParams.get('qr') || text; } catch { /* код без URL */ }
     stopCamera();
+    const info = onRead?.(code);
     const complete = () => {
       if (!active) return;
       closeSheet();
-      onSuccess(code);
+      onSuccess(code, info);
     };
     if (stillMotion()) {
       complete();
@@ -121,6 +122,8 @@ export function openWebQrScanner(onSuccess) {
       }
       video.srcObject = stream;
       await video.play();
+      if (!active || reading) return;
+      video.parentElement.classList.add('qr-searching');
       scanTimer = setTimeout(scanFrame, 150);
     } catch (err) {
       stopCamera();

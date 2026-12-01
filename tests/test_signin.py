@@ -1,10 +1,13 @@
 """Вход по QR-коду с экрана входа и по ключу входа (passkey)."""
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from app.domain.models import ApiMode
+from app.netschool.service import DiaryService
 from app.web import account as account_web, passkeys
 from app.web.server import create_app
 from tests.test_bot_handlers import app as app_context  # noqa: F401 — фикстура
@@ -52,6 +55,8 @@ class TestQrLogin:
 
         status, info = await call(client, "/api/devices/qr-login/info", {"code": code}, token)
         assert status == 200 and info["data"]["browser"] == "Safari на Mac"
+        scanned = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
+        assert scanned["data"] == {"status": "pending", "scanned": True}
         status, _ = await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
         assert status == 200
 
@@ -62,6 +67,29 @@ class TestQrLogin:
         assert await app_context.miniapp.token_method(new_token) == "qr"
         # Второй раз тот же код ничего не даёт.
         assert (await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token))[0] == 404
+
+    @pytest.mark.parametrize("profile", [
+        {"nickName": "Анна Петрова", "isStudent": True},
+        {"nickName": "Анна Петрова", "isParent": True, "children": [{"nickName": "Петя Петров"}]},
+    ])
+    async def test_qr_shows_only_approving_account_name(self, client, app_context, monkeypatch, profile):
+        async def with_session(self, user, call):
+            return await call(SimpleNamespace(users=AsyncMock(return_value=[profile])))
+
+        monkeypatch.setattr(DiaryService, "_with_session", with_session)
+        monkeypatch.setattr(app_context, "diary", DiaryService(app_context.pool, app_context.users))
+        await app_context.users.save(make_user(501, api_mode=ApiMode.MOBILE,
+                                              student_name="Выбранный ученик", display_name="Имя профиля"))
+        token = await app_context.miniapp.issue_token(501, device=True, method="email")
+        code = (await call(client, "/api/account/qr-login"))[1]["data"]["code"]
+        assert (await call(client, "/api/devices/qr-login/info", {"code": code}))[0] == 401
+        await call(client, "/api/devices/qr-login/info", {"code": code}, token)
+        pending = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
+        assert pending["data"] == {"status": "pending", "scanned": True}
+        await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
+        approved = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
+        assert approved["data"]["name"] == "Анна Петрова"
+        assert await app_context.miniapp.resolve_token(approved["data"]["token"]) == 501
 
     async def test_declined_and_unknown(self, client, app_context):
         token = await signed_in(app_context)

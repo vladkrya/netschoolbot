@@ -777,6 +777,21 @@ class DiaryService:
                 present.add(record.loose_identity)
         return present
 
+    async def mobile_account_name(self, user: User) -> str:
+        """Имя владельца аккаунта, включая родителя с открытым дневником ребёнка."""
+        async def name(client) -> str:
+            profiles = await client.users()
+            if not profiles:
+                return ""
+            profile = profiles[0]
+            nickname = profile.get("nickName") or profile.get("fullName")
+            if nickname:
+                return str(nickname).strip()
+            parts = (profile.get("firstName"), profile.get("lastName"))
+            return " ".join(str(part).strip() for part in parts if part)
+
+        return await self._with_session(user, name)
+
     async def sync_students(self, user: User) -> User:
         """Обновить список детей и вернуть пользователя с актуальными данными.
 

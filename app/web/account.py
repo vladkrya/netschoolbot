@@ -108,7 +108,7 @@ async def _body(request: web.Request) -> dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
-async def _signed_in(request: web.Request, telegram_id: int, method: str) -> web.Response:
+async def _signed_in(request: web.Request, telegram_id: int, method: str, *, name: str = "") -> web.Response:
     """Ответ с постоянным токеном в cookie — страница перезагрузится уже с ним."""
     # Свой токен на каждое устройство: «Выйти» отзывает только его. Прежний
     # токен этого браузера новый перезапишет в cookie — он больше ничей и
@@ -120,7 +120,10 @@ async def _signed_in(request: web.Request, telegram_id: int, method: str) -> web
     # отозванные устройства выходят сразу.
     from .sync import publish
     await publish(context(request), telegram_id, "devices")
-    response = web.json_response({"ok": True, "data": {"token": token}})
+    data = {"token": token}
+    if name:
+        data["name"] = name
+    response = web.json_response({"ok": True, "data": data})
     session_only = request.cookies.get(SESSION_ONLY_COOKIE) == "1"
     response.set_cookie(COOKIE, token, max_age=None if session_only else 365 * 24 * 3600, httponly=True,
                         samesite="Lax", secure=request.url.scheme == "https")
@@ -531,12 +534,27 @@ async def tg_login_status(request: web.Request) -> web.Response:
     if item.declined:
         return web.json_response({"ok": True, "data": {"status": "declined"}})
     if item.telegram_id is None:
-        return web.json_response({"ok": True, "data": {"status": "pending"}})
+        data = {"status": "pending"}
+        if item.qr and item.scanned:
+            data["scanned"] = True
+        return web.json_response({"ok": True, "data": data})
     item = logins.take(code)
     if item is None:
         return web.json_response({"ok": True, "data": {"status": "expired"}})
     logger.info("Вход на сайт (%s): %s", item.method, item.telegram_id)
-    return await _signed_in(request, item.telegram_id, item.method)
+    name = ""
+    if item.qr:
+        app = context(request)
+        user = await app.users.get(item.telegram_id)
+        if user is not None:
+            name = user.display_name.strip()
+            if user.api_mode is ApiMode.MOBILE and user.school.configured and user.credentials.usable:
+                try:
+                    diary_name = await asyncio.wait_for(app.diary.mobile_account_name(user), timeout=1.5)
+                    name = diary_name or name
+                except (NetSchoolError, asyncio.TimeoutError):
+                    pass
+    return await _signed_in(request, item.telegram_id, item.method, name=name)
 
 
 @routes.post("/api/account/qr-login")
@@ -547,7 +565,7 @@ async def qr_login_start(request: web.Request) -> web.Response:
     ip = _ip(request)
     if SITE_LOGINS.blocked(ip):
         return json_error("Слишком много попыток входа — подождите 15 минут", status=429)
-    code = context(request).site_logins.start(ip, describe_browser(request.headers.get("User-Agent", "")))
+    code = context(request).site_logins.start(ip, describe_browser(request.headers.get("User-Agent", "")), qr=True)
     if code is None:
         return json_error("Сервер занят — попробуйте через минуту", status=503)
     SITE_LOGINS.hit(ip)

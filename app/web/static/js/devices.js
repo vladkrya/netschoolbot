@@ -279,7 +279,7 @@ async function openNewDevice(onConnected) {
 
 /** Отсканировали QR-код с экрана входа другого устройства: показать, откуда
  *  просят вход, и спросить (app/web/devices.py, qr_login_approve). */
-export async function openQrApproval(code) {
+export async function openQrApproval(code, pendingInfo) {
   const body = pushScreen('Вход по QR-коду');
   const finish = (title, text) => {
     body.innerHTML = `<div class="card device-new device-finish">
@@ -293,7 +293,13 @@ export async function openQrApproval(code) {
   body.innerHTML = '<div class="card"><div class="muted">Проверяем код…</div></div>';
   let info;
   try {
-    info = (await post('/api/devices/qr-login/info', { code })).data;
+    if (pendingInfo) {
+      const result = await pendingInfo;
+      if (result.error) throw result.error;
+      info = result.data;
+    } else {
+      info = (await post('/api/devices/qr-login/info', { code })).data;
+    }
   } catch (error) {
     body.innerHTML = `<div class="card error-card"><p>${esc(error.message)}</p></div>`;
     return;
@@ -336,7 +342,8 @@ async function scanQr() {
     return;
   }
   const { openWebQrScanner } = await import('./qr-scanner.js');
-  openWebQrScanner((code) => openQrApproval(code));
+  openWebQrScanner(openQrApproval, (code) => post('/api/devices/qr-login/info', { code })
+    .catch((error) => ({ error })));
 }
 
 /** «Создать ключ входа»: Face ID, Touch ID или PIN телефона вместо пароля. */

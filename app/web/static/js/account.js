@@ -5,7 +5,7 @@
 // входе по ссылке из бота.
 'use strict';
 
-import { api, banner, base, esc, initData, tg } from './core.js';
+import { api, banner, base, esc, initData, stillMotion, tg } from './core.js';
 import { notify } from './haptics.js';
 import { ICONS } from './icons.js';
 import { pushScreen } from './screens.js';
@@ -574,7 +574,7 @@ export function finishYandexLink() {
 /* ─────────────────────── Вход через Telegram-бота ─────────────────────── */
 
 const BOT_POLL_MS = 2000;
-let botPoll = 0;
+let stopBotPoll;
 
 /** Открыть бота с одноразовым кодом и ждать, пока вход подтвердят там
  * (app/accounts/site_login.py). Окно открываем сразу, в обработчике нажатия:
@@ -611,12 +611,14 @@ async function startBotLogin(button) {
   if (!popup && tg?.openTelegramLink) tg.openTelegramLink(data.url);
 }
 
-function waitForBot(card, code, { declined = 'Вход отменён в боте.', expired = 'Время на подтверждение вышло — попробуйте ещё раз.', onEnd } = {}) {
-  clearTimeout(botPoll);
+function waitForBot(card, code, { declined = 'Вход отменён в боте.', expired = 'Время на подтверждение вышло — попробуйте ещё раз.', onEnd, onScanned, onApproved } = {}) {
+  stopBotPoll?.();
+  let botPoll;
   const marker = card.querySelector('.account-wait');
   let running = false;
   const stop = () => {
     clearTimeout(botPoll);
+    if (stopBotPoll === stop) stopBotPoll = null;
     document.removeEventListener('visibilitychange', resume);
     window.removeEventListener('pageshow', resume);
     window.removeEventListener('focus', resume);
@@ -628,12 +630,16 @@ function waitForBot(card, code, { declined = 'Вход отменён в бот�
     running = true;
     try {
       const { data } = await api(`/api/account/tg-login?code=${encodeURIComponent(code)}`);
+      if (stopBotPoll !== stop) return;
+      if (!marker.isConnected) { stop(); return; }
       if (data.status === 'pending') {
-        botPoll = setTimeout(tick, BOT_POLL_MS);
+        if (data.scanned) onScanned?.();
+        botPoll = setTimeout(tick, onScanned ? 1000 : BOT_POLL_MS);
       } else if (data.token) {
         stop();
         notify('success');
-        signedIn();
+        if (onApproved) onApproved(data);
+        else signedIn();
       } else {
         stop();
         marker.remove();
@@ -641,9 +647,10 @@ function waitForBot(card, code, { declined = 'Вход отменён в бот�
         onEnd?.();
       }
     } catch {
-      botPoll = setTimeout(tick, BOT_POLL_MS * 2); // сеть моргнула — пробуем дальше
+      if (stopBotPoll === stop) botPoll = setTimeout(tick, BOT_POLL_MS * 2); // сеть моргнула — пробуем дальше
     } finally { running = false; }
   };
+  stopBotPoll = stop;
   document.addEventListener('visibilitychange', resume);
   window.addEventListener('pageshow', resume);
   window.addEventListener('focus', resume);
@@ -668,20 +675,45 @@ async function startQrLogin() {
     <p class="muted">Отсканируйте код там, где дневник уже открыт, и подтвердите вход:</p>
     <ul class="ld-qr-steps">
       <li><b>в Telegram</b> — дневник → меню → «Устройства» → «Сканировать QR-код»;</li>
-      <li><b>в браузере на телефоне</b> — обычной камерой.</li>
+      <li><b>в браузере на телефоне</b> — дневник → настройки → «Устройства» → «Сканировать QR-код».</li>
     </ul>
-    ${data.qr ? `<img class="device-qr" src="${data.qr}" alt="QR-код для входа" width="220" height="220">` : ''}
-    <div class="account-wait"><span class="boot-spinner" aria-hidden="true"></span></div>
+    ${data.qr ? `<div class="qr-viewfinder ld-qr-viewfinder"><img class="device-qr" src="${data.qr}" alt="QR-код для входа" width="220" height="220"></div>` : ''}
+    <p class="account-wait muted" role="status">Ждём сканирования</p>
     <p class="account-error" hidden></p>
     <button class="btn" type="button" data-qr-again hidden>Новый QR-код</button>
     <div class="account-links"><button class="link" data-go="login">Назад</button></div>`);
   bindLinks(card);
   const again = card.querySelector('[data-qr-again]');
   again.addEventListener('click', () => busy(again, startQrLogin));
+  const status = card.querySelector('.account-wait');
+  const view = card.querySelector('.ld-qr-viewfinder');
+  let scanned = false;
+  const showScan = () => {
+    if (scanned) return;
+    scanned = true;
+    if (!view) return;
+    if (stillMotion()) {
+      view.remove();
+      return;
+    }
+    import('./qr-scan-motion.js').then(({ animateLoginQr }) => animateLoginQr(view))
+      .catch(() => view.remove());
+  };
   waitForBot(card, data.code, {
+    onScanned: () => {
+      if (scanned) return;
+      showScan();
+      status.textContent = 'Код считан. Подтвердите вход на телефоне.';
+    },
+    onApproved: ({ name }) => {
+      showScan();
+      status.textContent = name ? `Вход подтверждён · ${name}` : 'Вход подтверждён';
+      card.querySelector('.account-links').remove();
+      setTimeout(signedIn, stillMotion() ? 1300 : 2000);
+    },
     declined: 'Вход отклонён на другом устройстве.',
     expired: 'QR-код устарел — он действует 10 минут.',
-    onEnd: () => { card.querySelector('.device-qr')?.remove(); again.hidden = false; },
+    onEnd: () => { view?.remove(); again.hidden = false; },
   });
 }
 
