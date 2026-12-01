@@ -1868,21 +1868,22 @@ class MiniappRepository:
             (endpoint, telegram_id, p256dh, auth),
         )
 
-    async def record_visit(self, telegram_id: int, design: str, client: str,
+    async def record_visit(self, telegram_id: int, design: str | None, client: str,
                            halloween: bool | None = None, host: str = "") -> None:
         """Открытие приложения: последний дизайн и откуда открыто (и включено
         ли хеллоуинское оформление), а также все места, где его открывали."""
         now = time.time()
         flag = None if halloween is None else int(halloween)
         async with self._db.transaction() as db:
-            await db.execute(
-                """INSERT INTO app_visits (telegram_id, design, client, first_seen_at, seen_at, halloween)
-                   VALUES (?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(telegram_id) DO UPDATE SET
-                       design = excluded.design, client = excluded.client, seen_at = excluded.seen_at,
-                       halloween = excluded.halloween""",
-                (telegram_id, design, client, now, now, flag),
-            )
+            if design is not None:
+                await db.execute(
+                    """INSERT INTO app_visits (telegram_id, design, client, first_seen_at, seen_at, halloween)
+                       VALUES (?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(telegram_id) DO UPDATE SET
+                           design = excluded.design, client = excluded.client, seen_at = excluded.seen_at,
+                           halloween = excluded.halloween""",
+                    (telegram_id, design, client, now, now, flag),
+                )
             if host:
                 await db.execute(
                     """INSERT INTO app_hosts (telegram_id, host, seen_at) VALUES (?, ?, ?)
@@ -1908,6 +1909,18 @@ class MiniappRepository:
             (telegram_id, telegram_id),
         )
         return row is not None
+
+    async def active_account_counts(self, now: float) -> tuple[int, int, int]:
+        """Уникальные аккаунты за скользящие 24 часа, 7 и 30 дней."""
+        row = await self._db.fetch_one(
+            """SELECT COUNT(CASE WHEN last_seen >= ? THEN 1 END) AS day,
+                      COUNT(CASE WHEN last_seen >= ? THEN 1 END) AS week,
+                      COUNT(*) AS month
+               FROM (SELECT MAX(seen_at) AS last_seen FROM app_clients
+                     WHERE seen_at >= ? GROUP BY telegram_id)""",
+            (now - 86400, now - 7 * 86400, now - 30 * 86400),
+        )
+        return row["day"], row["week"], row["month"]
 
     async def visit_stats(self, since: float) -> dict[str, dict[str, int]]:
         """Сколько открывавших с `since` — по дизайну и по месту открытия;
@@ -1970,7 +1983,8 @@ class MiniappRepository:
                        SELECT CASE WHEN MAX(client = 'telegram') AND MAX(client != 'telegram') THEN 'both'
                                    WHEN MAX(client = 'telegram') THEN 'telegram' ELSE 'browser' END AS kind,
                               MIN(first_seen_at) AS first, MAX(client = 'pwa') AS pwa
-                       FROM app_clients WHERE seen_at >= ? GROUP BY telegram_id)
+                       FROM app_clients WHERE seen_at >= ? AND client IN ('telegram', 'pwa', 'web')
+                       GROUP BY telegram_id)
                    GROUP BY kind""",
                 (week_ago, since),
             )

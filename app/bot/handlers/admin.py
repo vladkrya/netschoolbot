@@ -91,7 +91,7 @@ async def stats_report(app: AppContext) -> str:
         f"Почта привязана: {_num(email['linked'])}, подтверждена: {_num(email['verified'])}"
         f" ({_pct(email['verified'], email['linked'])})",
         "",
-        "📱 <b>Где открывают приложение</b>",
+        "📱 <b>Где открывают веб-версию</b>",
     ]
     for period, title in (("all", "За всё время"), ("month", "За 30 дней")):
         places = audience["places"][period]
@@ -104,16 +104,16 @@ async def stats_report(app: AppContext) -> str:
         lines.append(f"Установленное приложение (экран «Домой»): {_num(pwa)}")
 
     lines.append("")
-    lines.append("📈 <b>Активность</b>")
-    opened, spooky = [], []
+    day, week, month = await app.miniapp.active_account_counts(now)
+    lines.append("📈 <b>Активные аккаунты</b> <i>(открывали приложение)</i>")
+    lines.append(f"• за сутки {_num(day)}, за неделю {_num(week)}, за месяц {_num(month)}")
+    spooky = []
     for label, days in (("сутки", 1), ("неделю", 7), ("месяц", 30)):
         stats = await app.miniapp.visit_stats(now - days * 86400)
-        opened.append(f"за {label} {_num(sum(stats['design'].values()))}")
         halloween = stats["halloween"]
         if sum(halloween.values()):
             spooky.append(f"за {label} {_num(sum(halloween.values()))} "
                           f"(в новом {_num(halloween.get('new', 0))}, в старом {_num(halloween.get('classic', 0))})")
-    lines.append("• открывали: " + ", ".join(opened))
     main_host = app.settings.web.public_url.split("//")[-1].lower()
     hosts = []
     for label, days in (("сутки", 1), ("неделю", 7), ("месяц", 30)):

@@ -230,7 +230,9 @@ async def visit(request: web.Request) -> web.Response:
     design = body.get("design") if isinstance(body, dict) else None
     client = body.get("client") if isinstance(body, dict) else None
     halloween = body.get("halloween") if isinstance(body, dict) else None
-    if design not in {"min", "v3", "new", "classic"} or client not in {"telegram", "pwa", "web"}:
+    if client in ("android", "ios"):
+        design = None
+    elif client not in ("telegram", "pwa", "web") or design not in ("min", "v3", "new", "classic"):
         return json_error("Некорректный запрос")
     miniapp, telegram_id = context(request).miniapp, current_user(request).telegram_id
     await miniapp.record_visit(telegram_id, design, client, halloween if isinstance(halloween, bool) else None,

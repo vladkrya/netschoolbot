@@ -63,6 +63,39 @@ async def test_visits_are_counted_for_admin(app_context, users):
     assert "средняя оценка: 7.5 из 10" in text and "оценки: 6 — 1, 9 — 1" in text
 
 
+async def test_active_accounts_across_clients_and_periods(app_context, users):
+    now = time.time()
+    for uid in range(1, 6):
+        await users.save(make_user(uid))
+
+    async with TestClient(TestServer(create_app(app_context))) as client:
+        for uid, body in (
+            (1, {"client": "web", "design": "new"}),
+            (1, {"client": "android"}),
+            (1, {"client": "ios"}),
+            (2, {"client": "android"}),
+            (3, {"client": "ios"}),
+            (4, {"client": "pwa", "design": "classic"}),
+        ):
+            token = await app_context.miniapp.issue_token(uid)
+            response = await client.post("/mini/api/visit", params={"token": token}, json=body)
+            assert response.status == 200
+
+    for uid, days in ((2, 1), (3, 10), (4, 31)):
+        await app_context.db.execute("UPDATE app_clients SET seen_at = ? WHERE telegram_id = ?",
+                                     (now - days * 86400, uid))
+
+    # The 24-hour boundary is inclusive. Reopening on another client counts once.
+    assert await app_context.miniapp.active_account_counts(now) == (2, 2, 3)
+    assert await app_context.miniapp.active_account_counts(now + 1) == (1, 2, 3)
+    assert (await app_context.miniapp.visit_stats(now - 86400))["design"] == {"new": 1, "classic": 1}
+    message = FakeMessage("/adminstats")
+    message.from_user = SimpleNamespace(id=1)
+    await admin_stats(message, app_context)
+    assert "Активные аккаунты" in message.texts
+    assert "за сутки 1, за неделю 2, за месяц 3" in message.texts
+
+
 async def test_audience_by_login_and_place(app_context, users):
     miniapp, accounts, db = app_context.miniapp, app_context.accounts, app_context.db
     now = time.time()

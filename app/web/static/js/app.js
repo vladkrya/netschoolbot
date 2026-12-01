@@ -781,7 +781,7 @@ function storedName() {
 /** Один раз: дизайн по умолчанию сменился, старый — в настройках. */
 /** Статистика для админа: какой дизайн и где открыто приложение. */
 function reportVisit() {
-  if (demo) return;
+  if (demo || document.hidden) return;
   const client = tg?.initData ? 'telegram'
     : window.matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'pwa' : 'web';
   api('/api/visit', {
@@ -973,6 +973,10 @@ async function start() {
     const eventShown = await initGtaViEvent();
     if (!eventShown && !isReadOnly() && !requestedModeration) showUnityNotice().then(showHalloweenNotice).then(showKeepFilesNotice).then(showSurvey);
     reportVisit();
+    if (!demo) {
+      document.addEventListener('visibilitychange', reportVisit);
+      setInterval(reportVisit, 15 * 60_000);
+    }
   });
   if (!requestedModeration) offerPushOnFirstLaunch();
   initInstallPrompt();
