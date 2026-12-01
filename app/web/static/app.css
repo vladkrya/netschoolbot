@@ -924,6 +924,10 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .qr-viewfinder { position: relative; width: min(100%, 320px); height: 260px; border-radius: 16px; overflow: hidden; background: #000; display: flex; align-items: center; justify-content: center; }
 .qr-viewfinder video { width: 100%; height: 100%; object-fit: cover; }
 .qr-target-box { position: absolute; width: 200px; height: 200px; border: 2px dashed rgba(255, 255, 255, 0.8); border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.qr-viewfinder:has(.qr-read-motion) { background: var(--card-2); border-radius: var(--radius); }
+.qr-read-motion { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--primary); }
+.qr-read-result { z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; width: min(220px, 90%); padding: 10px 12px; border-radius: var(--radius); background: var(--card); color: var(--text); font-weight: 600; opacity: 0; }
+.qr-read-result span { color: var(--primary); }
 .totals-table .tt-row { min-width: calc(110px + var(--totals-columns, 4) * 44px); }
 .totals-table .tt-cell { width: 44px; }
 .totals-table .tt-head { top: 0; }

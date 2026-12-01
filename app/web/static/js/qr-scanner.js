@@ -1,14 +1,17 @@
 // Сканер QR-кода через камеру устройства для веб-приложения (PWA / браузер).
 'use strict';
 
-import { banner, esc } from './core.js';
+import { banner, esc, stillMotion } from './core.js';
 import { closeSheet, openSheet } from './sheet.js';
+import { animateQrRead } from './qr-scan-motion.js';
 import jsQR from './vendor/jsQR.js';
 
 export function openWebQrScanner(onSuccess) {
   let stream = null;
   let scanTimer;
   let active = true;
+  let reading = false;
+  let cancelAnimation;
 
   const html = `
     <div class="qr-scanner-modal">
@@ -16,7 +19,7 @@ export function openWebQrScanner(onSuccess) {
         <video id="qrVideo" playsinline autoplay muted></video>
         <div class="qr-target-box"></div>
       </div>
-      <p class="muted small" style="text-align:center; margin-top:10px;">
+      <p class="muted small" role="status" style="text-align:center; margin-top:10px;">
         Наведите камеру на QR-код для входа
       </p>
       <input type="file" id="qrFileInput" accept="image/*" hidden>
@@ -34,6 +37,7 @@ export function openWebQrScanner(onSuccess) {
   };
   const sheet = openSheet('Сканирование QR-кода', html, { onClose: () => {
     active = false;
+    cancelAnimation?.();
     stopCamera();
   } });
 
@@ -47,15 +51,31 @@ export function openWebQrScanner(onSuccess) {
     if (canvas.height !== h) canvas.height = h;
     context.drawImage(source, 0, 0, w, h);
     const pixels = context.getImageData(0, 0, w, h);
-    return jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' })?.data;
+    return jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
   };
 
-  const handleText = (text) => {
-    if (!active || !text) return false;
+  const handleMatch = (match, fromCamera = false) => {
+    if (!active || reading || !match?.data) return false;
+    reading = true;
+    const text = match.data;
     let code = text;
     try { code = new URL(text).searchParams.get('qr') || text; } catch { /* код без URL */ }
-    closeSheet();
-    onSuccess(code);
+    stopCamera();
+    const complete = () => {
+      if (!active) return;
+      closeSheet();
+      onSuccess(code);
+    };
+    if (stillMotion()) {
+      complete();
+    } else {
+      fileInput.disabled = true;
+      sheet.querySelector('#qrPickFile').disabled = true;
+      const finder = sheet.querySelector('.qr-viewfinder');
+      const status = sheet.querySelector('[role=status]');
+      status.textContent = 'QR-код считан';
+      cancelAnimation = animateQrRead(finder, canvas, match, fromCamera, complete);
+    }
     return true;
   };
 
@@ -73,7 +93,7 @@ export function openWebQrScanner(onSuccess) {
       const image = new Image();
       image.src = url;
       await image.decode();
-      if (!active || handleText(decode(image, image.naturalWidth, image.naturalHeight, 1600))) return;
+      if (!active || reading || handleMatch(decode(image, image.naturalWidth, image.naturalHeight, 1600))) return;
     } catch { /* повреждённое или неподдерживаемое изображение */ }
     finally { URL.revokeObjectURL(url); }
     if (active) banner('Не удалось распознать QR-код на фото', true);
@@ -81,8 +101,8 @@ export function openWebQrScanner(onSuccess) {
 
   const video = sheet.querySelector('#qrVideo');
   const scanFrame = () => {
-    if (!active) return;
-    if (video.readyState >= 2 && handleText(decode(video, video.videoWidth, video.videoHeight, 960))) return;
+    if (!active || reading) return;
+    if (video.readyState >= 2 && handleMatch(decode(video, video.videoWidth, video.videoHeight, 960), true)) return;
     scanTimer = setTimeout(scanFrame, 150);
   };
 
@@ -95,7 +115,7 @@ export function openWebQrScanner(onSuccess) {
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
-      if (!active) {
+      if (!active || reading) {
         stopCamera();
         return;
       }
@@ -104,7 +124,7 @@ export function openWebQrScanner(onSuccess) {
       scanTimer = setTimeout(scanFrame, 150);
     } catch (err) {
       stopCamera();
-      if (active) {
+      if (active && !reading) {
         const vf = sheet.querySelector('.qr-viewfinder');
         vf.innerHTML = `<p class="empty" style="padding:20px; text-align:center;">${esc(err.message || 'Нет доступа к камере')}</p>`;
       }
