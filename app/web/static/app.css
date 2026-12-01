@@ -2167,6 +2167,177 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .account-qr { display: block; width: min(100%, 260px); margin: 6px auto 10px; border-radius: 12px; background: #fff; padding: 8px; image-rendering: pixelated; }
 .account-qr-left { text-align: center; }
 .account-wait { display: flex; justify-content: center; padding: 18px 0; }
+/* Мастер входа в «Сетевой город». */
+.account-screen.sgo-screen {
+  --sgo-ink: #19395f;
+  --sgo-paper: #e4eefb;
+  --sgo-rule: #c1d4eb;
+  --sgo-accent: #295a9f;
+  padding: calc(20px + var(--safe-top)) 20px calc(20px + var(--safe-bottom));
+  align-items: flex-start;
+  background: var(--bg);
+  color: var(--text);
+  scrollbar-gutter: stable both-edges;
+}
+[data-theme="dark"] .sgo-screen {
+  --sgo-ink: #e0edff;
+  --sgo-paper: #1c3049;
+  --sgo-rule: #395470;
+  --sgo-accent: #a4caff;
+}
+.sgo-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  width: min(100%, 820px);
+  margin: auto;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: 0 16px 48px rgba(17, 34, 58, .08);
+}
+.sgo-header {
+  padding: 32px;
+  background: var(--sgo-paper);
+  color: var(--sgo-ink);
+}
+.sgo-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 750;
+}
+.sgo-brand img { border-radius: 9px; }
+.sgo-header h1 {
+  margin: 35px 0 26px;
+  font-size: clamp(24px, 3vw, 29px);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.sgo-steps {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.sgo-steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 43px;
+}
+.sgo-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: calc(50% + 13px);
+  width: 1px;
+  height: 17px;
+  background: var(--sgo-rule);
+}
+.sgo-step-number {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border: 1px solid var(--sgo-rule);
+  border-radius: 50%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sgo-step-number svg { width: 14px; height: 14px; }
+.sgo-steps [aria-current] { font-weight: 750; }
+.sgo-steps [aria-current] .sgo-step-number {
+  color: var(--sgo-paper);
+  background: var(--sgo-accent);
+  border-color: var(--sgo-accent);
+}
+.sgo-screen .account-card {
+  display: block;
+  width: 100%;
+  max-height: none;
+  min-width: 0;
+  padding: 32px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.sgo-content { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.sgo-content h2 { margin: 0; font-size: clamp(23px, 3vw, 30px); line-height: 1.15; letter-spacing: -.025em; }
+.sgo-content h2:focus { outline: none; }
+.sgo-content .muted { margin: 0; }
+.sgo-content .account-form { margin-top: 6px; }
+.sgo-content .field { min-width: 0; min-height: 46px; }
+.sgo-search { display: grid; grid-template-columns: 1fr; align-items: center; margin-top: 6px; }
+.sgo-search > svg { grid-area: 1 / 1; margin-left: 13px; z-index: 1; color: var(--text2); pointer-events: none; }
+.sgo-search .field { grid-area: 1 / 1; margin: 0; padding-left: 41px; }
+.sgo-options { margin: 0; gap: 0; max-height: min(285px, 40dvh); scrollbar-color: var(--border) transparent; }
+.sgo-options:empty, .sgo-content .account-links:empty { display: none; }
+.sgo-options .btn.outline {
+  justify-content: space-between;
+  flex: none;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+}
+.sgo-options .btn::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border: solid var(--text2);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.sgo-options .btn:is(:hover, :focus-visible) { background: var(--card-2); }
+.sgo-options .btn:focus-visible { outline-offset: -2px; }
+.sgo-methods { max-height: none; }
+.sgo-methods .btn { min-height: 60px; }
+.sgo-methods small { display: block; margin-top: 3px; color: var(--text2); font-size: 13px; font-weight: 400; }
+.sgo-content .account-consent { text-align: left; }
+.sgo-content .link { justify-self: start; min-height: 44px; padding: 0; text-align: left; color: var(--primary); }
+.sgo-content .account-links { flex-wrap: wrap; column-gap: 16px; row-gap: 0; margin: 0; border-top: 1px solid var(--border); }
+.sgo-content .account-links .danger { color: var(--g2); }
+.sgo-content :is(button, a):focus-visible { outline: 2px solid var(--primary); }
+.sgo-field-label { display: block; margin-bottom: 10px; font-size: 14px; font-weight: 650; }
+.sgo-field-label .field { display: block; margin-top: 5px; font-weight: 400; }
+.sgo-success { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--card-2); color: var(--g5); }
+
+@media (max-width: 680px) {
+  .account-screen.sgo-screen { padding-inline: 12px; }
+  .sgo-shell { grid-template-columns: minmax(0, 1fr); max-width: 480px; border-radius: 20px; }
+  .sgo-header, .sgo-screen .account-card { padding: clamp(16px, 5vw, 24px); }
+  .sgo-header h1 { margin: 14px 0; }
+  .sgo-title-break { display: none; }
+  .sgo-steps { grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 13px; }
+  .sgo-steps li { min-height: 32px; gap: 5px; }
+  .sgo-steps li:not(:last-child)::after { display: none; }
+  .sgo-step-number { width: 23px; height: 23px; }
+  .sgo-options { max-height: min(245px, 36dvh); }
+  .sgo-methods { max-height: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.motion-calm, .no-motion) .sgo-content { animation: sgo-enter .28s var(--ease) both; }
+  :root:not(.motion-calm, .no-motion) .sgo-steps [aria-current] .sgo-step-number { animation: sgo-enter .25s var(--ease) both; }
+  :root:not(.motion-calm, .no-motion) .sgo-options .btn { transition: background-color .18s ease; }
+}
+@keyframes sgo-enter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 .account-settings p { margin: 6px 0; }
 .btn.account-tg-link { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
   background: #2aabee; border-color: #2aabee; color: #fff; font-weight: 600; }

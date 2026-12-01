@@ -21,13 +21,14 @@ function consent(action = 'Нажимая «Войти»') {
     Это неофициальное приложение, оно не связано с ИРТех.</p>`;
 }
 
-function screen(html) {
+function screen(html, layout = null) {
   document.getElementById('bootSplash')?.remove();
   document.getElementById('accountScreen')?.remove();
   const root = document.createElement('div');
   root.className = 'app-lock account-screen';
   root.id = 'accountScreen';
-  root.innerHTML = `<div class="app-lock-card account-card">${html}</div>`;
+  const content = `<div class="app-lock-card account-card">${html}</div>`;
+  root.innerHTML = layout ? layout(content, root) : content;
   document.body.appendChild(root);
   document.documentElement.classList.add('app-locked');
   const card = root.querySelector('.account-card');
@@ -904,9 +905,9 @@ export function showVerify(info = {}) {
 /* ─────────────────── Вход в «Сетевой город» с сайта ─────────────────── */
 
 const METHODS = [
-  ['password', 'Логин и пароль «Сетевого города»'],
-  ['esia', 'Госуслуги: логин и пароль'],
-  ['qr', 'Госуслуги: QR-код'],
+  ['password', 'Через «Сетевой город»', 'Школьный логин и пароль'],
+  ['esia', 'Через Госуслуги', 'Логин и пароль Госуслуг'],
+  ['qr', 'По QR-коду', 'Сканер в приложении «Госуслуги»'],
 ];
 
 /** Мастер входа в «Сетевой город»: регион → школа → способ → вход. */
@@ -931,14 +932,38 @@ export function showSgoLogin(info = {}) {
     });
   };
 
+  const steps = ['Регион', 'Школа', 'Вход'];
+  const wizardScreen = (html, step = 2) => {
+    const card = screen(`<div class="sgo-content">${html}</div>`, (content, root) => {
+      root.classList.add('sgo-screen');
+      return `<div class="sgo-shell">
+        <header class="sgo-header">
+          <div class="sgo-brand"><img src="${base}/static/icon-192.png" width="34" height="34" alt=""> СГОшка</div>
+          <h1>Вход в<br class="sgo-title-break"> «Сетевой город»</h1>
+          <ol class="sgo-steps" aria-label="Этапы входа">${steps.map((label, index) =>
+            `<li${index === step ? ' aria-current="step"' : ''}>
+              <span class="sgo-step-number" aria-hidden="true">${index < step ? ICONS.check : index + 1}</span>${label}
+            </li>`).join('')}</ol>
+        </header>
+        ${content}
+      </div>`;
+    });
+    const heading = card.querySelector('h2');
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return card;
+  };
+
   const regionStep = async () => {
-    const card = screen(`
-      <h2>Вход в «Сетевой город»</h2>
-      <p class="muted">Шаг 1 из 3. Выберите регион.</p>
-      <input class="field" name="filter" placeholder="Поиск региона">
-      <div class="account-list"><div class="muted">Загрузка…</div></div>
+    const card = wizardScreen(`
+      <h2>Выберите регион</h2>
+      <p class="muted">Где находится ваша школа?</p>
+      <label class="sgo-search">${ICONS.search}
+        <input class="field" type="search" name="filter" aria-label="Поиск региона" placeholder="Поиск региона">
+      </label>
+      <div class="account-list sgo-options"><div class="muted" role="status">Загрузка…</div></div>
       <button class="link" data-act="manual">Указать адрес сервера вручную</button>
-      <p class="account-error" hidden></p>${footer()}`);
+      <p class="account-error" hidden></p>${footer()}`, 0);
     bindFooter(card);
     let regions = [];
     const list = card.querySelector('.account-list');
@@ -970,16 +995,16 @@ export function showSgoLogin(info = {}) {
   };
 
   const schoolStep = () => {
-    const card = screen(`
-      <h2>Вход в «Сетевой город»</h2>
-      <p class="muted">Шаг 2 из 3. ${esc(choice.region || choice.url)}: найдите свою школу.</p>
+    const card = wizardScreen(`
+      <h2>Найдите школу</h2>
+      <p class="muted">${esc(choice.region || choice.url)}</p>
       <form class="account-form account-row">
-        <input class="field" name="q" placeholder="Название или номер школы" required>
+        <input class="field" name="q" aria-label="Название или номер школы" placeholder="Название или номер школы" required>
         <button class="btn" type="submit">Найти</button>
       </form>
-      <div class="account-list"></div>
+      <div class="account-list sgo-options"></div>
       <p class="account-error" hidden></p>
-      <button class="link" data-act="back">Другой регион</button>${footer()}`);
+      <button class="link" data-act="back">Другой регион</button>${footer()}`, 1);
     bindFooter(card);
     card.querySelector('[data-act="back"]').addEventListener('click', regionStep);
     const form = card.querySelector('form');
@@ -1009,11 +1034,11 @@ export function showSgoLogin(info = {}) {
   };
 
   const methodStep = () => {
-    const card = screen(`
-      <h2>Вход в «Сетевой город»</h2>
-      <p class="muted">Шаг 3 из 3. ${esc(choice.school)}. Как будете входить?</p>
-      <div class="account-list">${METHODS.map(([method, label]) =>
-        `<button class="btn outline" data-method="${method}">${label}</button>`).join('')}</div>
+    const card = wizardScreen(`
+      <h2>Способ входа</h2>
+      <p class="muted">${esc(choice.school)}</p>
+      <div class="account-list sgo-options sgo-methods">${METHODS.map(([method, label, detail]) =>
+        `<button class="btn outline" data-method="${method}"><span><strong>${label}</strong><small>${detail}</small></span></button>`).join('')}</div>
       ${consent('Выбирая способ входа')}
       <button class="link" data-act="back">Другая школа</button>${footer()}`);
     bindFooter(card);
@@ -1028,12 +1053,14 @@ export function showSgoLogin(info = {}) {
   let lastLogin = '';
   const credentialsStep = () => {
     const esia = choice.method === 'esia';
-    const card = screen(`
+    const card = wizardScreen(`
       <h2>${esia ? 'Госуслуги' : '«Сетевой город»'}</h2>
       <p class="muted">${esc(choice.school)}</p>
       <form class="account-form">
-        <input class="field" name="login" autocomplete="username" value="${esc(lastLogin)}" placeholder="${esia ? 'Телефон, СНИЛС или почта' : 'Логин «Сетевого города»'}" required>
-        <input class="field" type="password" name="password" autocomplete="current-password" placeholder="Пароль" required>
+        <label class="sgo-field-label">Логин
+        <input class="field" name="login" autocomplete="username" value="${esc(lastLogin)}" placeholder="${esia ? 'Телефон, СНИЛС или почта' : 'Логин «Сетевого города»'}" required></label>
+        <label class="sgo-field-label">Пароль
+        <input class="field" type="password" name="password" autocomplete="current-password" required></label>
         ${esia ? '<p class="account-note">Логин и пароль Госуслуг нужны только на этот вход и не сохраняются.</p>'
           : `<label class="account-check"><input type="checkbox" name="remember" checked>
           <span>Запомнить для повторного входа — дневник сам войдёт, когда сессия истечёт</span></label>`}
@@ -1095,20 +1122,20 @@ export function showSgoLogin(info = {}) {
     if (data.status === 'running') {
       // Keep the accepted code visible long enough to communicate success.
       if (otpAccepted) return;
-      screen('<h2>Входим…</h2><div class="account-wait"><span class="boot-spinner"></span></div><p class="muted">Это может занять до минуты.</p>');
+      wizardScreen('<h2>Входим…</h2><div class="account-wait"><span class="boot-spinner"></span></div><p class="muted">Это может занять до минуты.</p>');
     } else if (data.status === 'qr') {
       const image = data.qr.startsWith('data:image') ? `<img class="account-qr" src="${data.qr}" alt="QR-код Госуслуг">`
         : `<p><a href="${esc(data.qr)}">Открыть ссылку для входа</a></p>`;
-      const card = screen(`<h2>QR-код Госуслуг</h2>
+      const card = wizardScreen(`<h2>QR-код Госуслуг</h2>
         <p class="muted">Отсканируйте его в приложении «Госуслуги» на телефоне: Сканер QR в правом верхнем углу.</p>
         ${image}<p class="muted account-qr-left">Код действует ещё ${data.qr_left} с</p>
         <button class="link" data-act="cancel">Отмена</button>`);
       card.querySelector('[data-act="cancel"]').addEventListener('click', cancel);
     } else if (data.status === 'otp') {
-      const card = screen(`<h2>${esc(data.otp.label)}</h2>
+      const card = wizardScreen(`<h2>${esc(data.otp.label)}</h2>
         <p class="muted">${data.otp.phone ? `Отправлен на ${esc(data.otp.phone)}. ` : ''}${data.otp.length} цифр.</p>
         <form class="account-form">
-          <input class="field" name="code" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="${Number(data.otp.length) || 6}" required>
+          <input class="field" name="code" aria-label="Код подтверждения" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="${Number(data.otp.length) || 6}" required>
           <p class="account-error" hidden></p>
           <button class="btn" type="submit">Подтвердить</button>
         </form>
@@ -1142,10 +1169,10 @@ export function showSgoLogin(info = {}) {
         });
       });
     } else if (data.status === 'done') {
-      screen(`<h2>✅ ${esc(data.message || 'Вход выполнен')}</h2><p class="muted">Открываем дневник…</p>`);
+      wizardScreen(`<div class="sgo-success" aria-hidden="true">${ICONS.check}</div><h2>${esc(data.message || 'Вход выполнен')}</h2><p class="muted">Открываем дневник…</p>`);
       setTimeout(reload, 900);
     } else if (data.status === 'error') {
-      const card = screen(`<h2>Не получилось войти</h2>
+      const card = wizardScreen(`<h2>Не получилось войти</h2>
         <p class="account-error">${esc(data.message || 'Попробуйте ещё раз')}</p>
         <div class="account-list">
           ${choice.school && choice.method ? '<button class="btn" data-act="retry-login">Попробовать снова</button>' : ''}
