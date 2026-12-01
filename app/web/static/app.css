@@ -3415,6 +3415,10 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .moderation-notice-actions form { margin-block: 6px; }
 
 .ld-qr-viewfinder { width: min(220px, 100%); height: auto; aspect-ratio: 1; background: var(--card-2); margin: 4px auto 0; border-radius: var(--radius); }
+.ld-qr-instructions { overflow: hidden; }
+.ld-qr-viewfinder { min-height: 0; pointer-events: none; }
+[data-qr-retry]:empty { display: none; }
+[data-qr-again] { touch-action: manipulation; }
 .ld-qr-viewfinder .device-qr { width: 100%; height: auto; margin: 0; }
 .account-wait[role="status"] { text-align: center; }
 .qr-searching .qr-target-box::after { content: ""; position: absolute; inset: 14px 12px auto; height: 2px; border-radius: 2px; background: #fff; opacity: .8; }

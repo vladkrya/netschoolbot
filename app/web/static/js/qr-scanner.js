@@ -12,6 +12,7 @@ export function openWebQrScanner(onSuccess, onRead) {
   let active = true;
   let reading = false;
   let cancelAnimation;
+  let animationTimer;
 
   const html = `
     <div class="qr-scanner-modal">
@@ -37,6 +38,7 @@ export function openWebQrScanner(onSuccess, onRead) {
   };
   const sheet = openSheet('Сканирование QR-кода', html, { onClose: () => {
     active = false;
+    clearTimeout(animationTimer);
     cancelAnimation?.();
     stopCamera();
   } });
@@ -60,7 +62,7 @@ export function openWebQrScanner(onSuccess, onRead) {
     const text = match.data;
     let code = text;
     try { code = new URL(text).searchParams.get('qr') || text; } catch { /* код без URL */ }
-    stopCamera();
+    const requestedAt = performance.now();
     const info = onRead?.(code);
     const complete = () => {
       if (!active) return;
@@ -75,7 +77,25 @@ export function openWebQrScanner(onSuccess, onRead) {
       const finder = sheet.querySelector('.qr-viewfinder');
       const status = sheet.querySelector('[role=status]');
       status.textContent = 'QR-код считан';
-      cancelAnimation = animateQrRead(finder, canvas, match, fromCamera, complete);
+      const start = () => {
+        animationTimer = undefined;
+        if (!active) return;
+        stopCamera();
+        cancelAnimation = animateQrRead(finder, canvas, match, fromCamera, complete);
+      };
+      if (info) {
+        const fallback = setTimeout(start, 900);
+        animationTimer = fallback;
+        info.then((response) => {
+          if (!active || animationTimer !== fallback) return;
+          clearTimeout(fallback);
+          const elapsed = (performance.now() - requestedAt) / 2;
+          const delay = Math.max(0, (response?.data?.animation_delay_ms ?? 0) - elapsed);
+          animationTimer = setTimeout(start, delay);
+        });
+      } else {
+        start();
+      }
     }
     return true;
   };

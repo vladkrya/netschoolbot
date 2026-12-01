@@ -56,7 +56,8 @@ class TestQrLogin:
         status, info = await call(client, "/api/devices/qr-login/info", {"code": code}, token)
         assert status == 200 and info["data"]["browser"] == "Safari на Mac"
         scanned = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
-        assert scanned["data"] == {"status": "pending", "scanned": True}
+        assert scanned["data"]["status"] == "pending" and scanned["data"]["scanned"] is True
+        assert 0 <= scanned["data"]["animation_delay_ms"] <= info["data"]["animation_delay_ms"] <= 750
         status, _ = await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
         assert status == 200
 
@@ -85,7 +86,8 @@ class TestQrLogin:
         assert (await call(client, "/api/devices/qr-login/info", {"code": code}))[0] == 401
         await call(client, "/api/devices/qr-login/info", {"code": code}, token)
         pending = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
-        assert pending["data"] == {"status": "pending", "scanned": True}
+        assert pending["data"]["status"] == "pending" and pending["data"]["scanned"] is True
+        assert "name" not in pending["data"] and "token" not in pending["data"]
         await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
         approved = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
         assert approved["data"]["name"] == "Анна Петрова"

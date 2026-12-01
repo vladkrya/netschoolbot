@@ -36,11 +36,10 @@ async def start_site_login(message: Message, command: CommandObject, app: AppCon
     """Кнопка «Войти через Telegram-бота» на сайте: спросить подтверждение."""
     code = (command.args or "")[len(SITE_LOGIN_PREFIX):]
     item = app.site_logins.get(code)
-    if item is not None and item.qr:
-        item.scanned = True
     if item is None or item.telegram_id is not None or item.declined:
         await reply(message, "Ссылка для входа устарела. Нажмите «Войти через Telegram-бота» на сайте ещё раз.")
         return
+    item.mark_scanned()
     markup = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Войти", callback_data=f"weblogin:ok:{code}"),
         InlineKeyboardButton(text="Отмена", callback_data=f"weblogin:no:{code}"),

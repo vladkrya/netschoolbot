@@ -337,8 +337,11 @@ async def qr_login_info(request: web.Request) -> web.Response:
     item = context(request).site_logins.get(await _code(request))
     if item is None or item.telegram_id is not None or item.declined:
         return json_error("QR-код устарел — на экране входа появится новый", status=404)
-    item.scanned = True
-    return web.json_response({"ok": True, "data": {"browser": item.browser, "ip": mask_ip(item.ip)}})
+    item.mark_scanned()
+    return web.json_response({"ok": True, "data": {
+        "browser": item.browser, "ip": mask_ip(item.ip),
+        "animation_delay_ms": item.scan_animation_delay_ms,
+    }})
 
 
 @routes.post("/api/devices/qr-login/approve")

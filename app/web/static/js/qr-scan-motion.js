@@ -1,3 +1,5 @@
+import jsQR from './vendor/jsQR.js';
+
 // DesignBookmark QR Scan. Coefficients are [stiffness, damping].
 const trail = [190, 19], fade = [420, 32], pop = [520, 16];
 const frame = [240, 20], row = [170, 21], reveal = [230, 24];
@@ -116,11 +118,10 @@ export function animateQrRead(view, image, { location, version }, fromCamera, on
   return () => cancelAnimationFrame(id);
 }
 
-export async function animateLoginQr(view) {
+export async function prepareLoginQr(view) {
   const img = view.querySelector('img');
   if (!img) return;
   await img.decode();
-  const { default: jsQR } = await import('./vendor/jsQR.js');
   if (!view.isConnected || !img.isConnected) return;
   const image = document.createElement('canvas');
   image.width = img.naturalWidth;
@@ -128,12 +129,9 @@ export async function animateLoginQr(view) {
   const ctx = image.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0);
   const match = jsQR(ctx.getImageData(0, 0, image.width, image.height).data, image.width, image.height);
-  if (!match) {
-    view.remove();
-    return;
-  }
+  if (!match) return;
   const qrWidth = match.location.topRightCorner.x - match.location.topLeftCorner.x;
   const css = getComputedStyle(img);
   const contentWidth = img.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-  animateQrRead(view, image, match, false, () => {}, qrWidth * contentWidth / image.width);
+  return (onDone) => animateQrRead(view, image, match, false, onDone, qrWidth * contentWidth / image.width);
 }

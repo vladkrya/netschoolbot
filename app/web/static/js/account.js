@@ -629,12 +629,16 @@ function waitForBot(card, code, { declined = 'Вход отменён в бот�
     if (running) return;
     running = true;
     try {
+      const requestedAt = performance.now();
       const { data } = await api(`/api/account/tg-login?code=${encodeURIComponent(code)}`);
       if (stopBotPoll !== stop) return;
       if (!marker.isConnected) { stop(); return; }
       if (data.status === 'pending') {
-        if (data.scanned) onScanned?.();
-        botPoll = setTimeout(tick, onScanned ? 1000 : BOT_POLL_MS);
+        if (data.scanned) {
+          const elapsed = (performance.now() - requestedAt) / 2;
+          onScanned?.(Math.max(0, (data.animation_delay_ms ?? 0) - elapsed));
+        }
+        botPoll = setTimeout(tick, onScanned && !data.scanned ? 350 : BOT_POLL_MS);
       } else if (data.token) {
         stop();
         notify('success');
@@ -672,38 +676,62 @@ async function startQrLogin() {
   }
   const card = landing(`
     <h2>Вход по QR-коду</h2>
+    <div class="ld-qr-instructions">
     <p class="muted">Отсканируйте код там, где дневник уже открыт, и подтвердите вход:</p>
     <ul class="ld-qr-steps">
       <li><b>в Telegram</b> — дневник → меню → «Устройства» → «Сканировать QR-код»;</li>
       <li><b>в браузере на телефоне</b> — дневник → настройки → «Устройства» → «Сканировать QR-код».</li>
-    </ul>
+    </ul></div>
     ${data.qr ? `<div class="qr-viewfinder ld-qr-viewfinder"><img class="device-qr" src="${data.qr}" alt="QR-код для входа" width="220" height="220"></div>` : ''}
     <p class="account-wait muted" role="status">Ждём сканирования</p>
     <p class="account-error" hidden></p>
-    <button class="btn" type="button" data-qr-again hidden>Новый QR-код</button>
+    <div data-qr-retry></div>
     <div class="account-links"><button class="link" data-go="login">Назад</button></div>`);
   bindLinks(card);
-  const again = card.querySelector('[data-qr-again]');
-  again.addEventListener('click', () => busy(again, startQrLogin));
   const status = card.querySelector('.account-wait');
   const view = card.querySelector('.ld-qr-viewfinder');
+  const instructions = card.querySelector('.ld-qr-instructions');
+  const motion = view && !stillMotion()
+    ? import('./qr-scan-motion.js').then(({ prepareLoginQr }) => prepareLoginQr(view)).catch(() => null)
+    : null;
   let scanned = false;
-  const showScan = () => {
-    if (scanned) return;
-    scanned = true;
-    if (!view) return;
-    if (stillMotion()) {
-      view.remove();
+  let scanTimer;
+  const collapse = (element) => {
+    if (!element?.isConnected) return;
+    if (stillMotion() || !element.animate) {
+      element.remove();
       return;
     }
-    import('./qr-scan-motion.js').then(({ animateLoginQr }) => animateLoginQr(view))
-      .catch(() => view.remove());
+    element.inert = true;
+    const animation = element.animate([
+      { height: `${element.offsetHeight}px`, opacity: 1 },
+      { height: '0px', marginBlock: '0px', opacity: 0 },
+    ], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    animation.finished.then(() => element.remove(), () => {});
+  };
+  const showScan = async () => {
+    if (scanned || !status.isConnected) return;
+    scanned = true;
+    clearTimeout(scanTimer);
+    collapse(instructions);
+    const startMotion = await motion;
+    if (!startMotion || !view?.isConnected || stillMotion()) {
+      collapse(view);
+      return;
+    }
+    try {
+      startMotion(() => collapse(view));
+    } catch {
+      collapse(view);
+    }
   };
   waitForBot(card, data.code, {
-    onScanned: () => {
-      if (scanned) return;
-      showScan();
-      status.textContent = 'Код считан. Подтвердите вход на телефоне.';
+    onScanned: (delay) => {
+      if (scanned || scanTimer !== undefined) return;
+      scanTimer = setTimeout(() => {
+        showScan();
+        status.textContent = 'Подтвердите вход на телефоне.';
+      }, stillMotion() ? 0 : delay);
     },
     onApproved: ({ name }) => {
       showScan();
@@ -713,7 +741,28 @@ async function startQrLogin() {
     },
     declined: 'Вход отклонён на другом устройстве.',
     expired: 'QR-код устарел — он действует 10 минут.',
-    onEnd: () => { view?.remove(); again.hidden = false; },
+    onEnd: () => {
+      clearTimeout(scanTimer);
+      view?.remove();
+      instructions.remove();
+      const retry = card.querySelector('[data-qr-retry]');
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'btn';
+      again.dataset.qrAgain = '';
+      again.textContent = 'Новый QR-код';
+      const renew = () => { if (again.isConnected) busy(again, startQrLogin); };
+      let touchedAt = -Infinity;
+      again.addEventListener('click', (event) => {
+        if (!event.detail || performance.now() - touchedAt > 700) renew();
+      });
+      again.addEventListener('pointerup', (event) => {
+        if (event.pointerType !== 'touch') return;
+        touchedAt = performance.now();
+        renew();
+      });
+      retry.replaceWith(again);
+    },
   });
 }
 

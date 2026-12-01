@@ -33,7 +33,17 @@ class SiteLogin:
     # Как подтвердили: в боте или QR-кодом — для «Устройств».
     method: str = "bot"
     qr: bool = False
-    scanned: bool = False
+    scan_animation_at: float | None = None
+
+    def mark_scanned(self) -> None:
+        if self.qr and self.scan_animation_at is None:
+            self.scan_animation_at = time.monotonic() + 0.75
+
+    @property
+    def scan_animation_delay_ms(self) -> int | None:
+        if self.scan_animation_at is None:
+            return None
+        return max(0, round((self.scan_animation_at - time.monotonic()) * 1000))
 
     @property
     def expired(self) -> bool:
