@@ -352,6 +352,20 @@
   will-change: transform, border-radius, background, border-color;
   transition: border-color .2s, box-shadow .2s;
 }
+.sgo-otp-form .motion-otp {
+  height: clamp(56px, 8vw, 72px);
+  margin: 4px 0 20px;
+}
+.sgo-otp-form .motion-otp-box {
+  min-width: 0;
+  max-width: 62px;
+  height: 100%;
+  font-size: clamp(20px, 4vw, 32px);
+}
+.sgo-otp-form .motion-otp-box .car {
+  top: 50%;
+  transform: translateY(-50%);
+}
 .motion-otp-box i {
   font-style: normal;
   display: block;

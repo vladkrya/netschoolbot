@@ -955,10 +955,11 @@ class WebLogin:
     otp_future: asyncio.Future | None = None
     task: asyncio.Task | None = None
     retry: bool = False
+    selection: dict[str, str] = field(default_factory=dict)
 
     def status_json(self) -> dict[str, Any]:
         return {
-            "id": self.id, "method": self.method, "status": self.status, "message": self.message,
+            "id": self.id, "method": self.method, "selection": self.selection, "status": self.status, "message": self.message,
             "qr": self.qr if self.status == "qr" else "", "qr_left": max(0, int(self.qr_until - time.time())),
             "otp": self.otp if self.status == "otp" else None, "retry": self.retry,
         }
@@ -1030,7 +1031,11 @@ async def sgo_login(request: web.Request) -> web.Response:
     current = app.web_logins.get(user.telegram_id)
     if isinstance(current, WebLogin) and current.task and not current.task.done():
         current.task.cancel()
-    attempt = WebLogin(id=secrets.token_hex(6), method=method)
+    region = str(body.get("region") or "").strip()
+    attempt = WebLogin(
+        id=secrets.token_hex(6), method=method,
+        selection={"region": region, "url": "" if region else url, "school": school},
+    )
     app.web_logins[user.telegram_id] = attempt
     login_type = {"password": LoginType.PASSWORD, "esia": LoginType.ESIA, "qr": LoginType.ESIA_QR}[method]
     candidate = replace(
@@ -1053,14 +1058,14 @@ async def _run_login(app: Any, candidate: Any, attempt: WebLogin) -> None:
 
     async def ask_otp(mfa_type: str, info: dict) -> str:
         labels = {"SMS": "Код из SMS", "MAX": "Код из приложения «МАКС»", "TOTP": "Код из приложения-аутентификатора"}
-        attempt.otp = {"label": labels.get(mfa_type, "Код подтверждения"), "phone": info.get("phone") or "",
+        attempt.otp = {"id": secrets.token_hex(6), "label": labels.get(mfa_type, "Код подтверждения"), "phone": info.get("phone") or "",
                        "length": info.get("code_length", 6)}
         attempt.otp_future = asyncio.get_running_loop().create_future()
         attempt.status = "otp"
         try:
             return await asyncio.wait_for(asyncio.shield(attempt.otp_future), timeout=OTP_TIMEOUT_S)
         except asyncio.TimeoutError as exc:
-            raise NetSchoolError(Reason.MFA, "Время ввода кода истекло — начните вход заново") from exc
+            raise NetSchoolError(Reason.MFA, "Время ввода кода истекло") from exc
         finally:
             attempt.status = "running"
 

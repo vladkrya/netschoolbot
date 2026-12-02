@@ -993,7 +993,8 @@ const METHODS = [
 
 /** Мастер входа в «Сетевой город»: регион → школа → способ → вход. */
 export function showSgoLogin(info = {}) {
-  const choice = {};
+  const choice = { ...info.login?.selection, method: info.login?.method };
+  const backButton = '<button class="btn outline sgo-back" type="button" data-act="back">← Назад</button>';
   // Уже в дневнике и входит заново — можно передумать и вернуться.
   const footer = () => {
     const links = [
@@ -1080,6 +1081,7 @@ export function showSgoLogin(info = {}) {
 
   const schoolStep = () => {
     const card = wizardScreen(`
+      ${backButton}
       <h2>Найдите школу</h2>
       <p class="muted">${esc(choice.region || choice.url)}</p>
       <form class="account-form account-row">
@@ -1087,8 +1089,7 @@ export function showSgoLogin(info = {}) {
         <button class="btn" type="submit">Найти</button>
       </form>
       <div class="account-list sgo-options"></div>
-      <p class="account-error" hidden></p>
-      <button class="link" data-act="back">Другой регион</button>${footer()}`, 1);
+      <p class="account-error" hidden></p>${footer()}`, 1);
     bindFooter(card);
     card.querySelector('[data-act="back"]').addEventListener('click', regionStep);
     const form = card.querySelector('form');
@@ -1119,12 +1120,12 @@ export function showSgoLogin(info = {}) {
 
   const methodStep = () => {
     const card = wizardScreen(`
+      ${backButton}
       <h2>Способ входа</h2>
       <p class="muted">${esc(choice.school)}</p>
       <div class="account-list sgo-options sgo-methods">${METHODS.map(([method, label, detail]) =>
         `<button class="btn outline" data-method="${method}"><span><strong>${label}</strong><small>${detail}</small></span></button>`).join('')}</div>
-      ${consent('Выбирая способ входа')}
-      <button class="link" data-act="back">Другая школа</button>${footer()}`);
+      ${consent('Выбирая способ входа')}${footer()}`);
     bindFooter(card);
     card.querySelector('[data-act="back"]').addEventListener('click', schoolStep);
     card.querySelectorAll('[data-method]').forEach((button) => button.addEventListener('click', () => {
@@ -1138,6 +1139,7 @@ export function showSgoLogin(info = {}) {
   const credentialsStep = () => {
     const esia = choice.method === 'esia';
     const card = wizardScreen(`
+      ${backButton}
       <h2>${esia ? 'Госуслуги' : '«Сетевой город»'}</h2>
       <p class="muted">${esc(choice.school)}</p>
       <form class="account-form">
@@ -1151,8 +1153,7 @@ export function showSgoLogin(info = {}) {
         <p class="account-error" hidden></p>
         <button class="btn" type="submit">Войти</button>
         ${consent()}
-      </form>
-      <button class="link" data-act="back">Другой способ</button>`);
+      </form>`);
     card.querySelector('[data-act="back"]').addEventListener('click', methodStep);
     const form = card.querySelector('form');
     form.addEventListener('submit', (event) => {
@@ -1163,8 +1164,16 @@ export function showSgoLogin(info = {}) {
   };
 
   let timer = 0;
-  const start = async (credentials, card = null) => {
+  let polling = 0;
+  let cancellation;
+  const stopPolling = () => {
     clearTimeout(timer);
+    polling += 1;
+  };
+  const start = async (credentials, card = null) => {
+    stopPolling();
+    shown = '';
+    await cancellation;
     try {
       await post('/api/sgo/login', { ...choice, ...credentials });
     } catch (error) {
@@ -1176,25 +1185,46 @@ export function showSgoLogin(info = {}) {
     poll();
   };
 
-  const poll = async () => {
+  const poll = async (generation = polling) => {
     let data = null;
     try {
       data = (await api('/api/sgo/login')).data;
     } catch {
       /* связь моргнула — спросим ещё раз */
     }
+    if (generation !== polling) return;
     if (data) progress(data);
-    if (!data || !['done', 'error'].includes(data.status)) timer = setTimeout(poll, 1000);
+    if (generation !== polling) return;
+    if (otpSubmitting || !data || !['done', 'error'].includes(data.status)) timer = setTimeout(() => poll(generation), 1000);
   };
 
   let shown = '';
-  let otpAccepted = false;
   let otpSubmitting = false;
+  let otpView = null;
   const progress = (data) => {
-    if (otpSubmitting && (data.status === 'running' || data.status === 'error')) {
+    if (otpSubmitting) {
       return;
     }
-    const key = `${data.status}:${data.qr ? data.qr.length : ''}`;
+    if (otpView?.card.isConnected) {
+      if (data.status === 'running') return;
+      if (data.status === 'done') {
+        stopPolling();
+        otpView.input.readOnly = true;
+        otpView.back.remove();
+        setOtpResult(otpView.input, true);
+        otpView.status.textContent = 'Код подтверждён. Открываем дневник…';
+        setTimeout(reload, reduced() ? 500 : 1850);
+        return;
+      }
+      if (data.status === 'error') {
+        otpView.input.readOnly = true;
+        otpView.status.textContent = '';
+        showError(otpView.card, data.message || 'Не удалось проверить код');
+        otpView.back.textContent = choice.school && choice.method === 'esia' ? 'К входу в Госуслуги' : '← Назад';
+        return;
+      }
+    }
+    const key = `${data.status}:${data.otp?.id || data.qr?.length || ''}`;
     if (shown === key) {
       if (data.status === 'qr') {
         const left = document.querySelector('#accountScreen .account-qr-left');
@@ -1204,8 +1234,6 @@ export function showSgoLogin(info = {}) {
     }
     shown = key;
     if (data.status === 'running') {
-      // Keep the accepted code visible long enough to communicate success.
-      if (otpAccepted) return;
       wizardScreen('<h2>Входим…</h2><div class="account-wait"><span class="boot-spinner"></span></div><p class="muted">Это может занять до минуты.</p>');
     } else if (data.status === 'qr') {
       const image = data.qr.startsWith('data:image') ? `<img class="account-qr" src="${data.qr}" alt="QR-код Госуслуг">`
@@ -1214,44 +1242,55 @@ export function showSgoLogin(info = {}) {
         <p class="muted">Отсканируйте его в приложении «Госуслуги» на телефоне: Сканер QR в правом верхнем углу.</p>
         ${image}<p class="muted account-qr-left">Код действует ещё ${data.qr_left} с</p>
         <button class="link" data-act="cancel">Отмена</button>`);
-      card.querySelector('[data-act="cancel"]').addEventListener('click', cancel);
+      card.querySelector('[data-act="cancel"]').addEventListener('click', () => cancel());
     } else if (data.status === 'otp') {
-      const card = wizardScreen(`<h2>${esc(data.otp.label)}</h2>
-        <p class="muted">${data.otp.phone ? `Отправлен на ${esc(data.otp.phone)}. ` : ''}${data.otp.length} цифр.</p>
-        <form class="account-form">
-          <input class="field" name="code" aria-label="Код подтверждения" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="${Number(data.otp.length) || 6}" required>
+      const codeLength = Number(data.otp.length);
+      const digits = Number.isInteger(codeLength) && codeLength >= 4 && codeLength <= 8 ? codeLength : 6;
+      const card = wizardScreen(`${backButton}<h2>${esc(data.otp.label)}</h2>
+        <p class="muted">${data.otp.phone ? `Отправлен на ${esc(data.otp.phone)}. ` : ''}${digits} цифр.</p>
+        <form class="account-form sgo-otp-form">
+          <input class="field" name="code" aria-label="Код подтверждения" type="tel" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" minlength="${digits}" maxlength="${digits}" required>
           <p class="account-error" hidden></p>
-          <button class="btn" type="submit">Подтвердить</button>
-        </form>
-        <button class="link" data-act="cancel">Отмена</button>`);
-      card.querySelector('[data-act="cancel"]').addEventListener('click', cancel);
+          <p class="muted" role="status"></p>
+        </form>`);
+      const back = card.querySelector('[data-act="back"]');
+      back.addEventListener('click', () => cancel(true));
       const form = card.querySelector('form');
-      form.code.focus();
+      const input = form.code;
+      const status = form.querySelector('[role="status"]');
+      otpView = { card, back, input, status };
+      const verify = async () => {
+        if (otpSubmitting || input.readOnly || input.value.length !== digits) return;
+        otpSubmitting = true;
+        input.readOnly = true;
+        showError(card, '');
+        status.textContent = 'Проверяем код…';
+        try {
+          const { data: result } = await post('/api/sgo/login/otp', { code: input.value });
+          if (!card.isConnected) return;
+          otpSubmitting = false;
+          if (result?.status === 'otp' && result.otp?.id === data.otp.id) {
+            input.readOnly = false;
+            status.textContent = '';
+            setOtpResult(input, false);
+          } else if (result) {
+            progress(result);
+          }
+        } catch (error) {
+          if (!card.isConnected) return;
+          otpSubmitting = false;
+          input.readOnly = false;
+          status.textContent = '';
+          setOtpResult(input, false);
+          showError(card, error.message);
+        }
+      };
+      input.addEventListener('input', verify);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
-        busy(form.querySelector('button'), async () => {
-          showError(card, '');
-          const rawCode = form.code.value.replace(/\D/g, '');
-          if (!rawCode) return;
-          try {
-            otpSubmitting = true;
-            const res = await post('/api/sgo/login/otp', { code: rawCode });
-            setOtpResult(form.code, true);
-            otpAccepted = true;
-            await new Promise((resolve) => setTimeout(resolve, 650));
-            otpAccepted = false;
-            otpSubmitting = false;
-            shown = '';
-            if (res?.data) progress(res.data);
-          } catch (error) {
-            otpSubmitting = false;
-            setOtpResult(form.code, false);
-            showError(card, error.message);
-            await new Promise((resolve) => setTimeout(resolve, 800));
-            progress({ status: 'error', message: error.message });
-          }
-        });
+        verify();
       });
+      input.focus();
     } else if (data.status === 'done') {
       wizardScreen(`<div class="sgo-success" aria-hidden="true">${ICONS.check}</div><h2>${esc(data.message || 'Вход выполнен')}</h2><p class="muted">Открываем дневник…</p>`);
       setTimeout(reload, 900);
@@ -1259,7 +1298,7 @@ export function showSgoLogin(info = {}) {
       const card = wizardScreen(`<h2>Не получилось войти</h2>
         <p class="account-error">${esc(data.message || 'Попробуйте ещё раз')}</p>
         <div class="account-list">
-          ${choice.school && choice.method ? '<button class="btn" data-act="retry-login">Попробовать снова</button>' : ''}
+          ${choice.school && choice.method !== 'qr' ? `<button class="btn" data-act="retry-login">${choice.method === 'esia' ? 'К входу в Госуслуги' : 'Попробовать снова'}</button>` : ''}
           ${data.retry ? '<button class="btn" data-act="retry">Получить новый QR-код</button>' : ''}
           <button class="btn outline" data-act="method">Другой способ входа</button>
           <button class="btn outline" data-act="region">Начать сначала</button>
@@ -1271,10 +1310,12 @@ export function showSgoLogin(info = {}) {
     }
   };
 
-  const cancel = async () => {
-    clearTimeout(timer);
-    await post('/api/sgo/login/cancel', {}).catch(() => {});
-    if (choice.school) methodStep();
+  const cancel = (toCredentials = false) => {
+    stopPolling();
+    otpSubmitting = false;
+    cancellation = post('/api/sgo/login/cancel', {}).catch(() => {});
+    if (toCredentials && choice.school && choice.method === 'esia') credentialsStep();
+    else if (choice.school) methodStep();
     else regionStep();
   };
 

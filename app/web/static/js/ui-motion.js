@@ -769,6 +769,10 @@ export function otpBoxes(input) {
   }
 
   function loop(now) {
+    if (!wrap.isConnected) {
+      raf = 0;
+      return;
+    }
     const dt = Math.min((now - last) / 1000, 1 / 30);
     last = now;
     clock += dt;
@@ -781,6 +785,7 @@ export function otpBoxes(input) {
       step(b.a, dt, isRed);
     });
     step(M, dt, isRed);
+    if (M.t === 1 && (M.x >= 0.8 || isRed)) G.t = 1;
     step(G, dt, isRed);
 
     // Render
@@ -824,7 +829,7 @@ export function otpBoxes(input) {
       Math.abs(G.x - G.t) > 0.01 ||
       bx.some((b) => Math.abs(b.y.x - b.y.t) > 0.05 || Math.abs(b.o.x - b.o.t) > 0.01 || Math.abs(b.a.x - b.a.t) > 0.01);
 
-    if (isMoving || (val.length < count && G.t === 0)) {
+    if (isMoving || (val.length < count && wrap.classList.contains('focused') && !isRed)) {
       raf = requestAnimationFrame(loop);
     } else {
       raf = 0;
@@ -872,7 +877,6 @@ export function otpBoxes(input) {
         wrap.classList.remove('rejected');
         wrap.classList.add('verified');
         M.t = 1;
-        G.t = 1;
         wake();
       } else {
         wrap.classList.remove('verified');
@@ -880,12 +884,14 @@ export function otpBoxes(input) {
         M.t = 0;
         G.t = 0;
         wake();
+        const rejectedCode = input.value;
         setTimeout(() => {
+          wrap.classList.remove('rejected');
+          if (!wrap.isConnected || input.readOnly || input.value !== rejectedCode) return;
           input.value = '';
           input.dispatchEvent(new Event('input', { bubbles: true }));
-          wrap.classList.remove('rejected');
           input.focus();
-        }, 430);
+        }, reduced() ? 0 : 430);
       }
     },
   };
