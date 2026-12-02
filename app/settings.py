@@ -137,6 +137,9 @@ class WebSettings:
     yandex_client_id: str = ""
     yandex_client_secret: str = ""
     yandex_hosts: tuple[str, ...] = ()
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_hosts: tuple[str, ...] = ()
     # Прежние адреса приложения после переезда на другой домен: установленные
     # там копии (PWA, Android) и привязанные к домену ключи входа продолжают
     # работать. Основной адрес и зеркало сюда не входят.
@@ -403,6 +406,9 @@ def load_settings(*, require_bot_token: bool = True) -> Settings:
             yandex_client_id=_env("NETSCHOOL_YANDEX_CLIENT_ID").strip(),
             yandex_client_secret=_env("NETSCHOOL_YANDEX_CLIENT_SECRET").strip(),
             yandex_hosts=_hosts("NETSCHOOL_YANDEX_HOSTS", public_url),
+            google_client_id=_env("NETSCHOOL_GOOGLE_CLIENT_ID").strip(),
+            google_client_secret=_env("NETSCHOOL_GOOGLE_CLIENT_SECRET").strip(),
+            google_hosts=_hosts("NETSCHOOL_GOOGLE_HOSTS", public_url),
             moved_days=max(1, _env_int("NETSCHOOL_MOVED_DAYS", 7)),
             legacy_urls=tuple(u.strip().rstrip("/") for u in _env("NETSCHOOL_LEGACY_URLS").split(",") if u.strip()),
             miniapp_path=miniapp_path,

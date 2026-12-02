@@ -32,7 +32,7 @@ from ..netschool import login as login_flow, ownership
 from ..netschool.errors import NetSchoolError, Reason, login_message, wrap
 from . import viewing
 from .api import BOT, context, current_user, json_error
-from .oauth_login import YANDEX, OAuthLogins
+from .oauth_login import GOOGLE, MAX_PENDING, PENDING_TTL_S, YANDEX, Identity, OAuthLogins
 from .telegram_auth import InitDataError, verify_login_widget
 from .telegram_oidc import OidcLogins
 
@@ -57,7 +57,10 @@ PUBLIC_PATHS = ("/api/account/shared-session", "/api/account/register", "/api/ac
                 "/api/account/tg-login", "/api/account/tg-widget", "/api/account/qr-login",
                 "/api/account/passkey/options", "/api/account/passkey/login",
                 "/api/account/tg-oidc/start", "/api/account/tg-oidc/callback",
-                "/api/account/yandex/start", "/api/account/yandex/callback")
+                "/api/account/yandex/start", "/api/account/yandex/callback", "/api/account/google/start",
+                "/api/account/google/callback",
+                "/api/account/mobile-oauth/begin", "/api/account/mobile-oauth/open",
+                "/api/account/mobile-oauth/poll")
 
 
 def is_public(path: str) -> bool:
@@ -201,6 +204,8 @@ async def account_config(request: web.Request) -> web.Response:
         "widget": await login_widget_bot_id(request),
         "oidc": _oidc_redirect_uri(request) is not None,
         "yandex": _yandex_redirect_uri(request) is not None,
+        "google": _oauth_redirect_uri(request, "google") is not None,
+        "mobile_oauth": True,
         "passkey": passkeys_ready(request),
     }})
 
@@ -355,14 +360,211 @@ YANDEX_PREFIX = "/api/account/yandex/"
 
 
 def _yandex_redirect_uri(request: web.Request) -> str | None:
-    """Адрес возврата для этого домена — если вход через Яндекс здесь включён."""
+    return _oauth_redirect_uri(request, "yandex")
+
+
+def _oauth_redirect_uri(request: web.Request, provider: str) -> str | None:
     web_settings = context(request).settings.web
     host = request.host.lower()
-    if not web_settings.yandex_enabled or host.split(":")[0] not in web_settings.yandex_hosts:
+    client_id, secret = _oauth_credentials(request, provider)
+    allowed_hosts = getattr(web_settings, f"{provider}_hosts")
+    if not client_id or not secret or host.split(":")[0] not in allowed_hosts:
         return None
     # За nginx запрос приходит по http, а в кабинете Яндекса — https-адрес.
     scheme = "http" if host.split(":")[0] in ("127.0.0.1", "localhost") else "https"
-    return f"{scheme}://{host}{web_settings.miniapp_path.rstrip('/')}{YANDEX_PREFIX}callback"
+    return f"{scheme}://{host}{web_settings.miniapp_path.rstrip('/')}/api/account/{provider}/callback"
+
+
+def _oauth_credentials(request: web.Request, provider: str) -> tuple[str, str]:
+    settings = context(request).settings.web
+    return getattr(settings, f"{provider}_client_id"), getattr(settings, f"{provider}_client_secret")
+
+
+OAUTH_LOGINS = {"yandex": YANDEX_LOGINS, "google": OAuthLogins(GOOGLE)}
+
+
+@dataclass(slots=True)
+class MobileOAuthAttempt:
+    provider: str
+    redirect_uri: str
+    secret: str
+    expires: float
+    opened: bool = False
+    failed: bool = False
+    identity: Identity | None = None
+
+
+MOBILE_OAUTH: dict[str, MobileOAuthAttempt] = {}
+
+
+def _mobile_attempt(attempt_id: str) -> MobileOAuthAttempt | None:
+    attempt = MOBILE_OAUTH.get(attempt_id)
+    if attempt is not None and time.monotonic() >= attempt.expires:
+        MOBILE_OAUTH.pop(attempt_id)
+        return None
+    return attempt
+
+
+def _mobile_browser_result(success: bool) -> web.Response:
+    message = ("Вход подтверждён. Вернитесь в приложение СГОшка."
+               if success else "Вход не завершён. Вернитесь в приложение СГОшка и попробуйте ещё раз.")
+    return web.Response(text=message, content_type="text/plain",
+                        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@routes.post("/api/account/mobile-oauth/begin")
+async def mobile_oauth_begin(request: web.Request) -> web.Response:
+    body = await _mobile_oauth_body(request)
+    provider = body.get("provider")
+    if not isinstance(provider, str) or provider not in OAUTH_LOGINS:
+        return json_error("Неизвестный способ входа", status=400)
+    redirect_uri = _oauth_redirect_uri(request, provider)
+    if redirect_uri is None:
+        return json_error("Этот способ входа пока недоступен", status=503)
+    ip = _ip(request)
+    if SITE_LOGINS.blocked(ip):
+        return json_error("Слишком много попыток входа — подождите 15 минут", status=429)
+    for attempt_id in list(MOBILE_OAUTH):
+        _mobile_attempt(attempt_id)
+    if len(MOBILE_OAUTH) >= MAX_PENDING:
+        return json_error("Сервер занят — попробуйте позже", status=503)
+    SITE_LOGINS.hit(ip)
+    attempt_id, secret = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    MOBILE_OAUTH[attempt_id] = MobileOAuthAttempt(provider, redirect_uri, secret, time.monotonic() + PENDING_TTL_S)
+    base = redirect_uri.rsplit("/api/account/", 1)[0]
+    return _mobile_oauth_data(id=attempt_id, secret=secret, url=f"{base}/api/account/mobile-oauth/open?id={attempt_id}")
+
+
+async def _mobile_oauth_body(request: web.Request) -> dict:
+    try:
+        body = await request.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _mobile_oauth_data(**data: Any) -> web.Response:
+    return web.json_response({"ok": True, "data": data}, headers={"Cache-Control": "no-store"})
+
+
+@routes.get("/api/account/mobile-oauth/open", allow_head=False)
+async def mobile_oauth_open(request: web.Request) -> web.Response:
+    attempt_id = request.query.get("id", "")
+    item = _mobile_attempt(attempt_id)
+    if item is None or item.opened or item.redirect_uri != _oauth_redirect_uri(request, item.provider):
+        return _mobile_browser_result(False)
+    item.opened = True
+    client_id, _ = _oauth_credentials(request, item.provider)
+    state, url = OAUTH_LOGINS[item.provider].start(client_id, item.redirect_uri, mobile_id=attempt_id)
+    cookie_path = context(request).settings.web.miniapp_path.rstrip("/") + f"/api/account/{item.provider}/callback"
+    response = web.HTTPFound(url, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    response.set_cookie(f"mobile_oauth_{state}", "1", max_age=PENDING_TTL_S, path=cookie_path,
+                        httponly=True, samesite="Lax", secure=item.redirect_uri.startswith("https:"))
+    raise response
+
+
+async def _mobile_oauth_callback(request: web.Request, provider: str) -> web.Response:
+    state = request.query.get("state", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{43}", state) or request.cookies.get(f"mobile_oauth_{state}") != "1":
+        return _mobile_browser_result(False)
+    pending = OAUTH_LOGINS[provider].take(state)
+    if pending is None or pending.mobile_id is None:
+        return _mobile_browser_result(False)
+    item = _mobile_attempt(pending.mobile_id)
+    if item is None or item.redirect_uri != _oauth_redirect_uri(request, provider):
+        return _mobile_browser_result(False)
+    code = request.query.get("code")
+    if code and not request.query.get("error"):
+        try:
+            item.identity = await OAUTH_LOGINS[provider].finish(pending, code, *_oauth_credentials(request, provider))
+        except (InitDataError, aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+            logger.warning("Вход в приложение через %s не удался (%s)", provider, type(exc).__name__)
+    item.failed = item.identity is None
+    response = _mobile_browser_result(not item.failed)
+    path = context(request).settings.web.miniapp_path.rstrip("/") + f"/api/account/{provider}/callback"
+    response.del_cookie(f"mobile_oauth_{state}", path=path)
+    return response
+
+
+GOOGLE_COOKIE = "google_state"
+
+
+def _google_back(request: web.Request, error: str = "") -> web.HTTPFound:
+    base = context(request).settings.web.miniapp_path.rstrip("/")
+    response = web.HTTPFound(f"{base}/#googleLoginError={error}" if error else f"{base}/?refresh=1",
+                             headers={"Cache-Control": "no-store"})
+    response.del_cookie(GOOGLE_COOKIE, path=f"{base}/api/account/google/")
+    return response
+
+
+@routes.get("/api/account/google/start", allow_head=False)
+async def google_start(request: web.Request) -> web.Response:
+    redirect_uri = _oauth_redirect_uri(request, "google")
+    if redirect_uri is None:
+        raise _google_back(request, "off")
+    if SITE_LOGINS.blocked(_ip(request)):
+        raise _google_back(request, "limit")
+    SITE_LOGINS.hit(_ip(request))
+    client_id, _ = _oauth_credentials(request, "google")
+    state, url = OAUTH_LOGINS["google"].start(client_id, redirect_uri)
+    response = web.HTTPFound(url, headers={"Cache-Control": "no-store"})
+    base = context(request).settings.web.miniapp_path.rstrip("/")
+    response.set_cookie(GOOGLE_COOKIE, state, max_age=PENDING_TTL_S, httponly=True, samesite="Lax",
+                        secure=redirect_uri.startswith("https:"), path=f"{base}/api/account/google/")
+    raise response
+
+
+@routes.get("/api/account/google/callback", allow_head=False)
+async def google_callback(request: web.Request) -> web.Response:
+    state = request.query.get("state", "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}", state) and request.cookies.get(f"mobile_oauth_{state}") == "1":
+        return await _mobile_oauth_callback(request, "google")
+    item = OAUTH_LOGINS["google"].take(state) if state and request.cookies.get(GOOGLE_COOKIE) == state else None
+    if item is None or item.mobile_id is not None or item.redirect_uri != _oauth_redirect_uri(request, "google"):
+        raise _google_back(request, "expired")
+    code = request.query.get("code")
+    if not code or request.query.get("error"):
+        raise _google_back(request, "cancel")
+    try:
+        identity = await OAUTH_LOGINS["google"].finish(item, code, *_oauth_credentials(request, "google"))
+    except (InitDataError, aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
+        logger.warning("Вход через Google не удался (%s)", type(exc).__name__)
+        raise _google_back(request, "failed")
+    telegram_id = await _oauth_account(request, "google", identity)
+    signed = await _signed_in(request, telegram_id, "google")
+    response = _google_back(request)
+    for name, morsel in signed.cookies.items():
+        response.cookies[name] = morsel
+    raise response
+
+
+@routes.post("/api/account/mobile-oauth/poll")
+async def mobile_oauth_poll(request: web.Request) -> web.Response:
+    body = await _mobile_oauth_body(request)
+    attempt_id, secret = body.get("id"), body.get("secret")
+    if not isinstance(attempt_id, str) or not isinstance(secret, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", secret):
+        return _mobile_oauth_data(status="expired")
+    item = _mobile_attempt(attempt_id)
+    if item is None or not secrets.compare_digest(item.secret, secret):
+        return _mobile_oauth_data(status="expired")
+    if item.identity is None and not item.failed:
+        return _mobile_oauth_data(status="pending")
+    MOBILE_OAUTH.pop(attempt_id)
+    if item.failed:
+        return _mobile_oauth_data(status="declined")
+    telegram_id = await _oauth_account(request, item.provider, item.identity)
+    response = await _signed_in(request, telegram_id, item.provider)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def _oauth_account(request: web.Request, provider: str, identity: Identity) -> int:
+    accounts = context(request).accounts
+    telegram_id = await accounts.oauth_user(provider, identity.subject)
+    if telegram_id is None:
+        telegram_id = await accounts.create_oauth_user(provider, identity.subject, identity.name)
+    await accounts.update_oauth_email(telegram_id, provider, identity.subject, identity.email)
+    return telegram_id
 
 
 def _yandex_redirect(request: web.Request, redirect_uri: str, *, link_to: int | None = None) -> web.HTTPFound:
@@ -413,17 +615,18 @@ async def yandex_link(request: web.Request) -> web.Response:
     raise _yandex_redirect(request, redirect_uri, link_to=user.telegram_id)
 
 
-@routes.get("/api/account/yandex/callback")
+@routes.get("/api/account/yandex/callback", allow_head=False)
 async def yandex_callback(request: web.Request) -> web.Response:
     """Яндекс вернул код: узнаём, кто вошёл, и входим (или привязываем)."""
     app = context(request)
     state = request.query.get("state", "")
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}", state) and request.cookies.get(f"mobile_oauth_{state}") == "1":
+        return await _mobile_oauth_callback(request, "yandex")
     item = YANDEX_LOGINS.take(state) if state and request.cookies.get(YANDEX_COOKIE) == state else None
     link = item is not None and item.link_to is not None
     if request.query.get("error") or not request.query.get("code"):
-        YANDEX_LOGINS.take(state)
         raise _yandex_back(request, "cancel", link=link)
-    if item is None:
+    if item is None or item.mobile_id is not None or item.redirect_uri != _yandex_redirect_uri(request):
         raise _yandex_back(request, "expired")
     web_settings = app.settings.web
     try:
@@ -440,11 +643,7 @@ async def yandex_callback(request: web.Request) -> web.Response:
         await app.accounts.update_oauth_email(item.link_to, YANDEX.name, identity.subject, identity.email)
         logger.info("К аккаунту %s привязан Яндекс ID", item.link_to)
         raise _yandex_back(request, link=True)
-    telegram_id = await app.accounts.oauth_user(YANDEX.name, identity.subject)
-    if telegram_id is None:
-        telegram_id = await app.accounts.create_oauth_user(YANDEX.name, identity.subject, identity.name)
-        logger.info("Новый аккаунт через Яндекс ID: %s", telegram_id)
-    await app.accounts.update_oauth_email(telegram_id, YANDEX.name, identity.subject, identity.email)
+    telegram_id = await _oauth_account(request, YANDEX.name, identity)
     signed = await _signed_in(request, telegram_id, "yandex")
     response = _yandex_back(request)
     for name, morsel in signed.cookies.items():

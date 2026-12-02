@@ -182,8 +182,10 @@ function showBotLinks(root) {
     root.querySelectorAll('[data-landing-widget]').forEach((element) => { element.hidden = false; });
     root.querySelectorAll('.ld-tg-login[data-landing-bot]').forEach((element) => element.classList.add('ld-tg-alt'));
   }
-  if (landingConfig?.yandex) {
-    root.querySelectorAll('[data-landing-yandex]').forEach((element) => { element.hidden = false; });
+  for (const provider of ['yandex', 'google']) {
+    if (landingConfig?.[provider]) {
+      root.querySelectorAll(`[data-landing-${provider}]`).forEach((element) => { element.hidden = false; });
+    }
   }
   if (landingConfig?.passkey) {
     import('./passkey.js').then(({ passkeysSupported }) => {
@@ -251,10 +253,11 @@ export function showAuth(view = 'login', email = '') {
   const hash = new URLSearchParams(location.hash.slice(1));
   const oidcError = hash.get('tgLoginError');
   const yandexError = hash.get('yaLoginError');
-  if (oidcError || yandexError) {
+  const googleError = hash.get('googleLoginError');
+  if (oidcError || yandexError || googleError) {
     history.replaceState(null, '', location.pathname + location.search);
-    const errors = yandexError ? YANDEX_ERRORS : OIDC_ERRORS;
-    showError(document.querySelector('#accountScreen .account-card'), errors[yandexError || oidcError] || errors.failed);
+    const errors = googleError ? GOOGLE_ERRORS : yandexError ? YANDEX_ERRORS : OIDC_ERRORS;
+    showError(document.querySelector('#accountScreen .account-card'), errors[googleError || yandexError || oidcError] || errors.failed);
   }
   return new Promise(() => {}); // страница перезагрузится после входа
 }
@@ -271,6 +274,7 @@ function renderLogin(email = '') {
     <div data-landing-yandex hidden>
       <button class="btn ld-ya-login" type="button" data-landing-yandex-go>${YA_ICON} Войти через Яндекс ID</button>
     </div>
+    <button class="btn outline" type="button" data-landing-google hidden>Войти через Google</button>
     <div class="ld-alt-logins">
       <button class="btn outline ld-alt-login" type="button" data-qr-login>${ICONS.qr} По QR-коду</button>
       <button class="btn outline ld-alt-login" type="button" data-passkey-login hidden>${ICONS.key} Ключом входа</button>
@@ -291,6 +295,15 @@ function renderLogin(email = '') {
   bindLinks(card);
   card.querySelector('[data-landing-bot]').addEventListener('click', (event) => startBotLogin(event.currentTarget));
   card.querySelector('[data-landing-widget]').addEventListener('click', startWidgetLogin);
+  for (const [provider, selector] of [
+    ['yandex', '[data-landing-yandex-go]'],
+    ['google', '[data-landing-google]'],
+  ]) {
+    card.querySelector(selector).addEventListener('click', () => {
+      rememberChoice(card.querySelector('[name="remember"]').checked);
+      location.assign(`${base}/api/account/${provider}/start`);
+    });
+  }
   card.querySelector('[data-qr-login]').addEventListener('click', (event) => busy(event.currentTarget, startQrLogin));
   card.querySelector('[data-passkey-login]').addEventListener('click', (event) =>
     busy(event.currentTarget, () => passkeyLogin(card)));
@@ -458,6 +471,14 @@ const YANDEX_ERRORS = {
   limit: 'Слишком много попыток входа — подождите 15 минут.',
   off: 'Вход через Яндекс ID сейчас выключен — войдите другим способом.',
   failed: 'Яндекс не подтвердил вход — попробуйте ещё раз.',
+};
+
+const GOOGLE_ERRORS = {
+  cancel: 'Вход отменён на странице Google.',
+  expired: 'Время на вход вышло — нажмите «Войти через Google» ещё раз.',
+  limit: 'Слишком много попыток входа — подождите 15 минут.',
+  off: 'Вход через Google сейчас выключен — войдите другим способом.',
+  failed: 'Google не подтвердил вход — попробуйте ещё раз.',
 };
 
 function widgetResult() {

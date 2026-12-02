@@ -73,7 +73,9 @@ class AccountRepository:
 
     async def oauth_email(self, telegram_id: int) -> str:
         row = await self._db.fetch_one(
-            "SELECT email FROM oauth_identities WHERE telegram_id = ? AND provider = 'yandex'",
+            """SELECT email FROM oauth_identities
+               WHERE telegram_id = ? AND provider IN ('yandex', 'google') AND email != ''
+               ORDER BY provider != 'yandex', created_at DESC LIMIT 1""",
             (telegram_id,))
         return row["email"] if row else ""
 

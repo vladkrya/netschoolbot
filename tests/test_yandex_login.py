@@ -258,3 +258,82 @@ class TestRemember:
         client.session.cookie_jar.update_cookies({"ns_session_only": "1"})
         response = await sign_in(client, monkeypatch)
         assert response.cookies["netschool_token"]["max-age"] == ""
+
+
+@pytest.mark.parametrize("provider,auth_host", [("yandex", "oauth.yandex.ru"), ("google", "accounts.google.com")])
+async def test_mobile_browser_login(client, app_context, monkeypatch, provider, auth_host):
+    from app.web.oauth_login import GOOGLE
+
+    app_context.settings = replace(app_context.settings, web=replace(
+        app_context.settings.web, google_client_id="google-client", google_client_secret="secret",
+        google_hosts=("127.0.0.1",)))
+    logins = OAuthLogins(GOOGLE if provider == "google" else YANDEX)
+    monkeypatch.setitem(account_web.OAUTH_LOGINS, provider, logins)
+    monkeypatch.setattr(account_web, "MOBILE_OAUTH", {})
+    prefix = f"{BASE}/api/account/mobile-oauth"
+
+    async def finish(item, code, client_id, secret):
+        assert item.redirect_uri.endswith(f"/api/account/{provider}/callback")
+        assert code == "provider-code" and secret == "secret"
+        return Identity("123", "Имя", "user@example.com")
+
+    monkeypatch.setattr(logins, "finish", finish)
+    response = await client.post(f"{prefix}/begin", json={"provider": provider})
+    attempt = (await response.json())["data"]
+    proof = {key: attempt[key] for key in ("id", "secret")}
+    response = await client.get(f"{prefix}/open", params={"id": attempt["id"]}, allow_redirects=False)
+    assert urlsplit(response.headers["Location"]).hostname == auth_host
+    assert attempt["secret"] not in attempt["url"]
+    state = query_of(response)["state"]
+    callback = f"{BASE}/api/account/{provider}/callback"
+    # Другое окно, где нет cookie, не может завершить этот вход.
+    response = await client.get(callback, params={"state": state, "code": "provider-code"},
+                                cookies={f"mobile_oauth_{state}": "invalid"}, allow_redirects=False)
+    assert account_web._mobile_attempt(attempt["id"]).identity is None
+    response = await client.post(f"{prefix}/poll", json=proof)
+    assert (await response.json())["data"] == {"status": "pending"}
+    response = await client.get(callback, params={"state": state, "code": "provider-code"}, allow_redirects=False)
+    assert response.status == 200 and account_web.COOKIE not in response.cookies
+    response = await client.post(f"{prefix}/poll", json={**proof, "secret": "x" * 43})
+    assert (await response.json())["data"] == {"status": "expired"}
+    response = await client.post(f"{prefix}/poll", json=proof, headers={"X-Netschool-Client": "android"})
+    assert (await response.json())["data"]["token"]
+    assert await app_context.accounts.oauth_user(provider, "123") is not None
+    response = await client.post(f"{prefix}/poll", json=proof)
+    assert (await response.json())["data"] == {"status": "expired"}
+
+
+async def test_google_web_login(client, app_context, monkeypatch):
+    from app.web.oauth_login import GOOGLE
+
+    app_context.settings = replace(app_context.settings, web=replace(
+        app_context.settings.web, google_client_id="google-client", google_client_secret="secret",
+        google_hosts=("127.0.0.1",)))
+    logins = OAuthLogins(GOOGLE)
+    monkeypatch.setitem(account_web.OAUTH_LOGINS, "google", logins)
+    existing = await app_context.accounts.create_web_user("user@example.com", "existing-hash")
+
+    async def finish(item, code, client_id, secret):
+        assert (code, client_id, secret) == ("the-code", "google-client", "secret")
+        return Identity("google-user", "Имя", "user@example.com")
+
+    monkeypatch.setattr(logins, "finish", finish)
+    response = await client.get(f"{BASE}/api/account/google/start", allow_redirects=False)
+    assert urlsplit(response.headers["Location"]).hostname == "accounts.google.com"
+    query = query_of(response)
+    assert query["code_challenge_method"] == "S256"
+    callback = f"{BASE}/api/account/google/callback"
+    params = {"state": query["state"], "code": "the-code"}
+    response = await client.get(callback, params=params, cookies={"google_state": "wrong"}, allow_redirects=False)
+    assert response.headers["Location"].endswith("#googleLoginError=expired")
+    # Ошибочный браузер очищает cookie только у себя.
+    response = await client.get(callback, params=params, cookies={"google_state": query["state"]},
+                                allow_redirects=False)
+    assert response.headers["Location"].endswith("/?refresh=1")
+    assert response.cookies[account_web.COOKIE].value
+    google_user = await app_context.accounts.oauth_user("google", "google-user")
+    assert google_user is not None and google_user != existing
+    assert await app_context.accounts.oauth_email(google_user) == "user@example.com"
+    response = await client.get(callback, params=params, cookies={"google_state": query["state"]},
+                                allow_redirects=False)
+    assert response.headers["Location"].endswith("#googleLoginError=expired")

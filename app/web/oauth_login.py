@@ -1,11 +1,4 @@
-"""Вход на сайт через российский OAuth: Яндекс ID (Authorization Code + PKCE).
-
-Кнопка ведёт на наш /api/account/yandex/start, оттуда — на страницу входа
-Яндекса, а Яндекс возвращает на /api/account/yandex/callback с кодом. Код
-сервер меняет на токен и по нему один раз спрашивает id пользователя и имя.
-Токен нигде не хранится. Почта нужна для подстановки при настройке входа
-по почте: login:info и login:email. https://yandex.ru/dev/id/doc/ru/
-"""
+"""Авторизация через внешних провайдеров (Authorization Code + PKCE)."""
 
 from __future__ import annotations
 
@@ -44,6 +37,15 @@ YANDEX = Provider(
 )
 
 
+GOOGLE = Provider(
+    name="google", title="Google",
+    auth_url="https://accounts.google.com/o/oauth2/v2/auth",
+    token_url="https://oauth2.googleapis.com/token",
+    info_url="https://openidconnect.googleapis.com/v1/userinfo",
+    scope="openid profile email",
+)
+
+
 @dataclass(slots=True)
 class Identity:
     """Кто вошёл: постоянный id у провайдера и имя для профиля."""
@@ -60,6 +62,7 @@ class Pending:
     created: float
     # Не вход, а привязка к этому аккаунту из настроек.
     link_to: int | None = None
+    mobile_id: str | None = None
 
 
 def _b64url(data: bytes) -> str:
@@ -73,14 +76,15 @@ class OAuthLogins:
         self.provider = provider
         self._items: dict[str, Pending] = {}
 
-    def start(self, client_id: str, redirect_uri: str, *, link_to: int | None = None) -> tuple[str, str]:
+    def start(self, client_id: str, redirect_uri: str, *, link_to: int | None = None,
+              mobile_id: str | None = None) -> tuple[str, str]:
         """Новый вход: (state, адрес страницы входа провайдера)."""
         now = time.monotonic()
         self._items = {k: v for k, v in self._items.items() if now - v.created < PENDING_TTL_S}
         if len(self._items) >= MAX_PENDING:
             self._items.pop(next(iter(self._items)))
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        self._items[state] = Pending(verifier, redirect_uri, now, link_to)
+        self._items[state] = Pending(verifier, redirect_uri, now, link_to, mobile_id)
         query = {
             "response_type": "code", "client_id": client_id, "redirect_uri": redirect_uri,
             "scope": self.provider.scope, "state": state,
@@ -98,19 +102,30 @@ class OAuthLogins:
     async def finish(self, item: Pending, code: str, client_id: str, client_secret: str) -> Identity:
         """Обменять код на токен и узнать, кто вошёл."""
         timeout = aiohttp.ClientTimeout(total=HTTP_TIMEOUT_S)
+        google = self.provider == GOOGLE
+        token_data = {
+            "grant_type": "authorization_code", "code": code, "code_verifier": item.verifier,
+            "client_id": client_id, "client_secret": client_secret,
+        }
+        if google:
+            token_data["redirect_uri"] = item.redirect_uri
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(self.provider.token_url, data={
-                "grant_type": "authorization_code", "code": code, "code_verifier": item.verifier,
-                "client_id": client_id, "client_secret": client_secret,
-            }) as response:
+            async with session.post(self.provider.token_url, data=token_data) as response:
                 body = await response.json(content_type=None)
                 if response.status != 200 or not isinstance(body, dict) or not body.get("access_token"):
-                    raise InitDataError(f"{self.provider.title} не выдал токен: {response.status} {str(body)[:200]}")
+                    raise InitDataError(f"{self.provider.title} не выдал токен: {response.status}")
+            scheme = "Bearer" if google else "OAuth"
             async with session.get(self.provider.info_url,
-                                   headers={"Authorization": f"OAuth {body['access_token']}"}) as response:
+                                   headers={"Authorization": f"{scheme} {body['access_token']}"}) as response:
                 info = await response.json(content_type=None)
                 if response.status != 200 or not isinstance(info, dict):
                     raise InitDataError(f"{self.provider.title} не отдал профиль: {response.status}")
+        if google:
+            subject = info.get("sub")
+            if not isinstance(subject, str) or not subject or len(subject) > 255:
+                raise InitDataError("В ответе Google нет id пользователя")
+            email = info.get("email") if info.get("email_verified") is True else ""
+            return Identity(subject, str(info.get("name") or "")[:64], clean_email(email))
         return yandex_identity(info, client_id)
 
 
@@ -123,8 +138,11 @@ def yandex_identity(info: dict, client_id: str) -> Identity:
         raise InitDataError("В ответе Яндекса нет id пользователя")
     name = info.get("display_name") or info.get("real_name") or " ".join(
         part for part in (info.get("first_name"), info.get("last_name")) if part) or info.get("login") or ""
-    email = info.get("default_email")
+    return Identity(subject=subject, name=str(name)[:64], email=clean_email(info.get("default_email")))
+
+
+def clean_email(email: object) -> str:
     email = email.strip().lower() if isinstance(email, str) else ""
     if len(email) > 254 or "@" not in email or any(c.isspace() for c in email):
         email = ""
-    return Identity(subject=subject, name=str(name)[:64], email=email)
+    return email
