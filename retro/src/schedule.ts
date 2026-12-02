@@ -9,6 +9,7 @@ import {
   markHtml,
   refOf,
 } from "./lessons";
+import { daySlots } from "./lesson-slots";
 import { state } from "./state";
 import type { Lesson, Week } from "./types";
 import {
@@ -41,12 +42,14 @@ function renderGrid(week: Week): void {
   // Строки — номера уроков: звонки по дням разные (суббота короче), и строка
   // на каждое время дала бы полупустые ряды. Без номеров (демо) — по времени.
   const byNumber = week.lessons.some((l) => l.number > 0);
-  const slotOf = (l: Lesson) => (byNumber ? l.number : minutes(l.start));
+  const byDaySlot = new Map([...byDay].map(([day, lessons]) => [day, daySlots(lessons, byNumber)]));
   const slots = new Map<number, Map<string, number>>(); // слот -> время начала -> сколько раз
-  for (const l of week.lessons) {
-    const counts = slots.get(slotOf(l)) ?? new Map<string, number>();
-    counts.set(l.start, (counts.get(l.start) ?? 0) + 1);
-    slots.set(slotOf(l), counts);
+  for (const day of byDaySlot.values()) {
+    for (const [slot, [lesson]] of day) {
+      const counts = slots.get(slot) ?? new Map<string, number>();
+      counts.set(lesson.start, (counts.get(lesson.start) ?? 0) + 1);
+      slots.set(slot, counts);
+    }
   }
   const rows = [...slots.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -68,18 +71,6 @@ function renderGrid(week: Week): void {
     const isToday = sameDay(d, today);
     html += `<div class="dh${isToday ? " today" : ""}">${isToday ? `<span class="clock">${icon("clock.png")}</span>` : ""}<a href="#">${DAYS_SHORT[i]} ${d.getDate()}</a><span class="sub">${esc(sub)}</span></div>`;
   });
-
-  const byDaySlot = new Map<string, Map<number, Lesson[]>>();
-  for (const [day, lessons] of byDay) {
-    const daySlots = new Map<number, Lesson[]>();
-    for (const lesson of lessons) {
-      const slot = slotOf(lesson);
-      const group = daySlots.get(slot) ?? [];
-      group.push(lesson);
-      daySlots.set(slot, group);
-    }
-    byDaySlot.set(day, daySlots);
-  }
 
   for (const row of rows) {
     html += `<div class="tc">${byNumber ? `<span class="num">${row.slot} урок</span>` : ""}${esc(time(row.start))}</div>`;
