@@ -331,6 +331,7 @@
         <h2>Оформление</h2>
         <label>Размер текста <select id="retroTextSize"><option value="normal">Обычный</option><option value="large">Крупный</option></select></label>
         <label><input type="checkbox" id="retroMotion" /> Анимации</label>
+        <label {% if config.demo %}hidden{% endif %}><input type="checkbox" id="retroSync" /> Синхронизировать ретро-дизайн</label>
         <button class="btn" type="button" data-retro-exit>Вернуть обычный дизайн</button>
         <h2>Защита дневника</h2>
         <p id="retroProtectionStatus" role="status"></p>

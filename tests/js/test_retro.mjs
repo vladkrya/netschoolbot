@@ -26,19 +26,23 @@ test('retro requires explicit opt-in and respects the return to the ordinary app
 });
 
 const bridge = readFileSync(new URL('../../app/web/static/retro/bridge.js', import.meta.url), 'utf8');
-for (const settings of [false, true]) {
-  test(`visible return button disables retro and opens ${settings ? 'settings' : 'ordinary app'}`, async () => {
-    const local = new Map([['ns-retro', 'on']]);
+for (const { settings, sync } of [
+  { settings: false, sync: true },
+  { settings: true, sync: true },
+  { settings: false, sync: false },
+]) {
+  test(`visible return button disables retro and opens ${settings ? 'settings' : 'ordinary app'} (sync: ${sync})`, async () => {
+    const local = new Map([['ns-retro', 'on'], ['ns-retro-sync', sync ? 'on' : 'off']]);
     const session = new Map();
     const listeners = [];
     const requests = [];
     let destination;
     const context = vm.createContext({
       window: {
-        RETRO: { base: '/app', app_url: '/app/?token=test' },
+        RETRO: { base: '/app', app_url: '/app/' },
         fetch: async (url, options) => { requests.push([url, JSON.parse(options.body)]); return new Response('{}'); },
       },
-      localStorage: { setItem: (k, v) => local.set(k, v), removeItem: k => local.delete(k) },
+      localStorage: { getItem: k => local.get(k), setItem: (k, v) => local.set(k, v), removeItem: k => local.delete(k) },
       sessionStorage: { getItem: k => session.get(k), setItem: (k, v) => session.set(k, v) },
       document: { addEventListener: (name, handler) => listeners.push(handler) },
       location: { replace: url => { destination = url; } },
@@ -48,8 +52,8 @@ for (const settings of [false, true]) {
     await listeners[0]({ preventDefault() {}, target: { closest: () => ({ dataset: { retroExit: settings ? 'settings' : '' } }) } });
     assert.equal(local.get('ns-retro'), 'off');
     assert.equal(session.get('ns-retro-skip'), '1');
-    assert.deepEqual(requests, [['/app/api/prefs', { retro: 'off' }]]);
-    assert.equal(destination, `/app/?token=test${settings ? '#settings' : ''}`);
+    assert.deepEqual(requests, sync ? [['/app/api/prefs', { retro: 'off' }]] : []);
+    assert.equal(destination, `/app/${settings ? '#settings' : ''}`);
   });
 }
 

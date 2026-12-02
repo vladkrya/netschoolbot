@@ -43,6 +43,20 @@ async def test_page_renders_their_markup(client):
     assert "Вернуть обычный дизайн" in text
 
 
+async def test_legacy_retro_link_moves_token_into_cookie(client, token):
+    response = await client.get(f"{BASE}/retro", params={"token": token}, allow_redirects=False)
+    assert response.status == 302
+    assert response.headers["Location"] == f"{BASE}/retro"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.cookies["netschool_token"].value == token
+    assert response.cookies["netschool_token"]["httponly"]
+
+    page = await client.get(response.headers["Location"])
+    assert page.status == 200
+    assert "?token=" not in await page.text()
+    assert (await client.get(f"{BASE}/api/prefs")).status == 200
+
+
 async def test_week_in_their_shape(client, token, app_context, monkeypatch):
     use_client(monkeypatch, app_context, FakeClient())
     response = await client.get(f"{BASE}/api/retro/week?start=2026-10-21", headers={"X-Netschool-Token": token})

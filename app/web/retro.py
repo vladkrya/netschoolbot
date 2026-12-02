@@ -1,7 +1,7 @@
 """Ретро-сайт — оформление по желанию: сайт netschool-retro целиком.
 
 Дизайн и фронт — проект netschool-retro (github.com/faustyu1/netschool-retro),
-автор faustyu1. Его фронт собран из retro/src без изменений (retro/build.mjs) и
+автор faustyu1. Его фронт собран из retro/src (retro/build.mjs) и
 ходит в свой сервер по /api/…; static/retro/bridge.js отправляет эти запросы
 сюда, в /api/retro/…, с удостоверением приложения. Ответы — в точности их
 формы (server/main.py, sources.py, school.py, guestbook.py там же), данные —
@@ -25,6 +25,7 @@ import unicodedata
 from collections import deque
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import aiohttp_jinja2
 from aiohttp import web
@@ -112,7 +113,7 @@ async def retro_page(request: web.Request) -> web.Response:
     """Их index.html (templates/retro.html). Удостоверение — как у главной
     страницы: токен из ссылки или cookie, в Telegram — initData в браузере."""
     from .. import __version__
-    from .server import STATIC_VERSION, _base, _moved_to
+    from .server import STATIC_VERSION, _base, _moved_to, _set_token_cookie
 
     app = context(request)
     base = _base(request)
@@ -124,8 +125,16 @@ async def retro_page(request: web.Request) -> web.Response:
             if candidate and await app.miniapp.resolve_token(candidate):
                 token = candidate
                 break
+    if "token" in request.query:
+        query = urlencode([(key, value) for key, value in request.query.items() if key != "token"])
+        location = f"{base}/retro" + (f"?{query}" if query else "")
+        response = web.Response(status=302, headers={"Location": location})
+        if token:
+            _set_token_cookie(request, response, token)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
     static = f"{base}/static/v{STATIC_VERSION}"
-    query = f"?token={token}" if request.query.get("token") and token else ""
     response = aiohttp_jinja2.render_template(
         "retro.html",
         request,
@@ -139,7 +148,7 @@ async def retro_page(request: web.Request) -> web.Response:
                 "base": base,
                 "token": token,
                 "demo": demo,
-                "app_url": f"{base}/demo" if demo else f"{base}/{query}",
+                "app_url": f"{base}/demo" if demo else f"{base}/",
             },
         },
     )

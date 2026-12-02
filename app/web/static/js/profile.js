@@ -562,6 +562,9 @@ function render() {
       <div class="muted small retro-credit">Разработано: <a href="${RETRO_AUTHOR_URL}" target="_blank" rel="noopener">faustyu1</a> (netschool-retro). Спасибо!</div>
       `)}
     </section>
+    ${demo || readonly ? '' : `<section class="drawer-section">
+      <button class="drawer-link" id="drawerPrefSync">${ICONS.gear} Синхронизация настроек</button>
+    </section>`}
     ${readonly ? '' : keepSection(data.keep_attachments, data.keep_signed_in)}
     ${!readonly && data.moderation ? `<section class="drawer-section">
       <button class="drawer-link" id="drawerModeration">${ICONS.shield} Модерация</button></section>` : ''}
@@ -830,6 +833,11 @@ function bindDrawer() {
       saveHalloween(event.target.checked);
       render();
     });
+  });
+  $('drawerPrefSync')?.addEventListener('click', async () => {
+    const { openSyncSettings } = await import('./sync-settings.js');
+    closeDrawer();
+    openSyncSettings();
   });
   $('retroSite').addEventListener('change', async (event) => {
     if (!event.target.checked) return;

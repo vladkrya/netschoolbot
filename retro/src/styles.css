@@ -400,12 +400,17 @@ a {
 .grid {
   display: grid;
   grid-template-columns: 96px repeat(6, minmax(0, 1fr));
-  grid-auto-rows: minmax(72px, 1fr);
+  grid-auto-rows: minmax(72px, auto);
   grid-template-rows: auto;
   gap: 3px;
   padding: 3px;
   min-width: 780px;
-  flex: 1;
+  flex: 1 0 auto;
+}
+.lesson-stack {
+  display: grid;
+  gap: 3px;
+  grid-auto-rows: minmax(72px, auto);
 }
 .dh {
   background: var(--head-blue);

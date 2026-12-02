@@ -1,4 +1,4 @@
-// Мост между ретро-сайтом (netschool-retro, код в app.js — без изменений) и
+// Мост между ретро-сайтом (netschool-retro, сборка в app.js) и
 // ботом. Их фронт ходит в свой сервер по /api/…; здесь эти запросы уходят в
 // /api/retro/… нашего сервера (app/web/retro.py) с нашим удостоверением:
 // initData Telegram, токен ссылки, разблокировка PIN. Ещё мост ведёт
@@ -43,8 +43,12 @@
 
   /** «Выйти» на странице «Обо мне»: ретро выключается, открывается приложение. */
   async function leave() {
-    try { localStorage.setItem('ns-retro', 'off'); } catch { /* приватный режим */ }
-    if (!config.demo) {
+    let sync = true;
+    try {
+      localStorage.setItem('ns-retro', 'off');
+      sync = localStorage.getItem('ns-retro-sync') !== 'off';
+    } catch { /* приватный режим */ }
+    if (!config.demo && sync) {
       await realFetch(`${base}/api/prefs`, {
         method: 'POST',
         headers: headers({ 'Content-Type': 'application/json' }),

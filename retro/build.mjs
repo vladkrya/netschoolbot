@@ -1,4 +1,4 @@
-// Сборка ретро-сайта: исходники netschool-retro (src/, без изменений) →
+// Сборка ретро-сайта: исходники netschool-retro (src/) →
 // app/web/static/retro/app.js и app.css. Запуск из корня репозитория:
 //   npm i --prefix /tmp/esb esbuild@0.24.0
 //   ESBUILD=/tmp/esb/node_modules/esbuild/lib/main.js node retro/build.mjs

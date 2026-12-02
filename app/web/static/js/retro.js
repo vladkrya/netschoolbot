@@ -3,7 +3,7 @@
 // Включён — приложение при запуске уходит туда; «Выйти» там возвращает сюда.
 'use strict';
 
-import { base, demo, token, unlock } from './core.js';
+import { base, demo, unlock } from './core.js';
 
 export const RETRO_AUTHOR_URL = 'https://github.com/faustyu1/netschool-retro';
 
@@ -23,6 +23,6 @@ export function openRetro() {
     sessionStorage.removeItem('ns-retro-skip');
     if (unlock()) sessionStorage.setItem('ns-retro-unlock', unlock());
   } catch { /* приватный режим — PIN спросят ещё раз */ }
-  const query = demo ? '?demo=1' : token ? `?token=${encodeURIComponent(token)}` : '';
+  const query = demo ? '?demo=1' : '';
   location.replace(`${base}/retro${query}`);
 }

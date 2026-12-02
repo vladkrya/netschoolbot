@@ -5,7 +5,8 @@
 'use strict';
 
 import { api, banner, demo } from './core.js';
-import { pendingOp, send } from './outbox.js';
+import { pendingOp, dropLocalPrefs, send } from './outbox.js';
+import { onlySyncedPrefs, prefSyncEnabled } from './pref-sync.js';
 
 const KEYS = {
   theme: 'ns-theme', design: 'ns-design-v2', designNotice: 'ns-design-notice', weekends: 'ns-weekends', hwStatus: 'ns-hw-status', scheduleTab: 'ns-schedule-tab', answers: 'ns-answers', answerHint: 'ns-answer-hint', accent: 'ns-accent', accents: 'ns-accents', weights: 'ns-weights', thresholds: 'ns-thresholds', tabs: 'ns-tabs', pins: 'ns-pins', pwa: 'ns-pwa', lessonEdits: 'ns-lesson-edits', confetti: 'ns-confetti', motion: 'ns-motion',
@@ -76,9 +77,24 @@ let timer = null;
 let syncStarted = false;
 const editedDuringSync = new Set();
 
+export function setPrefSync(names, enabled) {
+  for (const name of names) {
+    localStorage.setItem(`ns-${name}-sync`, enabled ? 'on' : 'off');
+    if (!enabled) {
+      delete pending[name];
+      delete pendingBase[name];
+    }
+  }
+  if (!enabled) dropLocalPrefs();
+}
+
 export function setPref(name, value) {
   if (name in managed) {
     if (value !== managed[name]) banner('Эта настройка задана администратором');
+    return;
+  }
+  if (!prefSyncEnabled(name)) {
+    writeLocal(name, value);
     return;
   }
   if (!(name in pendingBase)) pendingBase[name] = readLocal(name);
@@ -97,18 +113,20 @@ export async function flushPrefs() {
 }
 
 async function flush() {
-  const body = pending;
-  const base = pendingBase;
+  const body = onlySyncedPrefs(pending);
+  const base = onlySyncedPrefs(pendingBase);
   pending = {};
   pendingBase = {};
+  if (!Object.keys(body).length) return;
   try {
     // Без сети — в очередь (outbox.js): уйдёт, когда сеть появится, даже
     // если приложение до тех пор закроют.
+    dropLocalPrefs();
     await send('prefs', '/api/prefs', { ...pendingOp('prefs')?.body, ...body }, base);
   } catch {
     /* сервер не принял — останется на этом устройстве, уйдёт со следующим изменением */
-    pending = { ...body, ...pending };
-    pendingBase = { ...base, ...pendingBase };
+    pending = onlySyncedPrefs({ ...body, ...pending });
+    pendingBase = onlySyncedPrefs({ ...base, ...pendingBase });
   }
 }
 
@@ -152,6 +170,7 @@ export async function syncPrefs() {
       }
       continue;
     }
+    if (!prefSyncEnabled(name)) continue;
     const edited = name === 'gtaViEvent' ? editedDuringSync.delete(name) : editedDuringSync.has(name);
     if (edited || name in waiting || (name === 'gtaViEvent' && name in pending)) continue;
     const local = readLocal(name);

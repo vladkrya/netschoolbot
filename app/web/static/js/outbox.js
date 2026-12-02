@@ -8,6 +8,7 @@
 'use strict';
 
 import { api, banner, demo, isOffline } from './core.js';
+import { onlySyncedPrefs } from './pref-sync.js';
 
 const KEY = 'ns-outbox';
 const RETRY_MS = 30000;
@@ -55,13 +56,28 @@ export function enqueue(id, path, body, base = null) {
     dequeue(id);
     return;
   }
-  const v = (prev?.v || 0) + 1;
+  const v = Math.max(prev?.v || 0, inFlight?.id === id ? inFlight.v : 0) + 1;
   queue = [...queue.filter((op) => op.id !== id), { id, path, body, v, ...(origin && Object.keys(origin).length ? { base: origin } : {}) }];
   save();
 }
 
 export function dequeue(id) {
   queue = queue.filter((op) => op.id !== id);
+  save();
+}
+
+/** Убрать из очереди настройки, которые теперь хранятся только в браузере. */
+export function dropLocalPrefs() {
+  const op = pendingOp('prefs');
+  if (!op) return;
+  const body = onlySyncedPrefs(op.body);
+  if (Object.keys(body).length === Object.keys(op.body).length) return;
+  if (!Object.keys(body).length) {
+    dequeue(op.id);
+    return;
+  }
+  const base = onlySyncedPrefs(op.base || {});
+  queue = queue.map(item => item === op ? { ...op, body, base } : item);
   save();
 }
 
@@ -74,6 +90,10 @@ const rejected = (error) => !unreachable(error) && !error?.reason;
 /** Отправить сразу, а без связи — в очередь. → { queued, data }. Ошибку
  *  сервера по существу (неверные данные) отдаёт как есть. */
 export async function send(id, path, body, base = null) {
+  if (id === 'prefs') {
+    body = onlySyncedPrefs(body);
+    if (!Object.keys(body).length) return { queued: false, data: null };
+  }
   if (!demo && (isOffline() || pendingOp(id))) {
     // Уже ждёт более раннее изменение того же — новое встаёт на его место.
     enqueue(id, path, body, base);
@@ -85,6 +105,11 @@ export async function send(id, path, body, base = null) {
     return { queued: false, data };
   } catch (error) {
     if (!unreachable(error)) throw error;
+    if (id === 'prefs') {
+      body = onlySyncedPrefs(body);
+      if (!Object.keys(body).length) return { queued: false, data: null };
+      base = onlySyncedPrefs(base || {});
+    }
     enqueue(id, path, body, base);
     return { queued: true, data: null };
   }
@@ -103,7 +128,9 @@ export function flush() {
 async function drain() {
   let sent = 0;
   while (queue.length && !isOffline()) {
+    dropLocalPrefs();
     const op = queue[0];
+    if (!op) break;
     let data;
     inFlight = op;
     try {

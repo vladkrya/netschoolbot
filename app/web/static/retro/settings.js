@@ -111,6 +111,7 @@ async function settings() {
   $('retroSettingsError').textContent = '';
   $('retroPinSettings').reset();
   $('retroTextSize').value = get('ns-retro-text') === 'large' ? 'large' : 'normal';
+  $('retroSync').checked = get('ns-retro-sync') !== 'off';
   $('retroMotion').checked = get('ns-motion') !== 'off';
   $('retroSettings').showModal();
   try { await refreshProtection(); }
@@ -124,11 +125,12 @@ $('retroTextSize').onchange = event => { put('ns-retro-text', event.target.value
 $('retroMotion').onchange = async event => {
   const value = event.target.checked ? 'on' : 'off';
   put('ns-motion', value); appearance();
-  if (!demo) {
+  if (!demo && get('ns-motion-sync') !== 'off') {
     try { await request('prefs', { motion: value }); }
     catch (error) { $('retroSettingsError').textContent = error.message; }
   }
 };
+$('retroSync').onchange = event => put('ns-retro-sync', event.target.checked ? 'on' : 'off');
 $('retroLockOnReturn').onchange = event => put('lockOnReturn', event.target.checked ? '1' : '0');
 $('retroPinSettings').onsubmit = async event => {
   event.preventDefault();

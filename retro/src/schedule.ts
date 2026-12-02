@@ -69,11 +69,25 @@ function renderGrid(week: Week): void {
     html += `<div class="dh${isToday ? " today" : ""}">${isToday ? `<span class="clock">${icon("clock.png")}</span>` : ""}<a href="#">${DAYS_SHORT[i]} ${d.getDate()}</a><span class="sub">${esc(sub)}</span></div>`;
   });
 
+  const byDaySlot = new Map<string, Map<number, Lesson[]>>();
+  for (const [day, lessons] of byDay) {
+    const daySlots = new Map<number, Lesson[]>();
+    for (const lesson of lessons) {
+      const slot = slotOf(lesson);
+      const group = daySlots.get(slot) ?? [];
+      group.push(lesson);
+      daySlots.set(slot, group);
+    }
+    byDaySlot.set(day, daySlots);
+  }
+
   for (const row of rows) {
     html += `<div class="tc">${byNumber ? `<span class="num">${row.slot} урок</span>` : ""}${esc(time(row.start))}</div>`;
     for (const d of days) {
-      const l = (byDay.get(iso(d)) ?? []).find((x) => slotOf(x) === row.slot);
-      html += l ? cellHtml(l, row.start) : `<div class="c"></div>`;
+      const lessons = byDaySlot.get(iso(d))?.get(row.slot) ?? [];
+      const cells = lessons.map((lesson) => cellHtml(lesson, row.start)).join("");
+      if (lessons.length > 1) html += `<div class="lesson-stack">${cells}</div>`;
+      else html += cells || `<div class="c"></div>`;
     }
   }
   $("#grid").innerHTML = html;

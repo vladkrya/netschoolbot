@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
+const syncPolicy = readFileSync(new URL('../../app/web/static/js/pref-sync.js', import.meta.url), 'utf8')
+  .replace(/^export /gm, '');
+
 const source = readFileSync(new URL('../../app/web/static/js/outbox.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 
@@ -32,9 +35,9 @@ function setup(saved = null) {
       return reply;
     },
   });
-  const outbox = vm.runInContext(`${source}\n({ send, flush, pendingOp, pendingOps, realId, dequeue });`, context);
+  const outbox = vm.runInContext(`${syncPolicy}\n${source}\n({ send, flush, pendingOp, pendingOps, realId, dequeue });`, context);
   const queued = () => JSON.parse(storage.get('ns-outbox') || '[]');
-  return { outbox, state, sent, queued, document };
+  return { outbox, state, sent, queued, document, storage };
 }
 
 test('offline changes wait on the device, the latest one per item', async () => {
@@ -136,4 +139,13 @@ test('undoing a change that is already on its way is still sent', async () => {
   await h.outbox.flush();
   await h.outbox.flush();
   assert.deepEqual(h.sent.map(([, body]) => body.done), [true, false]);
+});
+
+test('the offline queue only uploads settings still synced on this browser', async () => {
+  const h = setup([{ id: 'prefs', path: '/api/prefs', body: { theme: 'dark', retro: 'on', motion: 'off' }, v: 1 }]);
+  h.storage.set('ns-retro-sync', 'off');
+  h.storage.set('ns-motion-sync', 'off');
+  await h.outbox.flush();
+  assert.deepEqual(h.sent, [['/api/prefs', { theme: 'dark' }]]);
+  assert.deepEqual(h.queued(), []);
 });
