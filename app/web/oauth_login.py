@@ -53,6 +53,7 @@ class Identity:
     subject: str
     name: str = ""
     email: str = ""
+    authoritative_email: bool = False
 
 
 @dataclass(slots=True)
@@ -120,13 +121,19 @@ class OAuthLogins:
                 info = await response.json(content_type=None)
                 if response.status != 200 or not isinstance(info, dict):
                     raise InitDataError(f"{self.provider.title} не отдал профиль: {response.status}")
-        if google:
-            subject = info.get("sub")
-            if not isinstance(subject, str) or not subject or len(subject) > 255:
-                raise InitDataError("В ответе Google нет id пользователя")
-            email = info.get("email") if info.get("email_verified") is True else ""
-            return Identity(subject, str(info.get("name") or "")[:64], clean_email(email))
-        return yandex_identity(info, client_id)
+        return google_identity(info) if google else yandex_identity(info, client_id)
+
+
+def google_identity(info: dict) -> Identity:
+    subject = info.get("sub")
+    if not isinstance(subject, str) or not subject or len(subject) > 255:
+        raise InitDataError("В ответе Google нет id пользователя")
+    email = clean_email(info.get("email")) if info.get("email_verified") is True else ""
+    hosted_domain = info.get("hd")
+    authoritative = bool(email) and (
+        email.endswith("@gmail.com") or (isinstance(hosted_domain, str) and bool(hosted_domain.strip()))
+    )
+    return Identity(subject, str(info.get("name") or "")[:64], email, authoritative)
 
 
 def yandex_identity(info: dict, client_id: str) -> Identity:

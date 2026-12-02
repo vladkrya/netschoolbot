@@ -588,6 +588,8 @@ async def mobile_oauth_poll(request: web.Request) -> web.Response:
 async def _oauth_account(request: web.Request, provider: str, identity: Identity) -> int:
     accounts = context(request).accounts
     telegram_id = await accounts.oauth_user(provider, identity.subject)
+    if telegram_id is None and provider == GOOGLE.name and identity.authoritative_email and identity.email:
+        telegram_id = await accounts.link_google_by_verified_email(identity.subject, identity.email)
     if telegram_id is None:
         telegram_id = await accounts.create_oauth_user(provider, identity.subject, identity.name)
     await accounts.update_oauth_email(telegram_id, provider, identity.subject, identity.email)
@@ -890,11 +892,10 @@ async def reset_confirm(request: web.Request) -> web.Response:
     app = context(request)
     email = await app.accounts.reset_link_email(token, take=True)
     account = await app.accounts.by_email(email) if email else None
-    if not account:
+    if not account or not await app.accounts.confirm_email(
+        account["telegram_id"], email, password_hash=hash_password(password),
+    ):
         return json_error("Ссылка устарела или уже использована — запросите новую", reason="reset_link")
-    await app.accounts.set_password(account["telegram_id"], hash_password(password))
-    # Ссылка пришла на почту — значит, почта настоящая.
-    await app.accounts.mark_verified(account["telegram_id"])
     # Пароль сбрасывают, когда к аккаунту могли получить доступ: старые
     # ссылки и входы на других устройствах перестают работать.
     await app.miniapp.revoke_tokens(account["telegram_id"])
@@ -1059,7 +1060,8 @@ async def verify(request: web.Request) -> web.Response:
     code = str((await _body(request)).get("code") or "")
     if not account or not await app.accounts.check_code(account["email"], "verify", code):
         return json_error("Неверный или устаревший код")
-    await app.accounts.mark_verified(user.telegram_id)
+    if not await app.accounts.confirm_email(user.telegram_id, account["email"]):
+        return json_error("Адрес почты изменился — запросите новый код")
     return await account_info(request)
 
 

@@ -84,6 +84,28 @@ class AccountRepository:
             "UPDATE oauth_identities SET email = ? WHERE telegram_id = ? AND provider = ? AND subject = ?",
             (email, telegram_id, provider, subject))
 
+    async def link_google_by_verified_email(self, subject: str, email: str) -> int | None:
+        """Привязать новый Google только к уже подтверждённой почте СГОшки."""
+        async with self._db.transaction() as db:
+            cursor = await db.execute(
+                "SELECT telegram_id FROM oauth_identities WHERE provider = 'google' AND subject = ?", (subject,))
+            if row := await cursor.fetchone():
+                return int(row[0])
+            cursor = await db.execute(
+                """INSERT INTO oauth_identities (provider, subject, telegram_id, created_at, email)
+                   SELECT 'google', ?, account.telegram_id, ?, account.email
+                   FROM accounts AS account
+                   WHERE account.email = ? AND account.email_verified_at > 0
+                     AND NOT EXISTS (
+                         SELECT 1 FROM oauth_identities AS identity
+                         WHERE identity.telegram_id = account.telegram_id AND identity.provider = 'google'
+                     )
+                   RETURNING telegram_id""",
+                (subject, time.time(), normalize_email(email)),
+            )
+            row = await cursor.fetchone()
+            return int(row[0]) if row else None
+
     async def create_oauth_user(self, provider: str, subject: str, display_name: str) -> int:
         """Новый пользователь без Telegram и почты, который входит через провайдера.
         Если этот вход уже есть (два возврата сразу) — его пользователь."""
@@ -150,6 +172,22 @@ class AccountRepository:
     async def mark_verified(self, telegram_id: int) -> None:
         await self._db.execute("UPDATE accounts SET email_verified_at = ? WHERE telegram_id = ?",
                                (time.time(), telegram_id))
+
+    async def confirm_email(
+        self, telegram_id: int, email: str, *, password_hash: str | None = None,
+    ) -> bool:
+        """Подтвердить только тот адрес, на который отправили письмо."""
+        now = time.time()
+        async with self._db.transaction() as db:
+            cursor = await db.execute(
+                """UPDATE accounts SET email_verified_at = ?,
+                       password_hash = COALESCE(?, password_hash),
+                       password_changed_at = CASE WHEN ? IS NULL THEN password_changed_at ELSE ? END
+                   WHERE telegram_id = ? AND email = ?
+                   RETURNING telegram_id""",
+                (now, password_hash, password_hash, now, telegram_id, normalize_email(email)),
+            )
+            return await cursor.fetchone() is not None
 
     async def remove(self, telegram_id: int) -> None:
         await self._db.execute("DELETE FROM accounts WHERE telegram_id = ?", (telegram_id,))

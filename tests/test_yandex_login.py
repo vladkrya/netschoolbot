@@ -372,3 +372,40 @@ async def test_google_link_requires_original_session_and_protects_other_account(
     assert (await link_as(token)).headers["Location"].endswith("#googlelink=ok")
     assert await app_context.accounts.oauth_user("google", "google-user") == existing
     assert await app_context.miniapp.resolve_token(token) == existing
+
+
+@pytest.mark.parametrize(("email", "google_verified", "hd", "local_verified", "matches"), [
+    ("user@gmail.com", True, None, True, True),
+    ("user@example.com", True, "example.com", True, True),
+    ("user@example.com", True, None, True, False),
+    ("user@gmail.com", False, None, True, False),
+    ("user@gmail.com", True, None, False, False),
+])
+async def test_google_sign_in_matches_only_confirmed_mailboxes(
+    client, app_context, monkeypatch, email, google_verified, hd, local_verified, matches,
+):
+    from app.web.oauth_login import GOOGLE, google_identity
+
+    app_context.settings = replace(app_context.settings, web=replace(
+        app_context.settings.web, google_client_id="google-client", google_client_secret="secret",
+        google_hosts=("127.0.0.1",)))
+    logins = OAuthLogins(GOOGLE)
+    monkeypatch.setitem(account_web.OAUTH_LOGINS, "google", logins)
+    existing = await app_context.accounts.create_web_user(email, "existing-hash")
+    if local_verified:
+        await app_context.accounts.mark_verified(existing)
+
+    async def finish(item, code, client_id, secret):
+        return google_identity({"sub": "google-user", "email": email, "email_verified": google_verified, "hd": hd})
+
+    monkeypatch.setattr(logins, "finish", finish)
+    prefix = f"{BASE}/api/account/google"
+    for _ in range(2):
+        start = await client.get(f"{prefix}/start", allow_redirects=False)
+        response = await client.get(f"{prefix}/callback", params={"state": query_of(start)["state"], "code": "code"},
+                                    allow_redirects=False)
+        token = response.cookies[account_web.COOKIE].value
+        account = await app_context.miniapp.resolve_token(token)
+        assert account == await app_context.accounts.oauth_user("google", "google-user")
+        assert (account == existing) is matches
+    assert (await app_context.accounts.by_user(existing))["password_hash"] == "existing-hash"
