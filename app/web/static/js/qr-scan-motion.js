@@ -5,7 +5,7 @@ const trail = [190, 19], fade = [420, 32], pop = [520, 16];
 const frame = [240, 20], row = [170, 21], reveal = [230, 24];
 const clamp = (value, max = 1) => Math.min(max, Math.max(0, value));
 
-export function animateQrRead(view, image, { location, version }, fromCamera, onDone, codeSize) {
+export function animateQrRead(view, image, { location, version, cameraFrame }, fromCamera, onDone, codeSize) {
   const width = view.clientWidth, height = view.clientHeight;
   if (!width || !height) {
     onDone();
@@ -32,10 +32,17 @@ export function animateQrRead(view, image, { location, version }, fromCamera, on
   ctx.scale(dpr, dpr);
   const midX = width / 2, midY = height / 2;
   const size = version * 4 + 17;
-  const scale = Math.max(width / image.width, height / image.height);
+
   const { topLeftCorner: tl, topRightCorner: tr, bottomLeftCorner: bl, bottomRightCorner: br } = location;
-  const codeX = fromCamera ? midX + ((tl.x + tr.x + bl.x + br.x) / 4 - image.width / 2) * scale : midX;
-  const codeY = fromCamera ? midY + ((tl.y + tr.y + bl.y + br.y) / 4 - image.height / 2) * scale : midY;
+  let codeX = midX, codeY = midY;
+  if (fromCamera && cameraFrame) {
+    const { width: sourceWidth, height: sourceHeight, left, top, cropWidth, cropHeight } = cameraFrame;
+    const scale = Math.max(width / sourceWidth, height / sourceHeight);
+    const x = (tl.x + tr.x + bl.x + br.x) / 4 * cropWidth / image.width + left;
+    const y = (tl.y + tr.y + bl.y + br.y) / 4 * cropHeight / image.height + top;
+    codeX += (x - sourceWidth / 2) * scale;
+    codeY += (y - sourceHeight / 2) * scale;
+  }
   const side = codeSize ?? Math.min(width, height) * .4;
   const pitch = side / size;
   const source = image.getContext('2d').getImageData(0, 0, image.width, image.height).data;

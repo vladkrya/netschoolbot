@@ -1,5 +1,6 @@
 """Вход по QR-коду с экрана входа и по ключу входа (passkey)."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -57,7 +58,7 @@ class TestQrLogin:
         assert status == 200 and info["data"]["browser"] == "Safari на Mac"
         scanned = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
         assert scanned["data"]["status"] == "pending" and scanned["data"]["scanned"] is True
-        assert 0 <= scanned["data"]["animation_delay_ms"] <= info["data"]["animation_delay_ms"] <= 750
+        assert 0 <= scanned["data"]["animation_delay_ms"] <= info["data"]["animation_delay_ms"] <= 900
         status, _ = await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
         assert status == 200
 
@@ -92,6 +93,26 @@ class TestQrLogin:
         approved = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
         assert approved["data"]["name"] == "Анна Петрова"
         assert await app_context.miniapp.resolve_token(approved["data"]["token"]) == 501
+
+    async def test_qr_animation_waits_for_requesting_browser(self, client, app_context):
+        token = await signed_in(app_context)
+        code = (await call(client, "/api/account/qr-login"))[1]["data"]["code"]
+        info = asyncio.create_task(call(client, "/api/devices/qr-login/info?sync=1", {"code": code}, token))
+        try:
+            async with asyncio.timeout(1):
+                while not app_context.site_logins.get(code).qr_ready:
+                    await asyncio.sleep(.01)
+            await asyncio.sleep(.2)
+            assert not info.done()
+            desktop = await (await client.get(f"{BASE}/api/account/tg-login",
+                                             params={"code": code, "qr_sync": "1"})).json()
+            status, phone = await asyncio.wait_for(info, timeout=1)
+            assert status == 200 and desktop["data"]["scanned"]
+            assert 0 < phone["data"]["animation_delay_ms"] <= desktop["data"]["animation_delay_ms"] <= 900
+            assert phone["data"]["sync_wait_ms"] >= 190
+        finally:
+            if not info.done():
+                info.cancel()
 
     async def test_declined_and_unknown(self, client, app_context):
         token = await signed_in(app_context)

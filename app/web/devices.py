@@ -337,10 +337,15 @@ async def qr_login_info(request: web.Request) -> web.Response:
     item = context(request).site_logins.get(await _code(request))
     if item is None or item.telegram_id is not None or item.declined:
         return json_error("QR-код устарел — на экране входа появится новый", status=404)
-    item.mark_scanned()
+    synchronize = request.query.get("sync") == "1"
+    item.mark_scanned(synchronize=synchronize)
+    started = time.monotonic()
+    if synchronize:
+        await item.wait_for_qr_screen()
     return web.json_response({"ok": True, "data": {
         "browser": item.browser, "ip": mask_ip(item.ip),
         "animation_delay_ms": item.scan_animation_delay_ms,
+        "sync_wait_ms": round((time.monotonic() - started) * 1000),
     }})
 
 

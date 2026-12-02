@@ -6,7 +6,7 @@ import { closeSheet, openSheet } from './sheet.js';
 import { animateQrRead } from './qr-scan-motion.js';
 import jsQR from './vendor/jsQR.js';
 
-export function openWebQrScanner(onSuccess, onRead) {
+export function openWebQrScanner(onSuccess, onRead, onCameraError) {
   let stream = null;
   let scanTimer;
   let active = true;
@@ -45,15 +45,21 @@ export function openWebQrScanner(onSuccess, onRead) {
 
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  const decode = (source, width, height, maxSide) => {
-    const scale = Math.min(1, maxSide / Math.max(width, height));
-    const w = Math.max(1, Math.round(width * scale));
-    const h = Math.max(1, Math.round(height * scale));
+  const decode = (source, width, height, maxSide, cropSize) => {
+    const cropWidth = cropSize ?? width;
+    const cropHeight = cropSize ?? height;
+    const left = Math.floor((width - cropWidth) / 2);
+    const top = Math.floor((height - cropHeight) / 2);
+    const scale = Math.min(1, maxSide / Math.max(cropWidth, cropHeight));
+    const w = Math.max(1, Math.round(cropWidth * scale));
+    const h = Math.max(1, Math.round(cropHeight * scale));
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
-    context.drawImage(source, 0, 0, w, h);
+    context.drawImage(source, left, top, cropWidth, cropHeight, 0, 0, w, h);
     const pixels = context.getImageData(0, 0, w, h);
-    return jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
+    const match = jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
+    if (match) match.cameraFrame = { width, height, left, top, cropWidth, cropHeight };
+    return match;
   };
 
   const handleMatch = (match, fromCamera = false) => {
@@ -84,13 +90,14 @@ export function openWebQrScanner(onSuccess, onRead) {
         cancelAnimation = animateQrRead(finder, canvas, match, fromCamera, complete);
       };
       if (info) {
-        const fallback = setTimeout(start, 900);
+        const fallback = setTimeout(start, 4200);
         animationTimer = fallback;
         info.then((response) => {
           if (!active || animationTimer !== fallback) return;
           clearTimeout(fallback);
-          const elapsed = (performance.now() - requestedAt) / 2;
-          const delay = Math.max(0, (response?.data?.animation_delay_ms ?? 0) - elapsed);
+          const data = response?.data;
+          const transit = Math.max(0, performance.now() - requestedAt - (data?.sync_wait_ms ?? 0)) / 2;
+          const delay = Math.max(0, (data?.animation_delay_ms ?? 0) - transit);
           animationTimer = setTimeout(start, delay);
         });
       } else {
@@ -123,7 +130,14 @@ export function openWebQrScanner(onSuccess, onRead) {
   const video = sheet.querySelector('#qrVideo');
   const scanFrame = () => {
     if (!active || reading) return;
-    if (video.readyState >= 2 && handleMatch(decode(video, video.videoWidth, video.videoHeight, 960), true)) return;
+    if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+      const { videoWidth: width, videoHeight: height } = video;
+      const center = Math.round(Math.min(width, height) * .75);
+      // В центре сохраняем исходные пиксели камеры. Общий кадр ловит
+      // большие коды и коды в стороне от рамки.
+      const match = decode(video, width, height, 1080, center) ?? decode(video, width, height, 960);
+      if (handleMatch(match, true)) return;
+    }
     scanTimer = setTimeout(scanFrame, 150);
   };
 
@@ -133,7 +147,7 @@ export function openWebQrScanner(onSuccess, onRead) {
         throw new Error('Камера недоступна в этом браузере');
       }
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false,
       });
       if (!active || reading) {
@@ -147,7 +161,10 @@ export function openWebQrScanner(onSuccess, onRead) {
       scanTimer = setTimeout(scanFrame, 150);
     } catch (err) {
       stopCamera();
-      if (active && !reading) {
+      if (active && !reading && onCameraError) {
+        closeSheet();
+        onCameraError();
+      } else if (active && !reading) {
         const vf = sheet.querySelector('.qr-viewfinder');
         vf.innerHTML = `<p class="empty" style="padding:20px; text-align:center;">${esc(err.message || 'Нет доступа к камере')}</p>`;
       }

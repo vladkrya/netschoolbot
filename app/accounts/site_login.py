@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 import time
@@ -21,6 +22,8 @@ from dataclasses import dataclass
 PREFIX = "web_"
 TTL_SECONDS = 10 * 60
 MAX_PENDING = 2000
+QR_SYNC_WAIT = 2.5
+QR_ANIMATION_LEAD = 0.9
 
 
 @dataclass
@@ -34,10 +37,31 @@ class SiteLogin:
     method: str = "bot"
     qr: bool = False
     scan_animation_at: float | None = None
+    qr_ready: asyncio.Event | None = None
 
-    def mark_scanned(self) -> None:
-        if self.qr and self.scan_animation_at is None:
-            self.scan_animation_at = time.monotonic() + 0.75
+    def mark_scanned(self, *, synchronize: bool = False) -> None:
+        if not self.qr or self.scan_animation_at is not None:
+            return
+        if synchronize:
+            self.qr_ready = asyncio.Event()
+        self.scan_animation_at = time.monotonic() + QR_ANIMATION_LEAD + (QR_SYNC_WAIT if synchronize else 0)
+
+    def acknowledge_scan(self) -> None:
+        if self.qr_ready is not None and not self.qr_ready.is_set():
+            now = time.monotonic()
+            if now < self.scan_animation_at - QR_ANIMATION_LEAD:
+                self.scan_animation_at = now + QR_ANIMATION_LEAD
+            self.qr_ready.set()
+
+    async def wait_for_qr_screen(self) -> None:
+        if self.qr_ready is None:
+            return
+        remaining = self.scan_animation_at - QR_ANIMATION_LEAD - time.monotonic()
+        if remaining > 0:
+            try:
+                await asyncio.wait_for(self.qr_ready.wait(), remaining)
+            except asyncio.TimeoutError:
+                pass
 
     @property
     def scan_animation_delay_ms(self) -> int | None:

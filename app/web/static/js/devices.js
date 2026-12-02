@@ -331,7 +331,7 @@ export async function openQrApproval(code, pendingInfo) {
 
 /** Сканер Telegram или веб-камеры: QR-код с экрана входа ведёт на …/?qr=<код>. */
 async function scanQr() {
-  if (initData && tg?.showScanQrPopup && tg.isVersionAtLeast?.('6.4')) {
+  const nativeScan = initData && tg?.showScanQrPopup && tg.isVersionAtLeast?.('6.4') ? () => {
     tg.showScanQrPopup({ text: 'QR-код с экрана входа в дневник' }, (text) => {
       let code = '';
       try { code = new URL(text).searchParams.get('qr') || text; } catch { code = text; }
@@ -339,11 +339,14 @@ async function scanQr() {
       openQrApproval(code);
       return true;
     });
+  } : null;
+  if (!navigator.mediaDevices?.getUserMedia && nativeScan) {
+    nativeScan();
     return;
   }
   const { openWebQrScanner } = await import('./qr-scanner.js');
-  openWebQrScanner(openQrApproval, (code) => post('/api/devices/qr-login/info', { code })
-    .catch((error) => ({ error })));
+  openWebQrScanner(openQrApproval, (code) => post('/api/devices/qr-login/info?sync=1', { code })
+    .catch((error) => ({ error })), nativeScan);
 }
 
 /** «Создать ключ входа»: Face ID, Touch ID или PIN телефона вместо пароля. */

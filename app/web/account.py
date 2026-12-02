@@ -535,6 +535,8 @@ async def tg_login_status(request: web.Request) -> web.Response:
         return web.json_response({"ok": True, "data": {"status": "declined"}})
     if item.telegram_id is None:
         data = {"status": "pending"}
+        if request.query.get("qr_sync") == "1":
+            item.acknowledge_scan()
         if (delay := item.scan_animation_delay_ms) is not None:
             data.update(scanned=True, animation_delay_ms=delay)
         return web.json_response({"ok": True, "data": data})

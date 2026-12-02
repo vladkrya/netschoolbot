@@ -630,7 +630,7 @@ function waitForBot(card, code, { declined = 'Вход отменён в бот�
     running = true;
     try {
       const requestedAt = performance.now();
-      const { data } = await api(`/api/account/tg-login?code=${encodeURIComponent(code)}`);
+      const { data } = await api(`/api/account/tg-login?code=${encodeURIComponent(code)}${onScanned ? "&qr_sync=1" : ""}`);
       if (stopBotPoll !== stop) return;
       if (!marker.isConnected) { stop(); return; }
       if (data.status === 'pending') {
