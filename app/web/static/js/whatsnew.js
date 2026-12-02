@@ -9,6 +9,9 @@ import { getPref, setPref } from './prefs.js';
 
 // Свежие версии сверху. Пишем по-человечески: что изменилось для ученика и родителя.
 export const CHANGES = [
+  {version: '10.22.2', items: [
+    ['🌐', 'Адрес сайта', 'Главные страницы ns.ikrya.ru и ns2.ikrya.ru ведут на sgoshka.ru.'],
+  ]},
   {version: '10.22.1', items: [
     ['🔑', 'Вход через Google', 'Если подтверждённая почта Gmail или Google Workspace уже привязана к СГОшке, вход через Google откроет ваш аккаунт.'],
   ]},

@@ -310,6 +310,16 @@ class TestPages:
             assert response.status == 200
             assert '/static/v' in await response.text()
 
+            for host in ("ns.ikrya.ru", "ns2.ikrya.ru"):
+                headers = {"Host": host}
+                response = await client.get("/", headers=headers, allow_redirects=False)
+                assert response.status == 302
+                assert response.headers["Location"] == "https://sgoshka.ru/"
+                response = await client.get("/", headers=headers, params={"token": token}, allow_redirects=False)
+                assert response.status == 200
+                response = await client.get("/api/account/config", headers=headers, allow_redirects=False)
+                assert response.status == 200
+
             response = await client.get(
                 "/mini/netschool", params={"token": token}, allow_redirects=False
             )

@@ -487,6 +487,10 @@ async def index(request: web.Request) -> web.Response:
     Здесь достаточно отдать каркас — данные страница запрашивает сама,
     и там же происходит настоящая проверка доступа.
     """
+    if request.path == "/" and not request.query_string and request.host.split(":")[0].lower() in {
+        "ns.ikrya.ru", "ns2.ikrya.ru",
+    }:
+        raise web.HTTPFound("https://sgoshka.ru/", headers={"Cache-Control": "no-store"})
     context: AppContext = request.app[CONTEXT]
     # Иконка на экране «Домой», первый запуск: код из start_url меняется на
     # свой токен устройства в cookie, и иконка открывает чистый адрес.
