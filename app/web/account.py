@@ -32,6 +32,7 @@ from ..netschool import login as login_flow, ownership
 from ..netschool.errors import NetSchoolError, Reason, login_message, wrap
 from . import viewing
 from .api import BOT, context, current_user, json_error
+from .api.base import resolve_identity
 from .oauth_login import GOOGLE, MAX_PENDING, PENDING_TTL_S, YANDEX, Identity, OAuthLogins
 from .telegram_auth import InitDataError, verify_login_widget
 from .telegram_oidc import OidcLogins
@@ -489,24 +490,37 @@ async def _mobile_oauth_callback(request: web.Request, provider: str) -> web.Res
 GOOGLE_COOKIE = "google_state"
 
 
-def _google_back(request: web.Request, error: str = "") -> web.HTTPFound:
+def _google_back(request: web.Request, error: str = "", *, link: bool = False) -> web.HTTPFound:
     base = context(request).settings.web.miniapp_path.rstrip("/")
-    response = web.HTTPFound(f"{base}/#googleLoginError={error}" if error else f"{base}/?refresh=1",
-                             headers={"Cache-Control": "no-store"})
+    if link:
+        url = f"{base}/#googlelink={error or 'ok'}"
+    else:
+        url = f"{base}/#googleLoginError={error}" if error else f"{base}/?refresh=1"
+    response = web.HTTPFound(url, headers={"Cache-Control": "no-store"})
     response.del_cookie(GOOGLE_COOKIE, path=f"{base}/api/account/google/")
     return response
 
 
 @routes.get("/api/account/google/start", allow_head=False)
 async def google_start(request: web.Request) -> web.Response:
+    return _google_start(request)
+
+
+@routes.get("/api/account/google/link", allow_head=False)
+async def google_link(request: web.Request) -> web.Response:
+    return _google_start(request, link_to=current_user(request).telegram_id)
+
+
+def _google_start(request: web.Request, *, link_to: int | None = None) -> web.Response:
+    link = link_to is not None
     redirect_uri = _oauth_redirect_uri(request, "google")
     if redirect_uri is None:
-        raise _google_back(request, "off")
+        raise _google_back(request, "off", link=link)
     if SITE_LOGINS.blocked(_ip(request)):
-        raise _google_back(request, "limit")
+        raise _google_back(request, "limit", link=link)
     SITE_LOGINS.hit(_ip(request))
     client_id, _ = _oauth_credentials(request, "google")
-    state, url = OAUTH_LOGINS["google"].start(client_id, redirect_uri)
+    state, url = OAUTH_LOGINS["google"].start(client_id, redirect_uri, link_to=link_to)
     response = web.HTTPFound(url, headers={"Cache-Control": "no-store"})
     base = context(request).settings.web.miniapp_path.rstrip("/")
     response.set_cookie(GOOGLE_COOKIE, state, max_age=PENDING_TTL_S, httponly=True, samesite="Lax",
@@ -522,14 +536,27 @@ async def google_callback(request: web.Request) -> web.Response:
     item = OAUTH_LOGINS["google"].take(state) if state and request.cookies.get(GOOGLE_COOKIE) == state else None
     if item is None or item.mobile_id is not None or item.redirect_uri != _oauth_redirect_uri(request, "google"):
         raise _google_back(request, "expired")
+    link = item.link_to is not None
+    if link:
+        owner, _ = await resolve_identity(request)
+        if owner != item.link_to:
+            raise _google_back(request, "expired", link=True)
     code = request.query.get("code")
     if not code or request.query.get("error"):
-        raise _google_back(request, "cancel")
+        raise _google_back(request, "cancel", link=link)
     try:
         identity = await OAUTH_LOGINS["google"].finish(item, code, *_oauth_credentials(request, "google"))
     except (InitDataError, aiohttp.ClientError, asyncio.TimeoutError, ValueError) as exc:
         logger.warning("Вход через Google не удался (%s)", type(exc).__name__)
-        raise _google_back(request, "failed")
+        raise _google_back(request, "failed", link=link)
+    if item.link_to is not None:
+        app = context(request)
+        if await app.users.get(item.link_to) is None:
+            raise _google_back(request, "expired", link=True)
+        if not await app.accounts.link_oauth(item.link_to, "google", identity.subject):
+            raise _google_back(request, "taken", link=True)
+        await app.accounts.update_oauth_email(item.link_to, "google", identity.subject, identity.email)
+        raise _google_back(request, link=True)
     telegram_id = await _oauth_account(request, "google", identity)
     signed = await _signed_in(request, telegram_id, "google")
     response = _google_back(request)
@@ -915,6 +942,7 @@ async def account_info(request: web.Request) -> web.Response:
     account = await app.accounts.by_user(user.telegram_id)
     attempt = app.web_logins.get(user.telegram_id)
     owner = await viewing.target(app, user)
+    oauth_providers = await app.accounts.oauth_providers(user.telegram_id)
     return web.json_response({"ok": True, "data": {
         # Открыт дневник ученика, пригласившего на просмотр: только чтение.
         "viewing": {"id": owner.telegram_id, "name": owner.label} if owner else None,
@@ -938,7 +966,9 @@ async def account_info(request: web.Request) -> web.Response:
         "tg_link": await _telegram_link_methods(request) if not has_telegram(user.telegram_id) else None,
         # Вход через Яندекс ID: можно ли привязать на этом домене и привязан ли.
         "yandex": {"enabled": _yandex_redirect_uri(request) is not None,
-                   "linked": YANDEX.name in await app.accounts.oauth_providers(user.telegram_id)},
+                   "linked": YANDEX.name in oauth_providers},
+        "google": {"enabled": _oauth_redirect_uri(request, "google") is not None,
+                   "linked": GOOGLE.name in oauth_providers},
     }})
 
 

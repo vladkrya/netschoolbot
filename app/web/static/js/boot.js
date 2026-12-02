@@ -197,6 +197,10 @@ async function boot() {
     const { finishYandexLink } = await import('./account.js');
     finishYandexLink();
   }
+  if (!demo && location.hash.startsWith('#googlelink=')) {
+    const { finishGoogleLink } = await import('./account.js');
+    finishGoogleLink();
+  }
   // Сначала своё: оформление и настройки с сервера бота — раньше аккаунта и
   // дневника, который ждёт «Сетевой город» (app.js берёт этот же запрос).
   if (!demo) state.prefsSync = import('./prefs.js').then((module) => module.syncPrefs()).catch(() => false);

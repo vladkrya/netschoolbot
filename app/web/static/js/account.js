@@ -169,7 +169,7 @@ async function bindLanding(root) {
     location.assign(`${base}/${route}`);
   });
   try {
-    landingConfig ??= (await api('/api/account/config')).data;
+    landingConfig ??= (await api('/api/account/config?refresh=1')).data;
   } catch {
     landingConfig = {};
   }
@@ -592,6 +592,22 @@ export function finishYandexLink() {
   }, 800);
 }
 
+const GOOGLE_LINK_ERRORS = {
+  ...GOOGLE_ERRORS,
+  expired: 'Время на привязку вышло. Войдите в нужный аккаунт и попробуйте ещё раз.',
+  taken: 'Этот Google уже используется в другом аккаунте СГОшки. Если это пустой дубликат, сначала войдите в него и удалите его.',
+};
+
+export function finishGoogleLink() {
+  const code = new URLSearchParams(location.hash.slice(1)).get('googlelink') || '';
+  history.replaceState(null, '', `${location.pathname}${location.search}#settings`);
+  const message = code === 'ok' ? '' : GOOGLE_LINK_ERRORS[code] || GOOGLE_LINK_ERRORS.failed;
+  setTimeout(() => {
+    notify(message ? 'error' : 'success');
+    banner(message || 'Google привязан: через него можно входить в этот аккаунт', Boolean(message), message ? 0 : 6000);
+  }, 800);
+}
+
 /* ─────────────────────── Вход через Telegram-бота ─────────────────────── */
 
 const BOT_POLL_MS = 2000;
@@ -814,7 +830,7 @@ export async function showQrWithoutSignIn(code) {
     <div class="account-links"><button class="link" data-go="login">Войти здесь</button></div>`);
   bindLinks(card);
   try {
-    landingConfig ??= (await api('/api/account/config')).data;
+    landingConfig ??= (await api('/api/account/config?refresh=1')).data;
   } catch { /* без бота — только сканировать */ }
   const bot = card.querySelector('[data-qr-bot]');
   if (landingConfig?.bot && bot.isConnected) {
@@ -921,11 +937,12 @@ async function eraseAccount(password) {
   reload();
 }
 
-function showDeleteAccount(back) {
+function showDeleteAccount(back, requirePassword) {
   const card = screen(`<h2>Удалить аккаунт</h2>
     <p>Удалятся профиль, почта, записи, история, сессии и серверный календарь. Отменить удаление нельзя.</p>
     <p class="muted">Данные в школе, сообщения Telegram и резервные копии останутся.</p>
-    <form class="account-form"><input class="field" type="password" name="password" autocomplete="current-password" placeholder="Пароль аккаунта" required>
+    <form class="account-form">
+    ${requirePassword ? '<input class="field" type="password" name="password" autocomplete="current-password" placeholder="Пароль аккаунта" required>' : ''}
     <p class="account-error" hidden></p><button class="btn danger" type="submit">Удалить все мои данные</button></form>
     <button class="link" data-back>Отмена</button>`);
   card.querySelector('[data-back]').onclick = back;
@@ -933,7 +950,7 @@ function showDeleteAccount(back) {
     event.preventDefault();
     if (!confirm('Удалить аккаунт и все данные без возможности отмены?')) return;
     busy(event.currentTarget.querySelector('button'), async () => {
-      try { await eraseAccount(card.querySelector('[name="password"]').value); }
+      try { await eraseAccount(card.querySelector('[name="password"]')?.value || ''); }
       catch (error) { showError(card, error.message); }
     });
   };
@@ -1026,7 +1043,7 @@ export function showSgoLogin(info = {}) {
     return links.length ? `<div class="account-links">${links.join('')}</div>` : '';
   };
   const bindFooter = (card) => {
-    card.querySelector('[data-act="delete"]')?.addEventListener('click', () => showDeleteAccount(regionStep));
+    card.querySelector('[data-act="delete"]')?.addEventListener('click', () => showDeleteAccount(regionStep, Boolean(info.email)));
     card.querySelector('[data-act="logout"]')?.addEventListener('click', async () => {
       const { signOut } = await import('./profile.js');
       await signOut();
@@ -1399,6 +1416,12 @@ export async function openAccountSettings() {
             <button class="link" data-act="link">Не открывается? Привязать кодом в боте</button>`
             : '<button class="btn outline" data-act="link">Привязать Telegram</button>'}
         </div>`}
+      ${info.google?.enabled || info.google?.linked ? `
+        <div class="card">
+          <div class="card-title">Google</div>
+          ${info.google.linked ? '<p>Привязан — через него можно войти в этот аккаунт.</p>'
+            : '<button class="btn outline" data-act="link-google">Привязать Google</button>'}
+        </div>` : ''}
       ${info.yandex?.enabled || info.yandex?.linked ? `
         <div class="card">
           <div class="card-title">Яндекс ID</div>
@@ -1478,6 +1501,9 @@ export async function openAccountSettings() {
       }
     });
     body.querySelector('[data-act="link-telegram"]')?.addEventListener('click', () => startTelegramLink(info.tg_link));
+    body.querySelector('[data-act="link-google"]')?.addEventListener('click', () => {
+      location.assign(`${base}/api/account/google/link`);
+    });
     body.querySelector('[data-act="link-yandex"]')?.addEventListener('click', () => {
       location.assign(`${base}/api/account/yandex/link`);
     });

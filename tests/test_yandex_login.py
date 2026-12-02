@@ -337,3 +337,38 @@ async def test_google_web_login(client, app_context, monkeypatch):
     response = await client.get(callback, params=params, cookies={"google_state": query["state"]},
                                 allow_redirects=False)
     assert response.headers["Location"].endswith("#googleLoginError=expired")
+
+
+async def test_google_link_requires_original_session_and_protects_other_account(client, app_context, monkeypatch):
+    from app.web.oauth_login import GOOGLE
+
+    app_context.settings = replace(app_context.settings, web=replace(
+        app_context.settings.web, google_client_id="google-client", google_client_secret="secret",
+        google_hosts=("127.0.0.1",)))
+    logins = OAuthLogins(GOOGLE)
+    monkeypatch.setitem(account_web.OAUTH_LOGINS, "google", logins)
+    existing = await app_context.accounts.create_web_user("user@example.com", "existing-hash")
+    token = await app_context.miniapp.issue_token(existing)
+    duplicate = await app_context.accounts.create_oauth_user("google", "google-user", "Имя")
+    duplicate_token = await app_context.miniapp.issue_token(duplicate)
+    prefix = f"{BASE}/api/account/google"
+
+    async def finish(item, code, client_id, secret):
+        assert item.link_to == existing
+        return Identity("google-user", "Имя", "user@example.com")
+
+    monkeypatch.setattr(logins, "finish", finish)
+
+    async def link_as(cookie):
+        start = await client.get(f"{prefix}/link", cookies={account_web.COOKIE: token}, allow_redirects=False)
+        return await client.get(f"{prefix}/callback", params={"state": query_of(start)["state"], "code": "code"},
+                                cookies={account_web.COOKIE: cookie}, allow_redirects=False)
+
+    assert (await link_as(duplicate_token)).headers["Location"].endswith("#googlelink=expired")
+    assert (await link_as(token)).headers["Location"].endswith("#googlelink=taken")
+    assert await app_context.accounts.oauth_user("google", "google-user") == duplicate
+    deleted = await client.post(f"{BASE}/api/account/delete", cookies={account_web.COOKIE: duplicate_token}, json={})
+    assert deleted.status == 200
+    assert (await link_as(token)).headers["Location"].endswith("#googlelink=ok")
+    assert await app_context.accounts.oauth_user("google", "google-user") == existing
+    assert await app_context.miniapp.resolve_token(token) == existing
