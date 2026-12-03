@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = (name) => readFileSync(new URL(`../../app/web/static/js/${name}.js`, import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 
-function setup({ myschool = false } = {}) {
+function setup({ myschool = false, hostname, fetch } = {}) {
   const elements = new Map();
   const storage = new Map();
   let removed = 0;
@@ -30,16 +30,19 @@ function setup({ myschool = false } = {}) {
   const globals = {
     document, Event, CustomEvent: class extends Event {}, AbortController,
     location: Object.assign(new URL('https://sgoshka.ru'), { assign: (url) => { telegramUrl = url; } }),
-    window: { NETSCHOOL: { base: '', token: '', demo: false }, matchMedia: () => ({ matches: false }), addEventListener() {} },
+    window: { location: { hostname }, NETSCHOOL: { base: '', token: hostname ? 'test-token' : '', demo: false }, matchMedia: () => ({ matches: false }), addEventListener() {} },
     navigator: {}, sessionStorage: {
       getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value),
       removeItem: (key) => storage.delete(key),
     },
     setTimeout: () => 1, clearTimeout() {},
-    fetch: async (path) => {
+    fetch: fetch || (async (path, init) => {
       calls.push(path);
+      if (init?.method === 'HEAD') {
+        return new Response(null, { headers: { 'Content-Type': 'application/javascript' } });
+      }
       return { ok: reply.ok, url: 'https://sgoshka.ru', headers: { get: (name) => name === 'X-Netschool-Offline' && offline ? '1' : null }, json: async () => reply };
-    },
+    }),
   };
   const context = vm.createContext({ ...globals, ICONS: {} });
   const core = vm.runInContext(`${source('core')}\n({ api, markSgoDown, markSgoUp, relogin, sgoDown });`, context);
@@ -122,6 +125,42 @@ test('a delayed status failure cannot restore a card after the diary recovered',
   await checking;
   assert.equal(h.elements.has('sgoDown'), false);
   assert.equal(h.core.sgoDown(), false);
+});
+
+test('homework updates use the verified alternate during a primary outage', async () => {
+  const alternate = 'https://alt.sgoshka.ru';
+  const calls = [];
+  const { core } = setup({ hostname: 'sgoshka.ru', async fetch(url, init) {
+    calls.push({ url, init });
+    if (url === '/sw.js') return new Response(null, { status: 403 });
+    if (url === alternate + '/sw.js') {
+      return new Response(null, { headers: { 'Content-Type': 'application/javascript' } });
+    }
+    return { ok: true, url, headers: new Headers(), json: async () => ({ ok: true, data: {} }) };
+  } });
+  const body = JSON.stringify({ key: '0123456789abcdef', done: true });
+  await core.api('/api/homework/done', { method: 'POST', body });
+  assert.deepEqual(calls.map(({ url, init }) => [url, init.method]), [
+    ['/sw.js', 'HEAD'],
+    [alternate + '/sw.js', 'HEAD'],
+    [alternate + '/api/homework/done', 'POST'],
+  ]);
+  assert.equal(calls[2].init.body, body);
+  assert.equal(calls[2].init.credentials, 'omit');
+  assert.equal(calls[2].init.headers['X-Netschool-Token'], 'test-token');
+});
+
+test('a write whose connection drops is not sent to the other host', async () => {
+  const calls = [];
+  const { core } = setup({ hostname: 'sgoshka.ru', async fetch(url, init) {
+    if (init.method === 'HEAD') {
+      return new Response(null, { headers: { 'Content-Type': 'application/javascript' } });
+    }
+    calls.push(url);
+    throw new DOMException('Timed out', 'AbortError');
+  } });
+  await assert.rejects(core.api('/api/homework/done', { method: 'POST', body: '{}' }), { source: 'app' });
+  assert.deepEqual(calls, ['/api/homework/done']);
 });
 
 function liveSetup() {

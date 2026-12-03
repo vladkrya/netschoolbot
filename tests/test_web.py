@@ -1880,7 +1880,7 @@ class TestSecurityHeaders:
         assert api.headers['Permissions-Policy'].startswith('camera=(),')
         assert api.headers['Cache-Control'] == 'no-store'
 
-    async def test_alternate_host_allows_only_main_site_reads(self, client, token):
+    async def test_alternate_host_allows_main_site_api_requests(self, client, token):
         headers = {'Host': 'alt.sgoshka.ru', 'Origin': 'https://sgoshka.ru',
                    'X-Netschool-Token': token}
         preflight = await client.options(f'{BASE}/api/profile', headers={
@@ -1893,8 +1893,21 @@ class TestSecurityHeaders:
         assert 'X-Netschool-Version' in response.headers['Access-Control-Expose-Headers']
         other = await client.get(f'{BASE}/api/profile', headers={**headers, 'Origin': 'https://evil.test'})
         assert 'Access-Control-Allow-Origin' not in other.headers
-        write = await client.post(f'{BASE}/api/profile', headers=headers)
-        assert 'Access-Control-Allow-Origin' not in write.headers
+        url = f'{BASE}/api/homework/done'
+        preflight = await client.options(url, headers={
+            'Host': headers['Host'], 'Origin': headers['Origin'],
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'Content-Type, X-Netschool-Token',
+        })
+        assert 'POST' in preflight.headers['Access-Control-Allow-Methods']
+        assert 'Access-Control-Allow-Credentials' not in preflight.headers
+        key = '0123456789abcdef'
+        write = await client.post(url, headers=headers, json={'key': key, 'done': True})
+        assert write.status == 200
+        assert write.headers['Access-Control-Allow-Origin'] == 'https://sgoshka.ru'
+        assert 'Access-Control-Allow-Credentials' not in write.headers
+        primary = await client.get(url, headers={'Host': 'sgoshka.ru', 'X-Netschool-Token': token})
+        assert key in (await primary.json())['data']['keys']
         page = await (await client.get(f'{BASE}/', headers={'Host': 'alt.sgoshka.ru'})).text()
         assert 'moved.js' not in page
         bridge = await client.options(f'{BASE}/api/account/shared-session', headers={

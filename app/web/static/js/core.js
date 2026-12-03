@@ -237,7 +237,7 @@ export const ONLINE_ONLY = [
 ].join(', ');
 const PROBE_EVERY_MS = 8000;
 const PROBE_LIMIT_MS = 5000;
-const ALTERNATE_ORIGIN = location.hostname === 'sgoshka.ru' ? 'https://alt.sgoshka.ru' : '';
+const ALTERNATE_ORIGIN = window.location?.hostname === 'sgoshka.ru' ? 'https://alt.sgoshka.ru' : '';
 let alternateActive = false;
 
 async function alternateFetch(path, init = {}) {
@@ -251,7 +251,7 @@ async function alternateFetch(path, init = {}) {
     const type = response.headers.get('Content-Type') || '';
     if (appDown(response) || response.headers.get('X-Netschool-Offline')
         || (path.includes('/api/') && !type.includes('application/json') && !type.includes('application/x-ndjson'))
-        || (path.endsWith('/sw.js') && (!response.ok || !type.includes('javascript')))) return null;
+        || (path.endsWith('/sw.js') && !healthyProbe(response))) return null;
     alternateActive = true;
     clearTimeout(probeTimer);
     probeTimer = setTimeout(probe, PROBE_EVERY_MS);
@@ -275,6 +275,9 @@ let updating = false;
 const DOWN_STATUSES = [502, 503, 504, 520, 521, 522, 523, 524];
 const appDown = (response) => response.headers.get('X-Netschool-Down') === '1'
   || (DOWN_STATUSES.includes(response.status) && !(response.headers.get('Content-Type') || '').includes('application/json'));
+const healthyProbe = (response) => response.ok && !appDown(response)
+  && !response.headers.get('X-Netschool-Offline')
+  && response.headers.get('Content-Type')?.includes('javascript');
 const UPDATING_TEXT = 'Приложение обновляется — через минуту всё заработает.';
 
 const offlineTitle = () => (navigator.onLine === false ? 'Нет интернета'
@@ -415,13 +418,13 @@ export function probe() {
   const timer = setTimeout(() => controller.abort(), PROBE_LIMIT_MS);
   probing = fetch(`${base}/sw.js`, { method: 'HEAD', cache: 'no-store', signal: controller.signal })
     .then(async (response) => {
-      if (appDown(response)) {
+      if (!healthyProbe(response)) {
         if (await alternateFetch('/sw.js', { method: 'HEAD' })) {
           setOffline(false);
           return true;
         }
-        if (response.status >= 520) setOffline(true);
-        else serverDown();
+        if (appDown(response) && response.status < 520) serverDown();
+        else setOffline(true);
         return false;
       }
       alternateActive = false;
@@ -742,7 +745,15 @@ async function request(path, options = {}) {
   if (watched && path.includes('refresh=1')) sgoDownUntil = 0;
   const down = watched && sgoDown();
   if (down) path = withoutRefresh(path);
-  const canAlternate = ALTERNATE_ORIGIN && (!options.method || options.method === 'GET');
+  const method = options.method || 'GET';
+  const canAlternate = ALTERNATE_ORIGIN && (method === 'GET' || method === 'HEAD');
+  const routeWrite = ALTERNATE_ORIGIN && path.startsWith('/api/')
+    && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  // Определяем адрес до отправки изменения: после обрыва сервер уже мог его сохранить.
+  if (routeWrite && !alternateActive && !(await probe())) {
+    throw Object.assign(new Error(noConnectionText()), { reason: 'server', source: 'app', offline: true });
+  }
+  const writeOrigin = routeWrite && alternateActive ? ALTERNATE_ORIGIN : '';
   const timer = setTimeout(() => {
     if (down) controller.sgoDown = true;
     controller.abort();
@@ -755,8 +766,9 @@ async function request(path, options = {}) {
   let response;
   try {
     if (canAlternate && alternateActive) response = await alternateFetch(path, { ...init, headers });
-    if (!response) response = await fetch(base + path, {
+    if (!response) response = await fetch(writeOrigin + base + path, {
       ...init, headers, cache: 'no-store', signal: controller.signal,
+      ...(writeOrigin ? { credentials: 'omit', redirect: 'error' } : {}),
     });
     if (canAlternate && (appDown(response) || response.headers.get('X-Netschool-Offline'))) {
       response = await alternateFetch(path, { ...init, headers }) || response;
@@ -811,7 +823,7 @@ async function request(path, options = {}) {
     // source 'app' — изменение встанет в очередь и уйдёт, когда сервер поднимется.
     throw Object.assign(new Error(UPDATING_TEXT), { reason: 'server', source: 'app', offline: true, updating: true });
   }
-  if (!response.url.startsWith(ALTERNATE_ORIGIN) && alternateActive) alternateActive = false;
+  if (alternateActive && !response.url?.startsWith(ALTERNATE_ORIGIN)) alternateActive = false;
 
   let payload;
   try {

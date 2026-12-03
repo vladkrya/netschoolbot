@@ -159,23 +159,24 @@ async def security_headers(request: web.Request, handler):
 
 
 @web.middleware
-async def alternate_read_cors(request: web.Request, handler):
-    """Дать основному сайту читать данные через резервный адрес при сбое сети."""
+async def alternate_cors(request: web.Request, handler):
+    """Разрешить основному сайту обращаться к API через резервный адрес."""
     origin = request.headers.get("Origin", "")
+    api_path = "/api/" in request.path
     session_bridge = request.path.endswith("/api/account/shared-session")
+    methods = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE") if api_path else ("GET", "HEAD")
     allowed = (request.host.split(":")[0] == "alt.sgoshka.ru"
                and origin == "https://sgoshka.ru"
-               and ("/api/" in request.path or request.path.endswith("/sw.js")))
+               and (api_path or request.path.endswith("/sw.js")))
     if not allowed:
         return await handler(request)
     if request.method == "OPTIONS":
         response = web.Response(status=204)
-        response.headers["Access-Control-Allow-Methods"] = (
-            "GET, HEAD, POST, OPTIONS" if session_bridge else "GET, HEAD, OPTIONS")
+        response.headers["Access-Control-Allow-Methods"] = ", ".join((*methods, "OPTIONS"))
         response.headers["Access-Control-Allow-Headers"] = (
             "Content-Type, X-Netschool-Client, X-Netschool-Token, "
             "X-Netschool-Unlock, X-Netschool-Tab, X-Telegram-Init-Data")
-    elif request.method in ("GET", "HEAD") or (session_bridge and request.method == "POST"):
+    elif request.method in methods:
         response = await handler(request)
     else:
         return await handler(request)
@@ -191,7 +192,7 @@ async def alternate_read_cors(request: web.Request, handler):
 def create_app(context: AppContext, bot=None) -> web.Application:
     """Собрать сервер: подприложение под префиксом плюс проверка живости."""
     # Неделя может состоять из семи фото: base64 в JSON заметно больше файлов.
-    inner = web.Application(client_max_size=8 * 1024 * 1024, middlewares=[security_headers, alternate_read_cors, caldav.root_discovery, compress_static, public_api.readable_json, api.error_middleware, public_api.authenticate, api.auth_middleware, access_middleware, sync.sync_middleware])
+    inner = web.Application(client_max_size=8 * 1024 * 1024, middlewares=[security_headers, alternate_cors, caldav.root_discovery, compress_static, public_api.readable_json, api.error_middleware, public_api.authenticate, api.auth_middleware, access_middleware, sync.sync_middleware])
     inner[CONTEXT] = context
     inner[BOT] = bot
     inner[live.HUB] = context.hub
