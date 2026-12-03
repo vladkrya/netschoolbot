@@ -32,6 +32,7 @@ from aiohttp import web
 from netschoolpy import MobileNetSchool
 
 from ..domain.models import User
+from ..domain.records import clean_assignment_comment, clean_content, extract_mark
 from ..netschool.errors import NetSchoolError
 from .api import context, current_user
 
@@ -171,6 +172,23 @@ def _short_name(full: str) -> str:
     return parts[0] + " " + "".join(p[0] + "." for p in parts[1:]) if len(parts) > 1 else full
 
 
+def _task(assignment: Any) -> dict:
+    marked = getattr(assignment, "mark_set_at", None) or getattr(assignment, "mark_set_date", None)
+    published = getattr(assignment, "published_at", None)
+    return {
+        "id": assignment.id,
+        "kind": assignment.kind,
+        "content": clean_content(assignment.content),
+        "mark": extract_mark(assignment) or ("." if getattr(assignment, "is_duty", False) else None),
+        "due": assignment.deadline.isoformat() if assignment.deadline else None,
+        "weight": getattr(assignment, "weight", None),
+        "mark_comment": clean_assignment_comment(getattr(assignment, "comment", "")),
+        "assignment_comment": clean_assignment_comment(getattr(assignment, "description", "")),
+        "marked_at": marked.isoformat() if marked else None,
+        "published_at": published.isoformat() if published else None,
+    }
+
+
 def _from_diary(diary: Any, start: dt.date, end: dt.date, *, source: str) -> dict:
     lessons = [
         {
@@ -181,21 +199,11 @@ def _from_diary(diary: Any, start: dt.date, end: dt.date, *, source: str) -> dic
             "subject": lesson.subject,
             "room": lesson.room,
             "teacher": _short_name(lesson.teacher) if lesson.teacher else "",
-            "topic": lesson.topic,
+            "topic": clean_content(lesson.topic),
             "absence": lesson.absence,
             "distance": lesson.is_distance,
             "elective": lesson.is_elective,
-            "assignments": [
-                {
-                    "id": a.id,
-                    "kind": a.kind,
-                    "content": a.content,
-                    # Точка-долг: оценки нет, но ретро-сайт рисует её красной «•».
-                    "mark": a.mark_text or (str(a.mark) if a.mark is not None else None) or ("." if a.is_duty is True else None),
-                    "due": a.deadline.isoformat() if a.deadline else None,
-                }
-                for a in lesson.assignments
-            ],
+            "assignments": [_task(a) for a in lesson.assignments],
         }
         for day in diary.schedule
         for lesson in day.lessons
@@ -260,7 +268,8 @@ async def assignment(request: web.Request) -> dict:
             d = await asyncio.wait_for(client.assignment_details(assignment_id), timeout=10)
             return {
                 "name": d.name,
-                "description": d.description,
+                "description": clean_assignment_comment(d.description),
+                "weight": getattr(d, "weight", None),
                 "teacher": d.teacher,
                 "attachments": [{"id": a.id, "name": a.name} for a in d.attachments],
             }

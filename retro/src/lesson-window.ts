@@ -19,7 +19,7 @@ function infoRows(l: Lesson): string {
     ["Кабинет", !!l.room && `${icon("pin.svg")} ${esc(l.room)}`],
     ["Формат", l.distance && `${icon("computer.png")} дистанционно`],
     ["Группа", !!l.group && esc(l.group)],
-    ["Тема", !!l.topic && esc(l.topic)],
+    ["Тема урока", !!l.topic && `<span class="task-text">${esc(l.topic)}</span>`],
     ["Оценки", `${marks.length ? marks.map(markHtml).join("") : "—"}${absenceHtml(l)}`],
   ];
   return rows.map(([th, td]) => (td ? `<tr><th>${th}</th><td>${td}</td></tr>` : "")).join("");
@@ -101,9 +101,17 @@ function loadCards(): void {
     const id = el.dataset.assignment;
     if (!id) continue;
     void card(id).then((c) => {
-      const files = (c?.attachments ?? []).map((f) => `<li>📎 ${esc(f.name)}</li>`).join("");
-      const text = c?.description ? `<p>${esc(c.description)}</p>` : "";
-      if (text || files) el.innerHTML = `${text}${files ? `<ul class="files">${files}</ul>` : ""}`;
+      const files = (c?.attachments ?? []).map((f) =>
+        `<li>📎 <a href="/api/attachment/${esc(f.id)}?name=${encodeURIComponent(f.name)}">${esc(f.name)}</a></li>`,
+      ).join("");
+      const known = el.parentElement?.querySelector("[data-assignment-comment] .task-text")?.textContent;
+      const text = c?.description && c.description !== known
+        ? `<div class="task-comment"><b>Комментарий к заданию</b><div class="task-text">${esc(c.description)}</div></div>`
+        : "";
+      const weight = c?.weight != null && !el.parentElement?.querySelector("[data-task-weight]")
+        ? `<div class="task-meta">Вес: ${esc(c.weight)}</div>`
+        : "";
+      if (weight || text || files) el.innerHTML = `${weight}${text}${files ? `<ul class="files">${files}</ul>` : ""}`;
       else el.remove();
     });
   }

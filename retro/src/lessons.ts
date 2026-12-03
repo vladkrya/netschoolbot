@@ -1,5 +1,5 @@
 import type { Color, Lesson, Task } from "./types";
-import { esc, icon } from "./util";
+import { esc, fullDate, icon } from "./util";
 
 /** Типы работ, которые красим красным, как лабораторные на макете. */
 export const CONTROL = /контрол|проверочн|тест|зач[её]т|экзамен|диктант|самостоят|лаб/i;
@@ -24,19 +24,18 @@ export function lessonMarks(l: Lesson): string[] {
   return [...l.assignments.map((a) => a.mark).filter((m): m is string => !!m), ...(l.marks ?? [])];
 }
 
-export function lessonText(l: Lesson): string {
-  return (
-    l.assignments
-      .map((a) => a.content)
-      .filter(Boolean)
-      .join("; ") ||
-    l.topic ||
-    ""
-  );
+export function assignmentText(l: Lesson): string {
+  return l.assignments.map(a => a.content).filter(Boolean).join("; ");
+}
+
+export function detailDate(value: string): string {
+  const day = value.slice(0, 10);
+  const time = value.slice(11, 16);
+  return fullDate(day) + (time ? ` в ${time}` : "");
 }
 
 export function markHtml(mark: string): string {
-  if (mark === ".") return `<span class="mark debt" title="Долг: задание не сдано">•</span>`;
+  if (mark === "." || mark === "•") return `<span class="mark debt" title="Долг: задание не сдано">•</span>`;
   const n = Number.parseInt(mark, 10);
   return `<span class="mark m${n >= 2 && n <= 5 ? n : ""}">${esc(mark)}</span>`;
 }
@@ -49,7 +48,15 @@ export function taskHtml(task: Task): string {
   return `<li class="task${CONTROL.test(task.kind || "") ? " control" : ""}">
     <div class="task-head"><span class="task-kind">${esc(task.kind || "Задание")}</span>${result ? markHtml(result) : ""}</div>
     <div class="task-text">${esc(task.content || "—")}</div>
-    ${task.id ? `<div class="task-more" data-assignment="${task.id}"></div>` : ""}
+    <div class="task-meta">
+      ${task.weight != null ? `<span data-task-weight>Вес: ${esc(task.weight)}</span>` : ""}
+      ${task.due ? `<span>Сдать к ${esc(detailDate(task.due))}</span>` : ""}
+      ${task.published_at ? `<span>Задано ${esc(detailDate(task.published_at))}</span>` : ""}
+      ${task.marked_at ? `<span>Оценка внесена ${esc(detailDate(task.marked_at))}</span>` : ""}
+    </div>
+    ${task.mark_comment ? `<div class="task-comment"><b>Комментарий к оценке</b><div class="task-text">${esc(task.mark_comment)}</div></div>` : ""}
+    ${task.assignment_comment ? `<div class="task-comment" data-assignment-comment><b>Комментарий к заданию</b><div class="task-text">${esc(task.assignment_comment)}</div></div>` : ""}
+    ${task.id ? `<div class="task-more" data-assignment="${esc(task.id)}"></div>` : ""}
   </li>`;
 }
 

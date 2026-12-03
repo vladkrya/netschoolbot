@@ -24,7 +24,10 @@ class FakeClient:
             room="12", teacher="Петрова Анна Сергеевна", topic="Дроби", absence="",
             is_distance=False, is_elective=False,
             assignments=[SimpleNamespace(id=5, kind="Контрольная работа", content="Вариант 1",
-                                         mark_text="", mark=5, deadline=start)],
+                                         mark_text="", mark=5, deadline=start, weight=3,
+                                         comment="Хорошая работа", description="Повторить <b>правило</b>",
+                                         published_at=dt.datetime.combine(start, dt.time(8, 30)),
+                                         mark_set_at=dt.datetime.combine(start, dt.time(9, 15)))],
         )
         return SimpleNamespace(schedule=[SimpleNamespace(lessons=[lesson])], class_name="", term_name="1 четверть")
 
@@ -40,7 +43,16 @@ async def test_page_renders_their_markup(client):
     assert 'id="retroSettings"' in text and 'id="retroLock"' in text
     assert "/retro/settings.js" in text
     assert "/retro/app.js" not in text
-    assert "Вернуть обычный дизайн" in text
+    page, settings = text.split('<dialog id="retroSettings"', 1)
+    assert 'data-retro-settings aria-haspopup="dialog"' in page
+    assert "data-retro-exit" not in page
+    assert "Вернуть обычный дизайн" in settings
+    assert 'id="retroScheduleView"' in settings and 'id="retroPhoto"' in settings
+    assert '<a href="#home" data-view="calendar">Главная</a>' in text
+    assert 'id="view-calendar"' in text
+    for removed in ("schedule", "links", "guestbook"):
+        assert f'href="#{removed}"' not in text
+        assert f'id="view-{removed}"' not in text
 
 
 async def test_legacy_retro_link_moves_token_into_cookie(client, token):
@@ -66,7 +78,9 @@ async def test_week_in_their_shape(client, token, app_context, monkeypatch):
     lesson = week["lessons"][0]
     assert lesson["start"] == "08:30" and lesson["teacher"] == "Петрова А.С."
     assert lesson["assignments"] == [{"id": 5, "kind": "Контрольная работа", "content": "Вариант 1",
-                                      "mark": "5", "due": "2026-10-19"}]
+                                      "mark": "5", "due": "2026-10-19", "weight": 3,
+                                      "mark_comment": "Хорошая работа", "assignment_comment": "Повторить правило",
+                                      "published_at": "2026-10-19T08:30:00", "marked_at": "2026-10-19T09:15:00"}]
 
 
 async def test_me_and_errors_as_detail(client, token, app_context, monkeypatch):

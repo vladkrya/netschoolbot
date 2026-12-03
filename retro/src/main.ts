@@ -7,7 +7,7 @@ import { state } from "./state";
 import type { Lesson, Me } from "./types";
 import { $, addDays, DAYS_LONG, mondayOf, MONTHS_GEN, store } from "./util";
 
-type View = "calendar" | "login" | "notes" | "about" | "links" | "guestbook" | "mail" | "reports";
+type View = "calendar" | "login" | "notes" | "about" | "mail" | "reports";
 
 function show(view: View): void {
   for (const v of document.querySelectorAll(".view")) v.classList.add("hidden");
@@ -95,14 +95,18 @@ for (const link of document.querySelectorAll<HTMLElement>("[data-view]")) {
     if (view === "calendar") return state.me ? openCalendar() : showLogin();
     if (view === "mail" || view === "reports") {
       if (!state.me) return showLogin();
-      const school = await import("./school");
+      if (view === "mail") {
+        const { openMail } = await import("./school");
+        show(view);
+        return openMail();
+      }
+      const { openReports } = await import("./reports");
       show(view);
-      return view === "mail" ? school.openMail() : school.openReports();
+      return openReports();
     }
     const pages = await import("./pages");
     pages.initPages(logout);
     if (view === "about") pages.renderAbout();
-    if (view === "guestbook") pages.renderGuestbook();
     show(view);
   });
 }
@@ -124,6 +128,10 @@ function setMode(mode: "week" | "periods"): void {
   $("#modePeriods").classList.toggle("on", mode === "periods");
   redraw();
 }
+setMode(store.get<string>("ns-retro-schedule-view", "week") === "periods" ? "periods" : "week");
+document.addEventListener("retro:schedule-view", (event) => {
+  setMode((event as CustomEvent).detail === "periods" ? "periods" : "week");
+});
 $("#modeWeek").addEventListener("click", (e) => {
   e.preventDefault();
   setMode("week");

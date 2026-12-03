@@ -1,11 +1,11 @@
 import { ApiError, cachedWeek, fetchWeek, loadWeek } from "./api";
 import {
   absenceHtml,
+  assignmentText,
   lessonColor,
   lessonIcon,
   lessonKind,
   lessonMarks,
-  lessonText,
   markHtml,
   refOf,
 } from "./lessons";
@@ -88,16 +88,18 @@ function cellHtml(l: Lesson, rowStart: string): string {
   const title = [
     `${l.start}–${l.end}`,
     l.subject,
+    ...(l.topic ? [`Тема: ${l.topic}`] : []),
     ...l.assignments.map((a) => `${a.kind || "Задание"}: ${a.content}`),
   ];
-  const text = lessonText(l);
+  const text = assignmentText(l);
   const ownTime =
     l.start !== rowStart ? `<span class="own-time">${esc(time(l.start))}–${esc(time(l.end))}</span>` : "";
   return `<div class="c lesson ${lessonColor(l)}" title="${esc(title.join("\n"))}" data-ref="${refOf(l)}" tabindex="0" role="button">
     ${absenceHtml(l)}${lessonMarks(l).map(markHtml).join("")}
     <div class="kind">${lessonIcon(l)} ${esc(lessonKind(l))}${ownTime}</div>
     <div class="subj">${esc(l.subject)}</div>
-    ${text ? `<div class="what">${esc(text)}</div>` : ""}
+    ${l.topic ? `<div class="what lesson-topic"><b>Тема:</b> ${esc(l.topic)}</div>` : ""}
+    ${text && text !== l.topic ? `<div class="what">${esc(text)}</div>` : ""}
     ${l.distance ? `<span class="room">${icon("computer.png")} вебинар</span>` : ""}
     ${l.room ? `<span class="room">${icon("pin.svg")}${esc(l.room)}</span>` : ""}
     ${l.teacher ? `<span class="teacher">${esc(l.teacher)}</span>` : ""}
@@ -117,11 +119,15 @@ function renderPeriods(week: Week): void {
       continue;
     }
     html += `<table>${ls
-      .map(
-        (l) => `<tr data-ref="${refOf(l)}" class="prow"><td>${l.number || ""}</td><td>${l.start}–${l.end}</td>
-          <td><b>${esc(l.subject)}</b></td><td class="what">${esc(lessonText(l))}</td>
-          <td>${lessonMarks(l).map(markHtml).join("")}${absenceHtml(l)}</td></tr>`,
-      )
+      .map(l => {
+        const text = assignmentText(l);
+        return `<tr data-ref="${refOf(l)}" class="prow"><td>${l.number || ""}</td><td>${l.start}–${l.end}</td>
+          <td><b>${esc(l.subject)}</b></td><td>
+            ${l.topic ? `<div class="what"><b>Тема:</b> ${esc(l.topic)}</div>` : ""}
+            ${text && text !== l.topic ? `<div class="what">${esc(text)}</div>` : ""}
+          </td>
+          <td>${absenceHtml(l)}${lessonMarks(l).map(markHtml).join("")}</td></tr>`;
+      })
       .join("")}</table>`;
   }
   $("#grid").innerHTML = `${html}</div>`;

@@ -1,12 +1,12 @@
 // «Почта» и «Отчёты». Модуль грузится лениво — при первом переходе на эти страницы.
 import { api, ApiError } from "./api";
 import { state } from "./state";
-import type { MailMessage, MailPage, Performance, Person, PeriodTotal, Totals } from "./types";
+import type { MailMessage, MailPage, Person } from "./types";
 import { $, esc, icon } from "./util";
 
-const errorText = (error: unknown) =>
+export const errorText = (error: unknown) =>
   error instanceof ApiError ? error.message : "Сервер не ответил, попробуй ещё раз";
-const DEMO = `<p class="hint">В демо-режиме почты и отчётов нет — войди через «Сетевой город».</p>`;
+const DEMO = `<p class="hint">В демо-режиме почты нет — войди через «Сетевой город».</p>`;
 
 function when(value: string): string {
   const d = new Date(value);
@@ -22,7 +22,7 @@ function when(value: string): string {
 }
 
 /** Общее окно (то же, что у урока): заголовок, содержимое и свои кнопки. */
-function openWindow(title: string, body: string, extra = ""): void {
+export function openWindow(title: string, body: string, extra = ""): void {
   $("#lessonTitle").innerHTML = title;
   $("#lessonBody").innerHTML = body;
   $("#winExtra").innerHTML = extra;
@@ -249,115 +249,5 @@ async function remove(id: number): Promise<void> {
     await loadMail();
   } catch (error) {
     alert(errorText(error));
-  }
-}
-
-// =====================================================================
-// Отчёты
-// =====================================================================
-
-let totals: Totals | null = null;
-let reportsReady = false;
-
-const markClass = (avg: number) => (avg >= 4.5 ? "m5" : avg >= 3.5 ? "m4" : avg >= 2.5 ? "m3" : "m2");
-const num = (n: number) =>
-  n
-    .toFixed(2)
-    .replace(/\.?0+$/, "")
-    .replace(".", ",");
-
-/** Отметка цветом: целые (выставленные) и средние баллы красятся одинаково. */
-function markSpan(value: number | string, extra = ""): string {
-  const n = typeof value === "number" ? value : Number(String(value).replace(",", "."));
-  const cls = Number.isFinite(n) && n > 0 ? markClass(n) : "";
-  const text = typeof value === "number" ? num(value) : value;
-  return `<span class="mark ${extra} ${cls}">${esc(text)}</span>`;
-}
-
-function cellHtml(cell: PeriodTotal | undefined): string {
-  if (!cell || (cell.avg == null && cell.mark == null)) return "";
-  const mark = cell.mark != null ? markSpan(cell.mark, "final") : "";
-  const avg = cell.avg != null ? markSpan(cell.avg, "avg") : "";
-  return [mark, avg].filter(Boolean).join(" ");
-}
-
-export async function openReports(): Promise<void> {
-  const box = $("#reportTable");
-  if (state.demo) {
-    box.innerHTML = DEMO;
-    return;
-  }
-  if (!reportsReady) {
-    reportsReady = true;
-    box.addEventListener("click", (e) => {
-      const target = (e.target as HTMLElement).closest<HTMLElement>("[data-subject]");
-      if (target) void openSubject(Number(target.dataset.subject), Number(target.dataset.term));
-    });
-  }
-  box.innerHTML = `<p class="hint">Загружаю…</p>`;
-  try {
-    totals = await api<Totals>("/api/reports/totals");
-    const t = totals;
-    const termOf = (key: string) => (key.startsWith("t") ? key.slice(1) : (t.current?.slice(1) ?? ""));
-    box.innerHTML = `<table class="report"><tr><th>Предмет</th>${t.periods
-      .map((p) => `<th class="${p.key === t.current ? "cur" : ""}">${esc(p.name)}</th>`)
-      .join("")}</tr>${t.subjects
-      .map(
-        (s) =>
-          `<tr><td><a href="#" data-subject="${s.id}" data-term="${termOf(t.current ?? "")}">${esc(s.name)}</a></td>${t.periods
-            .map((p) => {
-              const html = cellHtml(s.cells[p.key]);
-              const term = termOf(p.key);
-              return html && p.key.startsWith("t")
-                ? `<td class="${p.key === t.current ? "cur" : ""}" data-subject="${s.id}" data-term="${term}">${html}</td>`
-                : `<td class="${p.key === t.current ? "cur" : ""}">${html}</td>`;
-            })
-            .join("")}</tr>`,
-      )
-      .join("")}</table>`;
-  } catch (error) {
-    box.innerHTML = `<p class="gb-msg">${esc(errorText(error))}</p>`;
-  }
-}
-
-async function openSubject(subject: number, term: number): Promise<void> {
-  if (!term) return;
-  openWindow(`${icon("book.png")} Успеваемость`, `<p class="hint">Загружаю…</p>`);
-  try {
-    const p = await api<Performance>(`/api/reports/subject?subject=${subject}&term=${term}`);
-    $("#lessonTitle").innerHTML = `${icon("book.png")} ${esc(p.subject)} — ${esc(p.term)}`;
-    const most = Math.max(1, ...p.stats.map((s) => s.count));
-    const bars = [...p.stats]
-      .sort((a, b) => b.mark - a.mark)
-      .map(
-        (s) => `<div class="bar"><span class="mark m${s.mark}">${s.mark}</span>
-          <i style="width:${Math.round((s.count / most) * 100)}%"></i><b>${s.count}</b></div>`,
-      )
-      .join("");
-    const rows = p.results
-      .map(
-        (r) => `<tr><td>${esc(r.date.split("-").reverse().join("."))}</td>
-          <td title="${esc(r.kind)}">${esc(r.kind || r.abbr)}${r.comment ? `<br><small>${esc(r.comment)}</small>` : ""}</td>
-          <td>${r.weight ?? ""}</td>
-          <td>${r.duty ? `<span class="mark debt">•</span>` : r.mark != null ? `<span class="mark m${r.mark}">${r.mark}</span>` : ""}</td></tr>`,
-      )
-      .join("");
-    const avg = (n: number | null) =>
-      n != null ? `<span class="mark avg ${markClass(n)}">${num(n)}</span>` : "—";
-    $("#lessonBody").innerHTML = `
-      <table class="info">
-        <tr><th>Мой балл</th><td>${avg(p.avg)}</td></tr>
-        <tr><th>По классу</th><td>${avg(p.class_avg)}</td></tr>
-        <tr><th>Уроки</th><td>${p.lessons.passed ?? "?"} прошло из ${p.lessons.scheduled ?? "?"}</td></tr>
-        ${p.teachers.length ? `<tr><th>Учитель</th><td><span class="teacher">${esc(p.teachers.join(", "))}</span></td></tr>` : ""}
-      </table>
-      ${bars ? `<fieldset><legend>Сколько каких</legend><div class="bars">${bars}</div></fieldset>` : ""}
-      <fieldset><legend>${icon("notes.png")} Все оценки</legend>${
-        rows
-          ? `<table class="marks-table"><tr><th>Дата</th><th>За что</th><th>Вес</th><th>Оценка</th></tr>${rows}</table>`
-          : `<p class="hint">Оценок пока нет.</p>`
-      }</fieldset>`;
-  } catch (error) {
-    $("#lessonBody").innerHTML = `<p class="gb-msg">${esc(errorText(error))}</p>`;
   }
 }

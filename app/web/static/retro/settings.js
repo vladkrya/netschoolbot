@@ -113,6 +113,8 @@ async function settings() {
   $('retroTextSize').value = get('ns-retro-text') === 'large' ? 'large' : 'normal';
   $('retroSync').checked = get('ns-retro-sync') !== 'off';
   $('retroMotion').checked = get('ns-motion') !== 'off';
+  $('retroScheduleView').value = get('ns-retro-schedule-view') === '"periods"' ? 'periods' : 'week';
+  $('retroPhoto').checked = get('photo') === 'true';
   $('retroSettings').showModal();
   try { await refreshProtection(); }
   catch (error) { $('retroSettingsError').textContent = error.message; }
@@ -121,6 +123,15 @@ document.addEventListener('click', event => {
   if (event.target.closest('[data-retro-settings]')) settings();
   if (event.target.closest('[data-settings-close]')) $('retroSettings').close();
 });
+$('retroScheduleView').onchange = event => {
+  const view = event.target.value;
+  put('ns-retro-schedule-view', JSON.stringify(view));
+  document.dispatchEvent(new CustomEvent('retro:schedule-view', { detail: view }));
+};
+$('retroPhoto').onchange = event => {
+  put('photo', String(event.target.checked));
+  document.body.classList.toggle('photo', event.target.checked);
+};
 $('retroTextSize').onchange = event => { put('ns-retro-text', event.target.value); appearance(); };
 $('retroMotion').onchange = async event => {
   const value = event.target.checked ? 'on' : 'off';

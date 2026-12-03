@@ -1354,3 +1354,19 @@ body {
   text-decoration: none;
   color: #000;
 }
+
+.lesson-topic { margin: 2px 0; }
+.task-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #333; font-size: 12px; }
+.task-comment { margin-top: 6px; }
+.task-comment .task-text, .report-detail .task-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.report-year { display: block; margin-bottom: 10px; }
+.report-open {
+  border: 0;
+  padding: 2px;
+  color: var(--link);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+.report-detail { margin-top: 4px; }

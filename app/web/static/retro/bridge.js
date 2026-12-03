@@ -95,12 +95,15 @@
     }
     options.headers = headers(options.headers);
     options.cache = 'no-store';
-    let response = await realFetch(`${base}/api/retro/${url.slice(5)}`, options);
+    const path = url.split('?')[0];
+    const shared = (!options.method || options.method === 'GET') && ['/api/marks', '/api/marks/subject', '/api/prefs', '/api/subject'].includes(path);
+    const target = shared ? url : `/api/retro/${url.slice(5)}`;
+    let response = await realFetch(`${base}${target}`, options);
     // Просроченный PIN: вводим здесь и повторяем исходный запрос.
     if (response.status === 423) {
       await window.retroBridge.ensureUnlocked(true);
       options.headers = headers(options.headers);
-      response = await realFetch(`${base}/api/retro/${url.slice(5)}`, options);
+      response = await realFetch(`${base}${target}`, options);
     }
     if (response.ok) return response;
     // Ошибки нашего сервера ({error}) — в их виде ({detail}): api.ts показывает detail.
@@ -108,10 +111,9 @@
     return json({ detail: body.detail || body.error || `Ошибка ${response.status}` }, response.status);
   };
 
-  // Вложения писем: ссылка их сайта ведёт на /api/mail/attachment/…, а файл
-  // отдаёт наша страница ожидания по билету — заголовков в ссылку не положить.
+  // Вложения писем и заданий открываются через страницу ожидания по билету.
   document.addEventListener('click', async (event) => {
-    const link = event.target.closest && event.target.closest('a[href^="/api/mail/attachment/"]');
+    const link = event.target.closest && event.target.closest('a[href^="/api/mail/attachment/"], a[href^="/api/attachment/"]');
     if (!link) return;
     event.preventDefault();
     const match = link.getAttribute('href').match(/attachment\/(\d+)\?name=([^&]*)/);

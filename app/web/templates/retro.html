@@ -28,10 +28,6 @@
   <body>
     {% if moved_to %}<script src="{{ static }}/moved.js" data-to="{{ moved_to }}" data-base="{{ base }}"></script>{% endif %}
     <div class="page">
-      <div role="navigation" aria-label="Оформление и настройки" style="padding: 10px; background: #d4d0c8; color: #000; display: flex; flex-wrap: wrap; gap: 10px">
-        <button class="btn" type="button" data-retro-exit>Вернуть обычный дизайн</button>
-        <button class="btn" type="button" data-retro-settings>Настройки</button>
-      </div>
       <!-- ===== ШАПКА ===== -->
       <header class="top stars">
         <div class="globe"><img class="px globe-img" src="{{ icons }}/globe.png" alt="" /></div>
@@ -55,10 +51,6 @@
               ><a href="#home" data-view="calendar">Главная</a>
             </li>
             <li>
-              <span class="ico"><img class="px" src="{{ icons }}/calendar.png" alt="" /></span
-              ><a href="#schedule" data-view="calendar">Расписание</a>
-            </li>
-            <li>
               <span class="ico"><img class="px" src="{{ icons }}/mail.png" alt="" /></span
               ><a href="#mail" data-view="mail">Почта</a> <b class="badge hidden" id="mailBadge"></b>
             </li>
@@ -74,15 +66,9 @@
               <span class="ico"><img class="px" src="{{ icons }}/smiley.svg" alt="" /></span
               ><a href="#about" data-view="about">Обо мне</a>
             </li>
-            <li>
-              <span class="ico"><img class="px" src="{{ icons }}/globe.png" alt="" /></span
-              ><a href="#links" data-view="links">Ссылки</a>
-            </li>
-            <li>
-              <span class="ico"><img class="px" src="{{ icons }}/star.png" alt="" /></span
-              ><a href="#guestbook" data-view="guestbook">Гостевая книга</a>
-            </li>
           </ul>
+          <hr />
+          <button class="btn retro-settings-button" type="button" data-retro-settings aria-haspopup="dialog" aria-controls="retroSettings">Настройки</button>
           <hr />
           <div class="today-box">
             <div class="moon"><img class="px" src="{{ icons }}/moon.svg" alt="" /></div>
@@ -112,7 +98,7 @@
           <div class="sky">
             <h2>
               <img class="px smile" src="{{ icons }}/smiley.svg" alt="" />
-              <a href="#schedule" data-view="calendar" id="mainTitle">Календарь занятий</a>
+              <a href="#home" data-view="calendar" id="mainTitle">Календарь занятий</a>
               <img class="px smile" src="{{ icons }}/smiley.svg" alt="" />
             </h2>
             <div class="weeknav" id="weeknav">
@@ -227,22 +213,6 @@
             <p id="aboutText"></p>
             <button class="btn" id="logoutBtn">Выйти</button>
           </section>
-          <section class="view hidden pane" id="view-links">
-            <h3><img class="px h3i" src="{{ icons }}/globe.png" alt="" /> Ссылки</h3>
-            <ul class="links">
-              <li>
-                <a href="https://git.dc09.xyz/ikrya/netschoolpy" target="_blank" rel="noopener"
-                  >netschoolpy</a
-                >
-                — библиотека, на которой работает сайт
-              </li>
-              <li><a href="https://www.gosuslugi.ru" target="_blank" rel="noopener">Госуслуги</a></li>
-              <li>
-                <a href="https://ru.wikipedia.org" target="_blank" rel="noopener">Википедия</a> — для
-                рефератов
-              </li>
-            </ul>
-          </section>
           <section class="view hidden pane" id="view-mail">
             <h3><img class="px h3i" src="{{ icons }}/mail.png" alt="" /> Почта</h3>
             <div class="mail-bar">
@@ -276,27 +246,6 @@
             <h3><img class="px h3i" src="{{ icons }}/book.png" alt="" /> Отчёты</h3>
             <p class="hint">Средний балл по периодам. Нажми на предмет или клетку — покажу все оценки.</p>
             <div id="reportTable"></div>
-          </section>
-          <section class="view hidden pane" id="view-guestbook">
-            <h3><img class="px h3i" src="{{ icons }}/mail.png" alt="" /> Гостевая книга</h3>
-            <form id="gbForm" class="gb-form" autocomplete="off">
-              <div class="gb-reply hidden" id="gbReply">
-                Ответ для <b id="gbReplyName"></b> <a href="#" id="gbReplyCancel">[отмена]</a>
-              </div>
-              <input id="gbName" placeholder="Имя" maxlength="32" required />
-              <textarea id="gbText" placeholder="Сообщение" maxlength="500" rows="3" required></textarea>
-              <!-- ловушка для ботов: человек её не видит -->
-              <input id="gbWebsite" name="website" class="trap" tabindex="-1" aria-hidden="true" />
-              <div class="gb-actions">
-                <small id="gbCount">0/500</small>
-                <button class="btn" id="gbSend">Написать</button>
-              </div>
-              <div class="gb-msg" id="gbMsg" role="status"></div>
-            </form>
-            <p class="gb-login hidden" id="gbLogin">
-              Чтобы писать, <a href="#schedule" data-view="calendar">войди</a> через «Сетевой город».
-            </p>
-            <ul id="gbList" class="gb"></ul>
           </section>
         </main>
       </div>
@@ -333,6 +282,14 @@
         <label><input type="checkbox" id="retroMotion" /> Анимации</label>
         <label {% if config.demo %}hidden{% endif %}><input type="checkbox" id="retroSync" /> Синхронизировать ретро-дизайн</label>
         <button class="btn" type="button" data-retro-exit>Вернуть обычный дизайн</button>
+        <h2>Расписание</h2>
+        <label>При открытии
+          <select id="retroScheduleView">
+            <option value="week">Неделя</option>
+            <option value="periods">Периоды</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="retroPhoto" /> Скрывать оценки, учителей и задания для скриншотов</label>
         <h2>Защита дневника</h2>
         <p id="retroProtectionStatus" role="status"></p>
         <form id="retroPinSettings">

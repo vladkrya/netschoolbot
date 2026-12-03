@@ -8,6 +8,11 @@ export interface Task {
   mark?: string | null;
   result?: string;
   due?: string | null;
+  weight?: number | null;
+  mark_comment?: string;
+  assignment_comment?: string;
+  marked_at?: string | null;
+  published_at?: string | null;
 }
 
 export interface Lesson {
@@ -57,25 +62,10 @@ export interface LessonDetails {
 
 export interface AssignmentCard {
   name: string;
+  weight?: number | null;
   description: string;
   teacher: string;
   attachments: { id: number; name: string }[];
-}
-
-export interface GuestEntry {
-  id: string;
-  parent: string | null;
-  reply_to: string | null;
-  name: string;
-  text: string;
-  at: number;
-  mine: boolean;
-}
-
-export interface Guestbook {
-  entries: GuestEntry[];
-  token: string;
-  can_post: boolean;
 }
 
 export interface MailEntry {
@@ -110,37 +100,4 @@ export interface MailMessage {
 export interface Person {
   id: string;
   name: string;
-}
-
-export interface PeriodTotal {
-  avg: number | null;
-  mark: string | number | null;
-  code: string | null;
-}
-
-export interface Totals {
-  periods: { key: string; name: string }[];
-  terms: { id: number; name: string; current: boolean }[];
-  current: string | null;
-  subjects: { id: number; name: string; cells: Record<string, PeriodTotal> }[];
-}
-
-export interface Performance {
-  subject: string;
-  term: string;
-  avg: number | null;
-  class_avg: number | null;
-  max: number;
-  lessons: { passed: number | null; scheduled: number | null };
-  teachers: string[];
-  results: {
-    date: string;
-    mark: number | null;
-    duty: boolean;
-    weight: number | null;
-    kind: string;
-    abbr: string;
-    comment: string;
-  }[];
-  stats: { mark: number; count: number }[];
 }
