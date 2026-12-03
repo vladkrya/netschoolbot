@@ -115,7 +115,7 @@ export function esc(value) {
 export function escRich(value) {
   return esc(value)
     .replace(/\n/g, '<br>')
-    .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    .replace(/(https?:\/\/[^\s<]+)/g, '<a class="link" href="$1" target="_blank" rel="noopener">$1</a>');
 }
 
 export function markClass(mark) {
