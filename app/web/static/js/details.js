@@ -22,17 +22,22 @@ import { bellShift, msToBell, syncedNow } from './timer.js';
 // видна в /dz бота. Без сети отметка ждёт в очереди (outbox.js).
 
 let doneRequest;
+let doneRevision = 0;
+const savingDone = new Map();
 export function loadDone() {
   doneRequest ??= fetchDone().finally(() => { doneRequest = null; });
   return doneRequest;
 }
 
 async function fetchDone() {
+  const revision = doneRevision;
   let done;
   try {
-    const { data } = await api('/api/homework/done');
-    done = new Set(data.keys);
-    state.hwDoneSince = data.since || '';
+    const { data, offline } = await api('/api/homework/done');
+    if (revision !== doneRevision) return fetchDone();
+    // После записи зеркало может отвечать, пока service worker отдаёт старую копию.
+    done = offline && state.hwDone ? new Set(state.hwDone) : new Set(data.keys);
+    if (!offline || !state.hwDone) state.hwDoneSince = data.since || '';
   } catch {
     done = state.hwDone;
   }
@@ -41,6 +46,11 @@ async function fetchDone() {
     done ??= new Set();
     if (body.done) done.add(body.key);
     else done.delete(body.key);
+  }
+  for (const [key, change] of savingDone) {
+    done ??= new Set();
+    if (change.done) done.add(key);
+    else done.delete(key);
   }
   if (!done) return;
   state.hwDone = done;
@@ -76,14 +86,23 @@ export async function saveDone(item, next, apply, source = '') {
     // Главная перекрашивает Д/З (подсветка «сделано / не сделано»).
     window.dispatchEvent(new CustomEvent('netschool:hwdone', { detail: { source } }));
   };
+  const change = { done: next };
+  savingDone.set(item.key, change);
+  doneRevision += 1;
   set(next);
   next ? notify('success') : tap('soft');
   try {
     await send(`hw:${item.key}`, '/api/homework/done', { key: item.key, done: next }, { done: !next });
   } catch (error) {
+    if (savingDone.get(item.key) !== change) return;
     set(!next);
     notify('error');
     banner(error.message, true);
+  } finally {
+    if (savingDone.get(item.key) === change) {
+      savingDone.delete(item.key);
+      doneRevision += 1;
+    }
   }
 }
 
