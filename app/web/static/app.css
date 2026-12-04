@@ -548,7 +548,20 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .empty { text-align: center; color: var(--text2); padding: 24px 12px; }
 .empty.big { padding: 48px 12px; font-size: 16px; }
 .link { color: var(--primary); text-decoration: underline; }
-.rich-link { color: var(--link-text); overflow-wrap: anywhere; }
+.rich-link-group {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.rich-link-group > .copy-link { flex: none; }
+.rich-link {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--link-text);
+  text-overflow: ellipsis;
+}
 .rich-link::selection {
   color: var(--text);
   background: color-mix(in srgb, var(--primary) 30%, var(--card));
@@ -1514,7 +1527,14 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .attach-name { min-width: 0; overflow-wrap: anywhere; }
 .attach-row { display: flex; align-items: baseline; gap: 4px; }
 .attach-row > .attach { flex: 1; color: var(--link-text); }
-.attach-row > .copy-link { flex: none; align-self: center; margin-top: 8px; }
+.attach-row > .copy-link {
+  flex: none;
+  align-self: center;
+  width: auto;
+  margin-top: 8px;
+  padding-inline: 8px;
+  font-size: 13px;
+}
 /* Вложение качается: справа крутилка и «Загрузка…», сама плашка бледнеет. */
 .attach.loading { opacity: .75; pointer-events: none; }
 .attach.loading::after {

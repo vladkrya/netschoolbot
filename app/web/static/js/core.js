@@ -124,16 +124,22 @@ export function escRich(value) {
     }
     if (url.length <= (url.startsWith('https:') ? 8 : 7)) continue;
     const safe = esc(url);
-    html += plain(text.slice(offset, match.index));
-    html += `<a class="link rich-link" href="${safe}" target="_blank" rel="noopener noreferrer">${safe}</a>`
-      + copyLinkButton('data-copy-rich-link', 'Скопировать ссылку');
-    offset = match.index + url.length;
+    const before = text.slice(offset, match.index);
+    const opening = before.match(/[\[(«][ \t]*$/)?.[0] ?? '';
+    const end = match.index + url.length;
+    const punctuation = text.slice(end).match(/^[ \t]*[\])}».,;:!?]+/)?.[0] ?? '';
+    const label = url.replace(/^https?:\/\//, '').split(/[?#]/, 1)[0].replace(/\/$/, '') || url;
+    const shortLabel = label.length > 38 ? `${label.slice(0, 37)}…` : label;
+    html += plain(before.slice(0, before.length - opening.length));
+    html += `<span class="rich-link-group">${esc(opening)}<a class="link rich-link" href="${safe}" title="${safe}" target="_blank" rel="noopener noreferrer">${esc(shortLabel)}</a>${esc(punctuation.trimStart())}`
+      + copyLinkButton('data-copy-rich-link', 'Скопировать ссылку') + '</span>';
+    offset = end + punctuation.length;
   }
   return html + plain(text.slice(offset));
 }
 
-function copyLinkButton(attribute, label) {
-  return `<button class="copy-link" type="button" ${attribute} title="${label}" aria-label="${label}">${ICONS.copy}</button>`;
+function copyLinkButton(attribute, label, content = ICONS.copy) {
+  return `<button class="copy-link" type="button" ${attribute} title="${label}" aria-label="${label}">${content}</button>`;
 }
 
 export function markClass(mark) {
@@ -1102,7 +1108,7 @@ export function attachmentsHtml(items) {
     .map(
       (item) =>
         `<div class="attach-row"><a class="attach" href="#" data-attach="${esc(item.id)}" data-name="${esc(item.name)}" target="_blank" rel="noopener">${ICONS.clip}<span class="attach-name">${esc(item.name)}</span></a>`
-        + (demo ? '' : copyLinkButton('data-copy-attachment data-online', 'Скопировать ссылку на вложение (3 часа)'))
+        + (demo ? '' : copyLinkButton('data-copy-attachment data-online', 'Скопировать ссылку на вложение (3 часа)', 'Ссылка'))
         + '</div>'
     )
     .join('');
