@@ -16,6 +16,7 @@
   --text2: #6b7585;
   --border: #dde2ea;
   --primary: #3b6fc4;
+  --link-text: #2158ad;
   --green: #7cc36a;
   --yellow: #f2c94c;
   --red: #e5484d;
@@ -70,6 +71,7 @@
   --text2: #8e99aa;
   --border: #2d3748;
   --primary: #6f9be0;
+  --link-text: #a1c4ff;
   --mark-bg: #151b25;
   --g2: #f0686c;
   --g3: #f0a040;
@@ -96,6 +98,7 @@
     --text2: #8e99aa;
     --border: #2d3748;
     --primary: #6f9be0;
+    --link-text: #a1c4ff;
     --mark-bg: #151b25;
     --g2: #f0686c;
     --g3: #f0a040;
@@ -545,7 +548,7 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .empty { text-align: center; color: var(--text2); padding: 24px 12px; }
 .empty.big { padding: 48px 12px; font-size: 16px; }
 .link { color: var(--primary); text-decoration: underline; }
-.rich-link { overflow-wrap: anywhere; }
+.rich-link { color: var(--link-text); overflow-wrap: anywhere; }
 .rich-link::selection {
   color: var(--text);
   background: color-mix(in srgb, var(--primary) 30%, var(--card));
@@ -558,11 +561,11 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
   margin-inline-start: 4px;
   border-radius: 6px;
   vertical-align: middle;
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  color: var(--link-text);
+  background: color-mix(in srgb, var(--link-text) 13%, transparent);
   user-select: none;
 }
-.copy-link:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 24%, transparent); }
+.copy-link:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--link-text) 24%, transparent); }
 .copy-link:disabled { opacity: .65; }
 
 .btn {
@@ -1510,7 +1513,7 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .attach .icon { flex: none; }
 .attach-name { min-width: 0; overflow-wrap: anywhere; }
 .attach-row { display: flex; align-items: baseline; gap: 4px; }
-.attach-row > .attach { flex: 1; }
+.attach-row > .attach { flex: 1; color: var(--link-text); }
 .attach-row > .copy-link { flex: none; align-self: center; margin-top: 8px; }
 /* Вложение качается: справа крутилка и «Загрузка…», сама плашка бледнеет. */
 .attach.loading { opacity: .75; pointer-events: none; }
