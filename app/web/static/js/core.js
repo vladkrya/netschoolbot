@@ -111,22 +111,27 @@ export function esc(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-/** Экранирование плюс переносы строк и кликабельные ссылки. */
-export function escRich(value) {
-  const text = String(value ?? '');
-  const plain = (part) => esc(part).replace(/\n/g, '<br>');
-  let html = '';
-  let offset = 0;
+export function* webLinks(text) {
   for (const match of text.matchAll(/https?:\/\/[^\s<>"«»]+/g)) {
     let url = match[0].replace(/[.,;:!?]+$/, '');
     while (url.endsWith(')') && url.split(')').length > url.split('(').length) {
       url = url.slice(0, -1).replace(/[.,;:!?]+$/, '');
     }
     if (url.length <= (url.startsWith('https:') ? 8 : 7)) continue;
+    yield { url, start: match.index, end: match.index + url.length };
+  }
+}
+
+/** Экранирование плюс переносы строк и кликабельные ссылки. */
+export function escRich(value) {
+  const text = String(value ?? '');
+  const plain = (part) => esc(part).replace(/\n/g, '<br>');
+  let html = '';
+  let offset = 0;
+  for (const { url, start, end } of webLinks(text)) {
     const safe = esc(url);
-    const before = text.slice(offset, match.index);
+    const before = text.slice(offset, start);
     const opening = before.match(/[\[(«][ \t]*$/)?.[0] ?? '';
-    const end = match.index + url.length;
     const punctuation = text.slice(end).match(/^[ \t]*[\])}».,;:!?]+/)?.[0] ?? '';
     const label = url.replace(/^https?:\/\//, '').split(/[?#]/, 1)[0].replace(/\/$/, '') || url;
     const shortLabel = label.length > 38 ? `${label.slice(0, 37)}…` : label;

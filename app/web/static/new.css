@@ -251,20 +251,35 @@
   color: var(--primary);
 }
 :root[data-design="new"] .hw-badge.clip { padding: 3px 6px; }
-/* Начало задания вместо бейджа «Д/З»: одна строка, нажатие открывает его. */
+/* Краткий текст задания. Нажатие открывает его целиком. */
 :root[data-design="new"] .lc-hw {
   position: relative;
   z-index: 4;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 5px;
   margin: 6px 0 0 46px;
   color: var(--text2);
   font-size: 14px;
   line-height: 1.35;
 }
-:root[data-design="new"] .lc-hw span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-design="new"] .lc-hw .icon { flex: none; width: 15px; height: 15px; color: var(--primary); }
+:root[data-design="new"] .lc-hw-text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+:root[data-design="new"] .lc-hw-text .lc-hw-changed {
+  display: inline-block;
+  margin-inline-end: 6px;
+  padding-inline: 5px;
+  border-radius: 4px;
+  background: var(--card-2);
+  font-size: .85em;
+}
+:root[data-design="new"] .lc-hw .icon { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--primary); }
 :root[data-design="new"] .lesson-card:has(.lc-num:empty) .lc-hw { margin-left: 0; }
 
 /* ─────────────────────────── Оценки ─────────────────────────── */

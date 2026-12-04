@@ -11,7 +11,7 @@
 
 import {
   $, banner, addDays, api, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf, initData, tg, openExternal,
-  parseIso, plural, showFailure, showLoading, skeleton, state, WEEKDAYS, WEEKDAYS_FULL, weekdayIndex, weekOffsetOf, stillMotion,
+  parseIso, plural, showFailure, showLoading, skeleton, state, WEEKDAYS, WEEKDAYS_FULL, weekdayIndex, weekOffsetOf, stillMotion, webLinks,
 } from './core.js';
 import { ICONS } from './icons.js';
 import { isNewDesign, saveBells, showBells, showHomeworkStatus, showWeekends, viceCityVersion } from './appearance.js';
@@ -541,6 +541,28 @@ function paintHomeworkStatuses() {
   });
 }
 
+function homeworkPreviewText(value) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim();
+  let preview = '';
+  let offset = 0;
+  let firstHost = '';
+  for (const { url, start, end } of webLinks(text)) {
+    const host = url.replace(/^https?:\/\//, '').split(/[/?#]/, 1)[0] || 'ссылка';
+    firstHost ||= host;
+    const before = text.slice(offset, start);
+    const opening = before.match(/\( *$/)?.[0];
+    const closing = opening && text.slice(end).match(/^ *\)/)?.[0];
+    if (closing) {
+      preview += before.slice(0, -opening.length);
+      offset = end + closing.length;
+    } else {
+      preview += before + host;
+      offset = end;
+    }
+  }
+  return (preview + text.slice(offset)).replace(/ +([,.;:!?])/g, '$1').replace(/ {2,}/g, ' ').trim() || firstHost;
+}
+
 function lessonCard(lesson, index, status) {
   // Новый дизайн: коэффициент маленькой цифрой у оценки, как в «Оценках».
   const marks = realMarks(lesson.marks).map((m) => markBox(m.mark, freshClass(m, lesson.subject), isNewDesign() ? m.weight || 1 : null)).join('');
@@ -551,10 +573,10 @@ function lessonCard(lesson, index, status) {
   const timing = lesson.moderation_cancelled ? '' : lessonStatus(lesson, state.date);
   // Новый дизайн: вместо бейджа «Д/З» — начало самого задания.
   const preview = isNewDesign()
-    ? lesson.homework.map((item) => String(item.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ')
+    ? lesson.homework.map((item) => homeworkPreviewText(item.text)).filter(Boolean).join(' · ')
     : '';
   const homeworkChanged = lesson.homework.some(item => item.changes?.length);
-  const changeLabel = homeworkChanged ? '<span class="lc-hw-changed" aria-label="Домашнее задание изменилось">(изм.)</span>' : '';
+  const changeLabel = homeworkChanged ? '<span class="lc-hw-changed" aria-label="Домашнее задание изменилось">изм.</span>' : '';
   return `<div class="lesson-card" data-lesson="${index}" role="button" tabindex="0"${timing === 'Идёт урок' ? ' data-current-lesson' : ''}>
       <div class="lc-top">
         <span class="lc-num">${esc(lessonNo(lesson))}</span>
@@ -575,7 +597,7 @@ function lessonCard(lesson, index, status) {
         ${hasFiles ? `<span class="hw-badge clip">${ICONS.clip}</span>` : ''}
         ${hasComment ? `<span class="hw-badge clip" title="Есть комментарий к заданию">${ICONS.chat}</span>` : ''}
       </div>` : ''}
-      ${preview ? `<div class="lc-hw ${status}" data-hw-badge>${hasFiles ? ICONS.clip : ''}${hasComment ? ICONS.chat : ''}<span>${esc(preview)}</span>${changeLabel}</div>` : ''}
+      ${preview ? `<div class="lc-hw ${status}" data-hw-badge>${hasFiles ? ICONS.clip : ''}${hasComment ? ICONS.chat : ''}<span class="lc-hw-text">${changeLabel}${esc(preview)}</span></div>` : ''}
       ${time || timing ? `<div class="lc-bottom"><span class="lc-time">${esc(time)}</span><span class="lc-status">${esc(timing)}</span></div>` : ''}
     </div>`;
 }
