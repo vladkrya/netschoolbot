@@ -51,6 +51,7 @@
   <p id="slow" hidden>Сервер школы отвечает медленно — подождите, загрузка не остановилась.</p>
   <button class="btn" id="retry" hidden type="button">Повторить</button>
   <p class="hint" id="safari" hidden>Нажмите <svg class="compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor" stroke-linejoin="round"/></svg> компас справа внизу — файл откроется в Safari, и там его можно посмотреть или сохранить.</p>
+  <p class="small"><a id="saveFile" hidden>Скачать файл</a></p>
   <p class="small"><a id="direct" hidden>Не получается? Открыть файл напрямую</a></p>
 </div>
 <div class="to-compass" id="toCompass" hidden><svg class="compass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor" stroke-linejoin="round"/></svg> Нажмите компас ↓</div>
@@ -62,7 +63,8 @@
   // Safari уже обычную страницу, и там файл откроется сам.
   var params = new URLSearchParams(location.search);
   var inApp = params.get('via') === 'pwa';
-  if (inApp) {
+  var standalone = params.get('via') === 'standalone';
+  if (inApp || standalone) {
     params.delete('via');
     var query = params.toString() ? '?' + params.toString() : '';
     history.replaceState(null, '', location.pathname + query + location.hash);
@@ -82,6 +84,7 @@
   // просмотром, имя файла берётся из заголовка сервера, и всё работает
   // во встроенных браузерах, где blob-ссылки не открываются.
   $('direct').href = file;
+  if (standalone) $('saveFile').href = file + (location.search ? '&' : '?') + 'download=1';
 
   function show(ids) {
     ['spinner', 'slow', 'retry', 'direct'].forEach(function (id) {
@@ -129,6 +132,13 @@
     if (inApp) {
       show([]);
       $('state').textContent = 'Файл готов.';
+      return;
+    }
+    if (standalone) {
+      show(['direct']);
+      $('state').textContent = 'Файл готов.';
+      $('direct').textContent = 'Открыть для просмотра';
+      $('saveFile').hidden = false;
       return;
     }
     // Кнопок «Открыть» и «Скачать» нет: файл открываем сразу, а показать или

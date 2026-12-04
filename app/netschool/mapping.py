@@ -129,7 +129,9 @@ def homework_from_day(
 
         for index, assignment in enumerate(_attr(lesson, "assignments", []) or []):
             raw_content = _attr(assignment, "content", "") or ""
-            text = clean_content(raw_content)
+            text = (clean_assignment_comment(raw_content)
+                    if re.search(r"<a\s", str(raw_content), re.I) else clean_content(raw_content))
+            comment = _comment(assignment)
             attachments = _attachments(assignment)
             # «---Не указана---» у домашнего задания означает «задание есть,
             # текста нет». У остальных типов («Ответ на уроке» и т. п.) это
@@ -138,7 +140,7 @@ def homework_from_day(
                 str(raw_content).strip() in {"---Не указана---", "Не указана"}
                 and _is_homework_kind(assignment)
             )
-            if not text and not attachments and not explicitly_empty:
+            if not text and not comment and not attachments and not explicitly_empty:
                 continue
             # Работа на уроке («Диктант», «Ответ на уроке») с уже выставленной
             # оценкой — не домашнее задание: её видно оценкой, а заданием она
@@ -163,7 +165,7 @@ def homework_from_day(
                 weight=_safe_int(_attr(assignment, "weight")) or 1,
                 topic=topic,
                 assignment_id=_safe_int(_attr(assignment, "id")),
-                comment=_comment(assignment),
+                comment=comment,
                 classwork=not _is_homework_kind(assignment),
             )
             # Работу с двумя оценками («Изложение» за содержание и за

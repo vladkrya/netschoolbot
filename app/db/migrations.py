@@ -1150,6 +1150,14 @@ MIGRATIONS: list[str] = [
     );
     """,
 
+    """
+    CREATE TABLE moderation_dismissals (
+        user_id INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+        change_id INTEGER NOT NULL REFERENCES moderation_changes(id) ON DELETE CASCADE,
+        PRIMARY KEY (user_id, change_id)
+    );
+    """,
+
 ]
 
 

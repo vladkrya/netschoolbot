@@ -112,24 +112,33 @@ export function esc(value) {
 }
 
 export function* webLinks(text) {
-  for (const match of text.matchAll(/https?:\/\/[^\s<>"«»]+/g)) {
-    let url = match[0].replace(/[.,;:!?]+$/, '');
-    while (url.endsWith(')') && url.split(')').length > url.split('(').length) {
-      url = url.slice(0, -1).replace(/[.,;:!?]+$/, '');
+  const pattern = /https?:\/\/[^\s<>"«»]+|(?<![\p{L}\p{N}_@/-])(?:[a-z][a-z0-9-]*\.)+(?:[a-z]{2,63})(?![a-z0-9_-])(?:[/?#][^\s<>"«»]*)?/giu;
+  for (const match of text.matchAll(pattern)) {
+    let label = match[0].replace(/[.,;:!?]+$/, '');
+    while (label.endsWith(')') && label.split(')').length > label.split('(').length) {
+      label = label.slice(0, -1).replace(/[.,;:!?]+$/, '');
     }
-    if (url.length <= (url.startsWith('https:') ? 8 : 7)) continue;
-    yield { url, start: match.index, end: match.index + url.length };
+    const url = /^https?:\/\//i.test(label) ? label : `https://${label}`;
+    try {
+      if (!new URL(url).hostname) continue;
+    } catch { continue; }
+    yield { url, start: match.index, end: match.index + label.length };
   }
 }
 
 /** Экранирование плюс переносы строк и кликабельные ссылки. */
-export function escRich(value) {
+export function escRich(value, { compact = false } = {}) {
   const text = String(value ?? '');
   const plain = (part) => esc(part).replace(/\n/g, '<br>');
   let html = '';
   let offset = 0;
   for (const { url, start, end } of webLinks(text)) {
     const safe = esc(url);
+    if (compact) {
+      html += plain(text.slice(offset, start)) + `<a class="link" href="${safe}" target="_blank" rel="noopener noreferrer">${esc(new URL(url).hostname)}</a>`;
+      offset = end;
+      continue;
+    }
     const before = text.slice(offset, start);
     const opening = before.match(/[\[(«][ \t]*$/)?.[0] ?? '';
     const punctuation = text.slice(end).match(/^[ \t]*[\])}».,;:!?]+/)?.[0] ?? '';
@@ -243,6 +252,7 @@ export function banner(text, isError, hideAfter = 0) {
   el.style.transform = '';
   el.style.opacity = '';
   el.classList.toggle('error', Boolean(isError));
+  el.classList.toggle('banner-toast', Boolean(hideAfter));
   el.hidden = !text;
   if (text && hideAfter) bannerTimer = setTimeout(() => banner(''), hideAfter);
 }
@@ -1065,7 +1075,9 @@ export async function openDownload(resource, buildUrl, report) {
 
 export function attachmentUrl(id, name, ticket) {
   const filename = name ? `&name=${encodeURIComponent(name)}` : '';
-  return fileUrl(`attachment/${id}`, filename, ticket);
+  const filesOrigin = ['sgoshka.ru', 'www.sgoshka.ru', 'alt.sgoshka.ru'].includes(location.hostname)
+    ? 'https://alt.sgoshka.ru' : undefined;
+  return fileUrl(`attachment/${id}`, filename, ticket, filesOrigin);
 }
 
 export function androidApkUrl(ticket) {
@@ -1076,13 +1088,18 @@ export function exportUrl(scope, report, ticket) {
   return fileUrl(`export/${scope}`, `&report=${encodeURIComponent(report)}`, ticket);
 }
 
-function fileUrl(path, extra, ticket) {
+function fileUrl(path, extra, ticket, filesOrigin) {
   const credential = `ticket=${encodeURIComponent(ticket)}`;
   // Страница ожидания, а не сам файл: она показывает загрузку и ошибку,
   // пока перегруженный сервер школы отдаёт вложение.
-  const host = alternateActive ? ALTERNATE_ORIGIN : attachmentHost();
+  const pwaHost = attachmentHost();
+  const host = filesOrigin ?? (alternateActive ? ALTERNATE_ORIGIN : pwaHost);
   // via=pwa: страница вложения подскажет нажать компас «Открыть в Safari».
-  const via = host ? '&via=pwa' : '';
+  let via = '';
+  if (appleStandalone()) {
+    if (host && host !== location.origin) via = '&via=pwa';
+    else if (filesOrigin) via = '&via=standalone';
+  }
   const root = document.documentElement;
   const scheme = getComputedStyle(root).colorScheme;
   const theme = scheme === 'dark' || scheme === 'light' ? scheme : root.dataset.theme
@@ -1098,11 +1115,15 @@ function fileUrl(path, extra, ticket) {
 // Только iPhone и iPad: на Android Chrome и в установленном приложении
 // сам скачивает файл и предлагает открыть, а во вкладке другого домена
 // компаса нет — подсказка про него только запутала бы.
-function attachmentHost() {
+function appleStandalone() {
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
   // iPad с iPadOS 13 представляется Mac-ом, но у Mac нет сенсорного экрана.
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  if (!standalone || !apple) return '';
+  return standalone && apple;
+}
+
+function attachmentHost() {
+  if (!appleStandalone()) return '';
   const hosts = window.NETSCHOOL.attachmentHosts || [];
   return hosts.find((host) => host !== location.origin) || '';
 }

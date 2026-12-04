@@ -71,7 +71,7 @@ async def attachment(request: web.Request) -> web.Response:
     # Без имени и типа файл сохранялся как «attachment-123» без расширения,
     # и телефон не понимал, что это docx или pdf.
     name = _attachment_name(request.query.get("name", ""), attachment_id)
-    disposition = _content_disposition(name)
+    disposition = _content_disposition(name, force_download=request.query.get("download") == "1")
     headers = {
         "Content-Type": _attachment_content_type(name),
         "Content-Disposition": disposition,
@@ -139,9 +139,9 @@ def _attachment_content_type(name: str) -> str:
     return content_type or "application/octet-stream"
 
 
-def _content_disposition(name: str) -> str:
+def _content_disposition(name: str, *, force_download: bool = False) -> str:
     """Заголовок с именем в UTF-8 (RFC 6266) и ASCII-запасным для старых клиентов."""
     fallback = name.encode("ascii", "replace").decode().replace("?", "_")
     content_type = _attachment_content_type(name)
-    kind = "inline" if content_type.startswith(_INLINE_TYPES) else "attachment"
+    kind = "inline" if not force_download and content_type.startswith(_INLINE_TYPES) else "attachment"
     return f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(name, safe='')}"

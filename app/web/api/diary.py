@@ -209,6 +209,9 @@ async def diary(request: web.Request) -> web.Response:
         if scope:
             changes = await moderation.changes_for(app, scope, start.isoformat(), end.isoformat())
             if changes:
+                dismissed = {row["change_id"] for row in await app.db.fetch_all(
+                    "SELECT change_id FROM moderation_dismissals WHERE user_id=?", (user.telegram_id,),
+                )}
                 changes_by_date = defaultdict(list)
                 for row in changes:
                     for date in moderation.dates_for(row, start, end):
@@ -218,7 +221,12 @@ async def diary(request: web.Request) -> web.Response:
                     iso = date.isoformat()
                     if iso not in days_by_date:
                         days_by_date[iso] = _day_to_json(DiaryDay(date))
-                    moderation.apply_day(days_by_date[iso], day_changes)
+                    day = days_by_date[iso]
+                    moderation.apply_day(day, day_changes)
+                    if "moderation_notices" in day:
+                        day["moderation_notices"] = [
+                            notice for notice in day["moderation_notices"] if notice["id"] not in dismissed
+                        ]
                 payload["data"]["days"] = sorted(days_by_date.values(), key=lambda day: day["date"])
         response = web.json_response(payload, headers={'Cache-Control': 'no-store'})
     return response

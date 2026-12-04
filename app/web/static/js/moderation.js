@@ -27,36 +27,41 @@ export function visibleNotices(notices = []) {
 }
 
 export function noticesHtml(notices, readonly = false) {
-  return notices.map(({ id, text, title, detail, source }) => {
+  if (!notices.length) return '';
+  const items = notices.map(({ id, text, title, detail, source }) => {
     const status = reportStatus.get(String(id));
     const sent = status?.sent;
-    return `<section class="card moderation-notice">
+    return `<div class="moderation-notice-item">
       <b>${noticeDetail(title || text)}</b>
       ${detail ? `<p class="moderation-detail">${noticeDetail(detail)}</p>` : ''}
       <p class="muted small">${esc(source || 'Изменение внесено в СГОшке')}</p>
-      <div class="moderation-notice-actions">
-        <button class="chip" type="button" data-dismiss-notice="${esc(id)}">Понятно</button>
-        ${readonly ? '' : `<details ${status && !sent ? 'open' : ''}><summary>Сообщить об ошибке</summary>
+      ${readonly ? '' : `<div class="moderation-notice-actions"><details ${status && !sent ? 'open' : ''}><summary>Сообщить об ошибке</summary>
           <form data-report-notice="${esc(id)}" ${sent ? 'hidden' : ''}>
             <label>Что неверно <select name="reason" required><option value="">Выбери причину</option>
               ${Object.entries(reasons).map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}
             </select></label>
             <button class="chip" type="submit" ${status?.pending ? 'disabled' : ''}>Отправить</button>
           </form>
-        </details>`}
-      </div>
+        </details></div>`}
       <p class="small" data-notice-status role="status" ${status?.text ? '' : 'hidden'}>${esc(status?.text || '')}</p>
-    </section>`;
+    </div>`;
   }).join('');
+  return `<section class="card moderation-notice">${items}
+    <button class="chip" type="button" data-dismiss-notices="${esc(notices.map(notice => notice.id).join(','))}"
+      ${readonly ? '' : 'data-save-dismissal'}>Понятно</button></section>`;
 }
 
 export function bindNotices(container) {
-  container.querySelectorAll('[data-dismiss-notice]').forEach(button => button.addEventListener('click', () => {
-    dismissedNotices.add(button.dataset.dismissNotice);
-    if (dismissedNotices.size > 200) dismissedNotices.delete(dismissedNotices.values().next().value);
+  container.querySelector('[data-dismiss-notices]')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const ids = button.dataset.dismissNotices.split(',');
+    ids.forEach(id => dismissedNotices.add(id));
     try { localStorage.setItem(DISMISSED_KEY, JSON.stringify([...dismissedNotices])); } catch { /* Сессия продолжает работать. */ }
     button.closest('.moderation-notice').remove();
-  }));
+    if (button.hasAttribute('data-save-dismissal')) {
+      try { await post('/dismiss-notices', { ids: ids.map(Number) }); } catch { /* Сохранено на этом устройстве. */ }
+    }
+  });
   container.querySelectorAll('[data-report-notice]').forEach(form => form.addEventListener('submit', async event => {
     event.preventDefault();
     const id = form.dataset.reportNotice;
@@ -70,7 +75,7 @@ export function bindNotices(container) {
       current.hidden = Boolean(status.sent);
       current.querySelector('button').disabled = Boolean(status.pending);
       current.closest('details').open = !status.sent;
-      const message = current.closest('.moderation-notice').querySelector('[data-notice-status]');
+      const message = current.closest('.moderation-notice-item').querySelector('[data-notice-status]');
       message.hidden = false;
       message.textContent = status.text;
     };
@@ -195,6 +200,7 @@ function lessonForm(lesson, index, lessons) {
     <label>Начало урока <input name="start" type="time" value="${esc(lesson.effective?.start || lesson.start || '')}"></label>
     <label>Конец урока <input name="end" type="time" value="${esc(lesson.effective?.end || lesson.end || '')}"></label>
     <label><input name="cancelled" type="checkbox"> Отменить урок</label>
+    <label><input name="shift_after_cancel" type="checkbox"> При отмене сдвинуть следующие уроки раньше</label>
     <label>Повторять каждую неделю по <input name="end_date" type="date"></label>
     <button class="chip">Опубликовать</button></form></details>`;
 }
@@ -497,7 +503,11 @@ export function openModeration() {
     } else if (kind === 'lesson') {
       const lesson = data.lessons[Number(form.dataset.lessonIndex)];
       payload = { ...payload, date: lesson.date, class_key: lesson.class_key, lesson_key: lesson.lesson_key,
-        number: Number(fields.number), cancelled: f.has('cancelled') };
+        number: Number(fields.number), cancelled: f.has('cancelled'), shift_after_cancel: f.has('shift_after_cancel') };
+      if (payload.shift_after_cancel && !payload.cancelled) {
+        banner('Чтобы сдвинуть следующие уроки, отметь отмену урока', true, 3000);
+        return;
+      }
       if (payload.number === lesson.number && fields.start === form.elements.start.defaultValue &&
           fields.end === form.elements.end.defaultValue) {
         delete payload.start;

@@ -320,9 +320,26 @@ def clean_content(content: Any) -> str:
     return text.replace("---Не указана---", "").strip()
 
 
+def _assignment_link(match: re.Match[str]) -> str:
+    href = html.unescape(next(value for value in match.groups()[:3] if value is not None)).strip()
+    label = html.unescape(re.sub(r"<[^>]+>", "", match[4])).strip()
+    if not re.match(r"https?://[^\s]+$", href, re.I):
+        return match[4]
+    if label and label.rstrip("/") not in {href.rstrip("/"), href.split("://", 1)[1].rstrip("/")}:
+        return f"{match[4]} ({html.escape(href)})"
+    return html.escape(href)
+
+
+_ASSIGNMENT_LINK = re.compile(
+    r"""<a\b[^>]*?\s+href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>(.*?)</a\s*>""",
+    re.I | re.S,
+)
+
+
 def clean_assignment_comment(value: Any) -> str:
     """Привести описание из дневника и карточки задания к одному тексту."""
-    text = re.sub(r"<br\s*/?>|</p>|</div>", "\n", str(value or ""), flags=re.I)
+    text = _ASSIGNMENT_LINK.sub(_assignment_link, str(value or ""))
+    text = re.sub(r"<br\s*/?>|</p>|</div>", "\n", text, flags=re.I)
     text = html.unescape(re.sub(r"<[^>]+>", "", text))
     return clean_content(re.sub(r"\n{3,}", "\n\n", text))
 

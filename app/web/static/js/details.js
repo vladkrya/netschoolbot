@@ -354,48 +354,29 @@ function homeworkBlock(item, index) {
     </div>`;
 }
 
-// Комментарий учителя к заданию лежит только в карточке задания —
-// подгружаем при открытии и запоминаем до перезапуска приложения.
-const comments = new Map();
-
 function commentSlot(item) {
-  return item.id ? `<div class="hw-comment" data-comment-for="${esc(item.id)}" hidden></div>` : '';
+  const comment = typeof item.comment === 'string' ? item.comment.trim() : '';
+  if (!item.id && !comment) return '';
+  return `<div class="hw-comment" data-comment-for="${esc(item.id)}" ${comment ? '' : 'hidden'}>${comment ? commentHtml(comment) : ''}</div>`;
 }
 
 function commentHtml(text) {
   return `<div class="detail-label">Комментарий к заданию</div><div class="detail-text">${escRich(text)}</div>`;
 }
 
-/** Заполнить места под комментарии на только что открытом экране. */
 function loadComments(body, items) {
   for (const item of items) {
-    const slot = item.id && body.querySelector(`[data-comment-for="${item.id}"]`);
+    if (!item.id || item.comment?.trim()) continue;
+    const slot = body.querySelector(`[data-comment-for="${CSS.escape(String(item.id))}"]`);
     if (!slot) continue;
-    const show = (text) => {
-      // Иногда школа дублирует в описание сам текст задания — его не повторяем.
-      if (!text || text.trim() === String(item.text || '').trim()) return;
-      slot.innerHTML = commentHtml(text);
-      slot.hidden = false;
-    };
-    // Мобильное API отдаёт комментарий прямо в дневнике ("" — его нет);
-    // карточку спрашиваем, только когда это неизвестно (веб-API).
-    if (typeof item.comment === 'string') {
-      show(item.comment);
-      continue;
-    }
-    // Подгруженный комментарий запоминаем и в задании — его прочтёт решение.
-    if (comments.has(item.id)) {
-      item.comment = comments.get(item.id);
-      show(item.comment);
-      continue;
-    }
     api(`/api/homework/${encodeURIComponent(item.id)}/comment`)
       .then(({ data }) => {
-        comments.set(item.id, data.comment || '');
-        item.comment = data.comment || '';
-        show(data.comment);
+        if (!data.comment?.trim()) return;
+        item.comment = data.comment;
+        slot.innerHTML = commentHtml(data.comment);
+        slot.hidden = false;
       })
-      .catch(() => { /* без комментария экран всё равно полезен */ });
+      .catch(() => {});
   }
 }
 

@@ -227,6 +227,36 @@ async def test_diary_response_projects_bells_and_reuses_verified_scope(client, a
     monkeypatch.setattr(app_context.diary, "with_client", unavailable)
     response = await client.get("/mini/api/diary", headers=headers)
     assert (await response.json())["data"]["days"][0]["moderation_bells"]
+    notice_id = day["moderation_notices"][0]["id"]
+    for _ in range(2):
+        dismissal = await client.post("/mini/api/moderation/dismiss-notices", headers=headers, json={"ids": [notice_id]})
+        assert dismissal.status == 200
+    new_headers = {"X-Netschool-Token": await app_context.miniapp.issue_token(1)}
+    response = await client.get("/mini/api/diary", headers=new_headers)
+    day = (await response.json())["data"]["days"][0]
+    assert day["moderation_notices"] == []
+    assert day["lessons"][0]["moderation_cancelled"]
+
+
+def test_cancellations_shift_later_lessons_into_earlier_slots():
+    date = "2026-12-04"
+    lessons = [
+        {"number": number, "subject": subject, "room": "1", "start": f"{hour}:00", "end": f"{hour}:40"}
+        for number, subject, hour in [(1, "История", "08"), (2, "Химия", "09"), (3, "Физика", "10"), (4, "Алгебра", "11")]
+    ]
+    changes = [
+        {"id": number, "kind": "lesson", "date": date, "end_date": date, "payload": json.dumps({
+            "lesson_key": mod.lesson_key(lessons[number - 1]), "fields": {}, "cancelled": True,
+            "shift_after_cancel": shift, "summary": "Урок отменён",
+        })}
+        for number, shift in [(1, True), (2, False)]
+    ]
+    day = {"date": date, "lessons": lessons}
+    mod.apply_day(day, changes)
+    assert [(lesson["subject"], lesson["number"], lesson["start"]) for lesson in day["lessons"]
+            if not lesson.get("moderation_cancelled")] == [("Физика", 1, "08:00"), ("Алгебра", 3, "10:00")]
+    assert len(day["moderation_notices"]) == 2
+
 
 
 async def test_parent_school_is_taken_from_selected_child(app_context, users, monkeypatch):

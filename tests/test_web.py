@@ -1600,6 +1600,12 @@ class TestTelegramMiniApp:
         response = await client.get(f"{BASE}/api/attachment/1", params={"ticket": ticket, "name": "лист.pdf"})
         assert response.status == 200
         assert response.headers["Content-Disposition"].startswith("inline;")
+        download = await client.get(
+            f"{BASE}/api/attachment/1", params={"ticket": ticket, "name": "лист.pdf", "download": "1"},
+        )
+        assert download.status == 200
+        assert download.headers["Content-Disposition"].startswith("attachment;")
+        assert await download.read() == await response.read()
         # Подделка, чужой id и истёкший билет не проходят; на остальное API билет не действует.
         user_id, expires, signature = ticket.split(".")
         for bad in (f"{user_id}.{expires}.{'0' * 32}", f"2.{expires}.{signature}", "garbage"):

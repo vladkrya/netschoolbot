@@ -279,7 +279,7 @@
   background: var(--card-2);
   font-size: .85em;
 }
-:root[data-design="new"] .lc-hw .icon { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--primary); }
+:root[data-design="new"] .lc-hw .icon { width: 15px; height: 15px; margin-inline-end: 4px; vertical-align: -.15em; color: var(--primary); }
 :root[data-design="new"] .lesson-card:has(.lc-num:empty) .lc-hw { margin-left: 0; }
 
 /* ─────────────────────────── Оценки ─────────────────────────── */

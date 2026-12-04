@@ -266,6 +266,7 @@ def apply_day(day: dict, changes) -> None:
     individual_times = set()
     original_numbers = {id(lesson): lesson.get("number") for lesson in lessons}
     swaps = {}
+    shift_after_cancel = set()
     date = dt.date.fromisoformat(day["date"])
     for change in changes:
         if not any(dates_for(change, date, date)):
@@ -331,6 +332,8 @@ def apply_day(day: dict, changes) -> None:
                 individual_times.discard(id(lesson))
         if payload.get("cancelled"):
             lesson["moderation_cancelled"] = True
+            if payload.get("shift_after_cancel"):
+                shift_after_cancel.add(id(lesson))
         notices.append(notice(change["id"], payload["summary"], payload))
     moved = sorted(
         (lesson for lesson in lessons if id(lesson) in swaps and lesson["number"] != original_numbers[id(lesson)]),
@@ -350,6 +353,19 @@ def apply_day(day: dict, changes) -> None:
         notices.append({**summary, "title": title, "detail": detail})
         for lesson in moved:
             lesson["moderation_changed"] = True
+    if shift_after_cancel:
+        candidates = sorted(
+            (lesson for lesson in lessons if lesson.get("start") and lesson.get("end")
+             and (not lesson.get("moderation_cancelled") or id(lesson) in shift_after_cancel)),
+            key=lambda lesson: (lesson["number"], lesson["start"]),
+        )
+        slots = [(lesson["number"], lesson["start"], lesson["end"]) for lesson in candidates]
+        active = (lesson for lesson in candidates if not lesson.get("moderation_cancelled"))
+        for lesson, (number, start, end) in zip(active, slots):
+            if (lesson["number"], lesson["start"], lesson["end"]) == (number, start, end):
+                continue
+            lesson.update(number=number, start=start, end=end, time=f"{start}–{end}", moderation_changed=True)
+            individual_times.discard(id(lesson))
     if bells:
         day["moderation_bells"] = True
         ordered = [bells[shift] for shift in sorted(bells)]

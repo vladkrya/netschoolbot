@@ -33,6 +33,22 @@ async def body(request):
     return value
 
 
+@routes.post("/api/moderation/dismiss-notices")
+async def dismiss_notices(request):
+    app, user = context(request), current_user(request)
+    ids = (await body(request)).get("ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 500 or any(
+        type(item) is not int or not 0 < item < 2**63 for item in ids
+    ):
+        return json_error("Некорректные уведомления")
+    await app.db.execute_many(
+        """INSERT OR IGNORE INTO moderation_dismissals (user_id, change_id)
+           SELECT ?, id FROM moderation_changes WHERE id=?""",
+        [(user.telegram_id, item) for item in ids],
+    )
+    return response({})
+
+
 @routes.get("/api/moderation")
 async def dashboard(request):
     app, user = context(request), current_user(request)
@@ -511,11 +527,17 @@ async def _lesson_payload(app, scope, date, data):
             else:
                 clock_override = True
                 summaries.append(f'Время изменено на {fields["time"]}')
+    shift_after_cancel = data.get("shift_after_cancel", False)
+    if type(shift_after_cancel) is not bool or (shift_after_cancel and not cancelled):
+        raise ValueError("Сдвиг следующих уроков доступен при отмене")
     if cancelled:
         summaries.append("Урок отменён")
+    if shift_after_cancel:
+        summaries.append("Следующие уроки сдвинуты раньше")
     if not summaries:
         raise ValueError("Укажите, что изменилось")
     return {"lesson_key": key, "fields": fields, "cancelled": cancelled, "clock_override": clock_override,
+            "shift_after_cancel": shift_after_cancel,
             "summary": f'{original["number"]}-й урок · {original["subject"]}. ' + ". ".join(summaries)}
 
 

@@ -4,7 +4,7 @@
 'use strict';
 
 import {
-  $, addDays, api, dayMonth, errorCard, esc, isoToday, observedTime, showFailure, showLoading, skeleton, state,
+  $, addDays, api, dayMonth, errorCard, esc, escRich, isoToday, observedTime, showFailure, showLoading, skeleton, state,
   WEEKDAYS_FULL, weekdayIndex,
 } from './core.js';
 import { ICONS } from './icons.js';
@@ -134,7 +134,7 @@ function render(quiet = false) {
               : item.key ? `<button class="hw-check ${isDone ? 'on' : ''}" data-done="${index}" aria-pressed="${isDone}"
               aria-label="${isDone ? 'Снять отметку' : 'Отметить выполненным'}">${CHECK}</button>` : ''}
           </div>
-          <div class="hw-text"><span class="hw-strike">${esc(item.text) || '—'}</span></div>
+          <div class="hw-text"><span class="hw-strike">${escRich(item.text || item.comment, { compact: true }) || '—'}</span></div>
           ${homeworkTimes(item, observedTime).map((line) => `<div class="hw-observed">${esc(line)}</div>`).join('')}
           <div class="hw-foot">
             <span><span class="hw-badge">${item.classwork ? 'Урок' : 'Д/З'}</span>${item.attachments.length ? `<span class="hw-badge clip">${ICONS.clip}</span>` : ''}${item.comment ? `<span class="hw-badge clip" title="Есть комментарий к заданию">${ICONS.chat}</span>` : ''}</span>
@@ -146,7 +146,7 @@ function render(quiet = false) {
     .join('') + yearSearch;
   container.querySelectorAll('[data-hw]').forEach((card) =>
     card.addEventListener('click', async (event) => {
-      if (event.target.closest('.hw-changes')) return;
+      if (event.target.closest('.hw-changes, a')) return;
       const item = items[Number(card.dataset.hw)];
       const check = event.target.closest('[data-done]');
       if (item.own && event.target.closest('[data-edit]')) {

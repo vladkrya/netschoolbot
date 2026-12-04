@@ -321,6 +321,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   box-shadow: 0 6px 20px rgba(0, 0, 0, .2);
   animation: drop .3s var(--ease);
 }
+.banner.banner-toast { top: calc(var(--bar-top) + 8px); }
 @keyframes drop { from { transform: translateY(-20px); opacity: 0; } }
 .banner.error { background: #ffebee; color: #b71c1c; }
 /* Не пустил «Сетевой город»: выбор вместо закрытия по касанию. */
@@ -3480,6 +3481,8 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .moderation-notice .moderation-detail { margin-block: 6px; white-space: pre-line; overflow-wrap: anywhere; }
 .moderation-notice .moderation-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+.moderation-notice-item + .moderation-notice-item { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.moderation-notice > [data-dismiss-notices] { margin-top: 10px; }
 .moderation-notice-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; }
 .moderation-notice-actions summary { color: var(--text2); font-size: .875em; }
 .moderation-notice-actions details[open] { flex-basis: 100%; min-width: 0; }
