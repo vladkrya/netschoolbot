@@ -11,6 +11,8 @@ import json
 import re
 import time
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -27,6 +29,19 @@ from tests.test_watcher import record
 # в корень, а страница строила ссылки от префикса — из-за этого полностью
 # нерабочее приложение проходило проверки.
 BASE = "/mini"
+
+
+async def test_profile_teacher_journal_requires_a_class():
+    from app.web.api.profile import _teacher_journal_info
+
+    fetch = AsyncMock(side_effect=[
+        {"classes": [], "filterSources": [{"filterId": "TERMID"}]},
+        {"classes": [{"id": 8, "name": "8А"}]},
+    ])
+    app = SimpleNamespace(diary=SimpleNamespace(fetch_teacher_journal_filter=fetch))
+    user = make_user()
+    assert not await _teacher_journal_info(app, user)
+    assert await _teacher_journal_info(app, user)
 
 
 @pytest.fixture

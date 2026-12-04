@@ -1830,6 +1830,7 @@ main.leaving { transition: transform .22s var(--ease); box-shadow: -8px 0 24px r
   font-weight: 600;
 }
 .edit-badge { color: var(--text2); }
+.lc-hw-changed { color: var(--text2); flex: none; white-space: nowrap; }
 .lesson-edit-link { display: block; margin-top: 10px; font-size: 14px; text-decoration: none; }
 .add-lesson { width: 100%; margin-top: 12px; }
 .hidden-lessons { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; font-size: 14px; }
@@ -3369,7 +3370,8 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   align-items: center;
   gap: 8px;
 }
-.moderation-panel form :is(input:not([type=checkbox]), select, textarea) {
+.moderation-panel form :is(input:not([type=checkbox]), select, textarea),
+.moderation-notice form select {
   max-width: 100%;
   padding: 6px 8px;
   font: inherit;
@@ -3413,11 +3415,37 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .moderation-lesson-number, .moderation-lessons small { color: var(--text2); }
 .moderation-lessons small { display: block; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.moderation-notice .moderation-detail { margin-block: 4px; }
+.lesson-cancelled-label, .moderation-lessons .lesson-cancelled-label {
+  color: var(--red);
+  font-size: .875em;
+  font-weight: 600;
+}
+.moderation-panel .moderation-swap {
+  display: grid;
+  gap: 12px;
+}
+.moderation-swap h3, .moderation-swap p { margin: 0; }
+.moderation-panel .moderation-swap label { display: grid; gap: 6px; min-width: 0; }
+.moderation-swap .btn { justify-self: start; max-width: 100%; }
+.moderation-swap .btn:disabled { opacity: .55; cursor: default; }
+.moderation-swap-preview { border-inline-start: 2px solid var(--border); padding-inline-start: 12px; }
+.moderation-swap-preview ul { list-style: none; padding: 0; margin: 4px 0 0; }
+.moderation-swap-preview li + li { margin-top: 4px; }
+
+.moderation-notice .moderation-detail { margin-block: 6px; white-space: pre-line; overflow-wrap: anywhere; }
 .moderation-notice .moderation-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.moderation-notice-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
-.moderation-notice-actions form { margin-block: 6px; }
+.moderation-notice-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 6px; }
+.moderation-notice-actions summary { color: var(--text2); font-size: .875em; }
+.moderation-notice-actions details[open] { flex-basis: 100%; min-width: 0; }
+.moderation-notice-actions form:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block: 8px 0;
+}
+.moderation-notice-actions form label { display: grid; gap: 4px; min-width: 0; }
 
 .ld-qr-viewfinder { width: min(220px, 100%); height: auto; aspect-ratio: 1; background: var(--card-2); margin: 4px auto 0; border-radius: var(--radius); }
 .ld-qr-instructions { overflow: hidden; }

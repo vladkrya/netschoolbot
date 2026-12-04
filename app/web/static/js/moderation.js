@@ -168,12 +168,27 @@ function prefillBells(form, data) {
 }
 
 function lessonForm(lesson, index, lessons) {
-  const swaps = lessons.filter(other => other.date === lesson.date && other.class_key === lesson.class_key && other.number !== lesson.number);
-  const swapForm = swaps.length ? `<form class="card" data-form="swap" data-lesson-index="${index}">
-    <label>Поменять местами с уроком <select name="swap_key">${swaps.map(other =>
-      `<option value="${esc(other.lesson_key)}">${other.number}. ${esc(other.subject)} · ${esc(other.start)}</option>`
-    ).join('')}</select></label><button class="chip">Поменять местами</button></form>` : '';
-  return `<form class="card" data-form="lesson" data-lesson-index="${index}">
+  const shown = lesson.effective || lesson;
+  const swaps = lessons.filter(other => other.date === lesson.date && other.class_key === lesson.class_key
+      && (other.effective || other).number !== shown.number)
+    .sort((a, b) => (a.effective || a).number - (b.effective || b).number);
+  const swapForm = swaps.length ? `<form class="card moderation-swap" data-form="swap" data-lesson-index="${index}"
+      data-number="${shown.number}" data-subject="${esc(shown.subject)}">
+    <h3>Поменять уроки местами</h3>
+    <label>Второй урок <select name="swap_key" required>
+      <option value="">Выберите урок</option>${swaps.map(other => {
+      const target = other.effective || other;
+      return `<option value="${esc(other.lesson_key)}" data-number="${target.number}" data-subject="${esc(target.subject)}">${target.number}. ${esc(target.subject)}${target.moderation_cancelled ? ' (отменён)' : ''}</option>`;
+    }).join('')}</select></label>
+    <div class="moderation-swap-preview" aria-live="polite" hidden>
+      <small class="muted">После перестановки</small><ul data-swap-order></ul>
+    </div>
+    <button class="btn" type="submit" disabled>Опубликовать перестановку</button>
+    <p class="small" data-swap-error role="alert" hidden></p>
+    </form>` : '';
+  return `${shown.moderation_cancelled ? '<p class="lesson-cancelled-label">Урок отменён</p>' : ''}
+    ${swapForm}<details class="card"><summary>Изменить данные урока</summary>
+    <form data-form="lesson" data-lesson-index="${index}">
     <label>Предмет <input name="subject" value="${esc(lesson.subject)}" maxlength="100" required></label>
     <label>Кабинет <input name="room" value="${esc(lesson.room || '')}" maxlength="100"></label>
     <label>Номер <input name="number" type="number" min="1" max="20" value="${lesson.number}" required></label>
@@ -181,7 +196,28 @@ function lessonForm(lesson, index, lessons) {
     <label>Конец урока <input name="end" type="time" value="${esc(lesson.effective?.end || lesson.end || '')}"></label>
     <label><input name="cancelled" type="checkbox"> Отменить урок</label>
     <label>Повторять каждую неделю по <input name="end_date" type="date"></label>
-    <button class="chip">Опубликовать</button></form>${swapForm}`;
+    <button class="chip">Опубликовать</button></form></details>`;
+}
+
+function previewSwap(form) {
+  const target = form.elements.swap_key.selectedOptions[0];
+  const preview = form.querySelector('.moderation-swap-preview');
+  const order = form.querySelector('[data-swap-order]');
+  const error = form.querySelector('[data-swap-error]');
+  preview.hidden = error.hidden = true;
+  order.replaceChildren();
+  form.querySelector('[type="submit"]').disabled = !target.value;
+  if (!target.value) return;
+  for (const [number, subject] of [
+    [form.dataset.number, target.dataset.subject],
+    [target.dataset.number, form.dataset.subject],
+  ].sort(([a], [b]) => Number(a) - Number(b))) {
+    const row = document.createElement('li');
+    row.textContent = `${number}-й урок · ${subject}`;
+    order.append(row);
+  }
+  preview.hidden = false;
+  form.dataset.requestId = crypto.randomUUID();
 }
 
 function lessonList(data, classes, selectedClass, selectedDate) {
@@ -208,7 +244,7 @@ function lessonList(data, classes, selectedClass, selectedDate) {
       const room = (shown.room || '').match(/^(?:каб\.?\s*)?(\d+[а-яa-z]?)(?=\s|$)/i)?.[1];
       return `<li><button type="button" data-open-lesson="${index}">
         <span class="moderation-lesson-number">${shown.number}</span>
-        <span><strong>${esc(shown.subject)}</strong><small>${esc([time, room ? `каб. ${room}` : shown.room].filter(Boolean).join(' · '))}</small></span>
+        <span><strong>${esc(shown.subject)}</strong><small${shown.moderation_cancelled ? ' class="lesson-cancelled-label"' : ''}>${esc(shown.moderation_cancelled ? time : [time, room ? `каб. ${room}` : shown.room].filter(Boolean).join(' · '))}</small></span>
         <span aria-hidden="true" class="muted">›</span>
       </button></li>`;
     }).join('')}</ul>` : '<p class="muted">На этот день расписание пока не получено.</p>'}
@@ -311,6 +347,7 @@ export function openModeration() {
            ${data.threshold_editors.map(thresholdForm).join('')}</div>` : ''}`);
       const bells = panel.querySelector('[data-form="bells"]');
       if (bells) prefillBells(bells, data);
+      return true;
     } catch (error) {
       if (id === loadId) showFailure(panel, error, load);
     }
@@ -359,6 +396,7 @@ export function openModeration() {
       editor.classList.add('moderation-panel');
       if (canEdit) {
         editor.innerHTML = lessonForm(lesson, index, data.lessons);
+        editor.querySelector('[name="swap_key"]')?.addEventListener('change', event => previewSwap(event.target.form));
         editor.addEventListener('submit', submit);
       } else {
         const time = shown.moderation_cancelled ? 'Урок отменён' : [shown.start, shown.end].filter(Boolean).join('–');
@@ -406,6 +444,7 @@ export function openModeration() {
     const fields = Object.fromEntries(f);
     let path = '/changes';
     let payload = { ...data.scope, ...fields, kind };
+    let expectedSwap;
     if (kind === 'quick-grant') {
       path = '/quick-grant';
       payload = { account_no: Number(fields.account_no) };
@@ -447,8 +486,14 @@ export function openModeration() {
       payload = { ...payload, kind: 'lesson', action: 'add', number: Number(fields.number) };
     } else if (kind === 'swap') {
       const lesson = data.lessons[Number(form.dataset.lessonIndex)];
+      if (!fields.swap_key || !form.dataset.requestId || form.elements.swap_key.disabled) return;
       payload = { ...payload, kind: 'lesson', date: lesson.date, class_key: lesson.class_key,
-        lesson_key: lesson.lesson_key, swap_key: fields.swap_key };
+        lesson_key: lesson.lesson_key, swap_key: fields.swap_key, request_id: form.dataset.requestId };
+      expectedSwap = new Map([
+        [lesson.lesson_key, Number(form.elements.swap_key.selectedOptions[0].dataset.number)],
+        [fields.swap_key, Number(form.dataset.number)],
+      ]);
+      form.elements.swap_key.disabled = true;
     } else if (kind === 'lesson') {
       const lesson = data.lessons[Number(form.dataset.lessonIndex)];
       payload = { ...payload, date: lesson.date, class_key: lesson.class_key, lesson_key: lesson.lesson_key,
@@ -476,10 +521,18 @@ export function openModeration() {
         installation: payload.installation.trim().toLowerCase(), school_id: payload.school_id,
       }).toString();
       if ((kind === 'lesson' || kind === 'swap') && topScreen()?.contains(form)) popScreen();
-      banner('Сохранено');
-      await load();
+      if (!await load()) return;
+      if (expectedSwap) {
+        const current = data.lessons.filter(lesson => lesson.date === payload.date && lesson.class_key === payload.class_key
+          && expectedSwap.has(lesson.lesson_key));
+        const applied = current.length === expectedSwap.size
+          && current.every(lesson => (lesson.effective || lesson).number === expectedSwap.get(lesson.lesson_key));
+        banner(applied ? 'Уроки поменялись местами' : 'Правка записана, но номера уроков не совпали с предпросмотром');
+      } else {
+        banner('Сохранено');
+      }
     } catch (error) {
-      const status = form.querySelector('[data-grant-result]');
+      const status = form.querySelector('[data-grant-result], [data-swap-error]');
       if (status) {
         status.textContent = error.message;
         status.hidden = false;
@@ -487,6 +540,7 @@ export function openModeration() {
         banner(error.message);
       }
     } finally {
+      if (kind === 'swap') form.elements.swap_key.disabled = false;
       if (event.submitter) event.submitter.disabled = false;
     }
   }

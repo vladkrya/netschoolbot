@@ -264,6 +264,8 @@ def apply_day(day: dict, changes) -> None:
     notices = []
     bells = {}
     individual_times = set()
+    original_numbers = {id(lesson): lesson.get("number") for lesson in lessons}
+    swaps = {}
     date = dt.date.fromisoformat(day["date"])
     for change in changes:
         if not any(dates_for(change, date, date)):
@@ -281,30 +283,73 @@ def apply_day(day: dict, changes) -> None:
                 lessons.append({**fields, "marks": [], "homework": [], "is_elective": False, "moderation_changed": True})
                 notices.append(notice(change["id"], payload["summary"], payload))
             continue
-        changed = False
-        for entry in payload.get("entries", [payload]):
-            matching = [lesson for lesson, key in originals if key == entry["lesson_key"]]
-            if len(matching) != 1:
+        if "entries" in payload:
+            pair = [
+                [lesson for lesson, key in originals if key == entry["lesson_key"]]
+                for entry in payload["entries"]
+            ]
+            if len(pair) != 2 or any(len(matches) != 1 for matches in pair):
                 continue
-            lesson = matching[0]
-            fields = entry["fields"]
-            if "subject" in fields and fields["subject"] != lesson.get("subject"):
-                # Личные оценки и задания старого предмета есть в данных дня,
-                # но карточка замены не должна показывать их как новый урок.
-                lesson.update(teacher="", topic="", absence="", distance_meeting_id=None, marks=[], homework=[])
-            lesson.update(fields)
+            first, second = (matches[0] for matches in pair)
+            if first.get("number") == second.get("number"):
+                continue
+            for field in ("number", "start", "end"):
+                first[field], second[field] = second[field], first[field]
+            first_time, second_time = first.pop("time", None), second.pop("time", None)
+            if second_time is not None:
+                first["time"] = second_time
+            if first_time is not None:
+                second["time"] = first_time
+            first_override, second_override = id(first) in individual_times, id(second) in individual_times
+            individual_times.difference_update((id(first), id(second)))
+            if first_override:
+                individual_times.add(id(second))
+            if second_override:
+                individual_times.add(id(first))
+            for lesson in (first, second):
+                identity = id(lesson)
+                swaps[identity] = (change["id"], payload)
+            continue
+        matching = [lesson for lesson, key in originals if key == payload["lesson_key"]]
+        if len(matching) != 1:
+            continue
+        lesson = matching[0]
+        fields = payload["fields"]
+        if "subject" in fields and fields["subject"] != lesson.get("subject"):
+            # Личные оценки и задания старого предмета есть в данных дня,
+            # но карточка замены не должна показывать их как новый урок.
+            lesson.update(teacher="", topic="", absence="", distance_meeting_id=None, marks=[], homework=[])
+        lesson.update(fields)
+        if "number" in fields:
+            swaps.pop(id(lesson), None)
+        lesson["moderation_changed"] = True
+        if "start" in fields:
+            if payload.get("clock_override"):
+                individual_times.add(id(lesson))
+                day["moderation_bells"] = True
+            else:
+                individual_times.discard(id(lesson))
+        if payload.get("cancelled"):
+            lesson["moderation_cancelled"] = True
+        notices.append(notice(change["id"], payload["summary"], payload))
+    moved = sorted(
+        (lesson for lesson in lessons if id(lesson) in swaps and lesson["number"] != original_numbers[id(lesson)]),
+        key=lambda lesson: lesson["number"],
+    )
+    if moved:
+        contributors = [swaps[id(lesson)] for lesson in moved]
+        change_id, payload = max(contributors, key=lambda change: change[0])
+        title = "Изменился порядок уроков"
+        detail = "\n".join(
+            f'{lesson["number"]}-й урок · {lesson["subject"]} (был {original_numbers[id(lesson)]}-м)'
+            for lesson in moved
+        )
+        summary = notice(change_id, f"{title}. {detail}", payload)
+        if len({item.get("moderator_role") for _, item in contributors}) > 1:
+            summary.pop("source", None)
+        notices.append({**summary, "title": title, "detail": detail})
+        for lesson in moved:
             lesson["moderation_changed"] = True
-            if "start" in fields:
-                if entry.get("clock_override"):
-                    individual_times.add(id(lesson))
-                    day["moderation_bells"] = True
-                else:
-                    individual_times.discard(id(lesson))
-            if entry.get("cancelled"):
-                lesson["moderation_cancelled"] = True
-            changed = True
-        if changed:
-            notices.append(notice(change["id"], payload["summary"], payload))
     if bells:
         day["moderation_bells"] = True
         ordered = [bells[shift] for shift in sorted(bells)]

@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import time
 from collections import defaultdict
+from uuid import UUID
 
 from aiohttp import web
 
@@ -408,6 +409,15 @@ async def publish(request):
                AND date=? AND end_date=? AND kind=? AND payload=? AND revoked_at IS NULL
                ORDER BY id DESC LIMIT 1""", key,
         )
+        if existing and "entries" in payload and "request_id" not in payload:
+            latest = await app.db.fetch_one(
+                """SELECT max(id) AS id FROM moderation_changes
+                   WHERE installation=? AND school_id=? AND school_year=? AND class_key=?
+                   AND date<=? AND end_date>=? AND kind='lesson' AND revoked_at IS NULL""",
+                (*scope.cohort, end_date.isoformat(), date.isoformat()),
+            )
+            if latest["id"] != existing["id"]:
+                existing = None
         if existing:
             return response({"id": existing["id"]})
         cursor = await db.execute(
@@ -451,16 +461,25 @@ async def _lesson_payload(app, scope, date, data):
     swap_key = data.get("swap_key")
     if swap_key is not None:
         other = await _get_lesson(app, scope, date, swap_key)
-        if original["number"] == other["number"]:
-            raise ValueError("Для перестановки выберите разные номера уроков")
+        if key == swap_key:
+            raise ValueError("Для перестановки выберите два разных урока")
 
         def target(lesson):
             return {**{field: lesson[field] for field in ("number", "start", "end")},
                     "time": f'{lesson["start"]}–{lesson["end"]}'}
 
-        return {"entries": [{"lesson_key": key, "fields": target(other)},
-                            {"lesson_key": swap_key, "fields": target(original)}],
-                "summary": f'{original["number"]}-й и {other["number"]}-й уроки поменялись местами'}
+        first, second = sorted(((key, original), (swap_key, other)), key=lambda item: (item[1]["number"], item[0]))
+        payload = {"entries": [{"lesson_key": first[0], "fields": target(second[1])},
+                               {"lesson_key": second[0], "fields": target(first[1])}],
+                   "summary": f'Перестановка уроков · {first[1]["subject"]} и {second[1]["subject"]}'}
+        if "request_id" in data:
+            try:
+                payload["request_id"] = str(UUID(str(data["request_id"])))
+            except ValueError:
+                raise ValueError("Обновите расписание и повторите перестановку") from None
+        elif original["number"] == other["number"]:
+            raise ValueError("Для перестановки выберите разные номера уроков")
+        return payload
     cancelled = data.get("cancelled", False)
     if type(cancelled) is not bool:
         raise ValueError("Проверьте отмену урока")

@@ -40,14 +40,14 @@ export const MAX_TABS = 5;
 const MERGED_IN_NEW = new Set(['schedule', 'assistant']);
 
 // Просмотр дневника родным: почта — переписка самого ученика.
-const HIDDEN_READONLY = new Set(['mail', 'assistant']);
+const HIDDEN_READONLY = new Set(['mail', 'assistant', 'teacher']);
 
 // «Госуслуги Моя школа»: почты и объявлений нет — вместо «Сообщений» «Игры».
 // Включить «Сообщения» нельзя: их нет в списке доступных вкладок.
 const HIDDEN_MYSCHOOL = new Set(['mail']);
 
 const hidden = (tab) => (isReadOnly() && HIDDEN_READONLY.has(tab)) || (isMyschool() && HIDDEN_MYSCHOOL.has(tab)) ||
-  (tab === 'teacher' && !state.profile?.teacher_journal);
+  (tab === 'teacher' && state.profile?.teacher_journal !== true);
 
 /** «Сообщения» → «Игры» для «Моей школы»; остальное как есть, без повторов. */
 function swapMail(tabs) {
@@ -62,12 +62,12 @@ export function availableTabs() {
 const CLASSIC_TABS = ['day', 'schedule', 'homework', 'totals', 'teacher', 'mail'];
 
 export function defaultTabs() {
-  return swapMail(['day', 'homework', 'totals', 'teacher', 'mail', 'settings']);
+  return swapMail(['day', 'homework', 'totals', 'teacher', 'mail', 'settings']).filter(tab => !hidden(tab));
 }
 
 /** Вкладки панели: сохранённый выбор без неизвестных и недоступных. */
 export function navTabs() {
-  const allowed = (tabs) => swapMail(isReadOnly() ? tabs.filter((tab) => !HIDDEN_READONLY.has(tab)) : tabs);
+  const allowed = (tabs) => swapMail(tabs).filter(tab => !hidden(tab));
   if (!isNewDesign()) return allowed(CLASSIC_TABS);
   const saved = getPref('tabs');
   if (!Array.isArray(saved)) return allowed(defaultTabs());

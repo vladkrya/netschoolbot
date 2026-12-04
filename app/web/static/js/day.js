@@ -548,19 +548,21 @@ function lessonCard(lesson, index, status) {
   const hasComment = lesson.homework.some((h) => h.comment);
   const test = lesson.homework.find(isTestWork);
   const time = lesson.moderation_cancelled ? '' : lesson.time || [lesson.start, lesson.end].filter(Boolean).join(' – ');
-  const timing = lessonStatus(lesson, state.date);
+  const timing = lesson.moderation_cancelled ? '' : lessonStatus(lesson, state.date);
   // Новый дизайн: вместо бейджа «Д/З» — начало самого задания.
   const preview = isNewDesign()
     ? lesson.homework.map((item) => String(item.text || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ')
     : '';
+  const homeworkChanged = lesson.homework.some(item => item.changes?.length);
+  const changeLabel = homeworkChanged ? '<span class="lc-hw-changed" aria-label="Домашнее задание изменилось">(изм.)</span>' : '';
   return `<div class="lesson-card" data-lesson="${index}" role="button" tabindex="0"${timing === 'Идёт урок' ? ' data-current-lesson' : ''}>
       <div class="lc-top">
         <span class="lc-num">${esc(lessonNo(lesson))}</span>
         <span class="lc-subject">${esc(lesson.subject)}</span>
         <span class="lc-marks">${marks}</span>
       </div>
-      ${lesson.moderation_changed || lesson.is_elective || lesson.addedBy || lesson.editedBy || lesson.imported ? `<div class="lc-badges">
-        ${lesson.moderation_changed ? '<span class="elective-badge edit-badge">Изменено модератором</span>' : ''}
+      ${lesson.moderation_cancelled || lesson.moderation_changed || lesson.is_elective || lesson.addedBy || lesson.editedBy || lesson.imported ? `<div class="lc-badges">
+        ${lesson.moderation_cancelled ? '<span class="lesson-cancelled-label">Урок отменён</span>' : lesson.moderation_changed ? '<span class="elective-badge edit-badge">Изменено модератором</span>' : ''}
         ${lesson.imported ? '<span class="elective-badge edit-badge">Своё расписание</span>' : ''}
         ${lesson.is_elective ? '<span class="elective-badge">Внеурочка</span>' : ''}
         ${lesson.addedBy ? '<span class="elective-badge edit-badge">Свой урок</span>' : ''}
@@ -569,11 +571,12 @@ function lessonCard(lesson, index, status) {
       ${test ? `<div class="lc-badges"><span class="lc-test">📝 ${esc(test.type || 'Проверочная')}</span></div>` : ''}
       ${lesson.homework.length && !preview ? `<div class="lc-badges">
         <span class="hw-badge ${status}" data-hw-badge>Д/З</span>
+        ${changeLabel}
         ${hasFiles ? `<span class="hw-badge clip">${ICONS.clip}</span>` : ''}
         ${hasComment ? `<span class="hw-badge clip" title="Есть комментарий к заданию">${ICONS.chat}</span>` : ''}
       </div>` : ''}
-      ${preview ? `<div class="lc-hw ${status}" data-hw-badge>${hasFiles ? ICONS.clip : ''}${hasComment ? ICONS.chat : ''}<span>${esc(preview)}</span></div>` : ''}
-      <div class="lc-bottom"><span class="lc-time">${esc(time)}</span><span class="lc-status">${esc(timing)}</span></div>
+      ${preview ? `<div class="lc-hw ${status}" data-hw-badge>${hasFiles ? ICONS.clip : ''}${hasComment ? ICONS.chat : ''}<span>${esc(preview)}</span>${changeLabel}</div>` : ''}
+      ${time || timing ? `<div class="lc-bottom"><span class="lc-time">${esc(time)}</span><span class="lc-status">${esc(timing)}</span></div>` : ''}
     </div>`;
 }
 

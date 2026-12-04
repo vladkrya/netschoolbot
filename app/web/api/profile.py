@@ -37,7 +37,7 @@ async def _teacher_journal_info(app: AppContext, user: User) -> bool:
         data = await app.diary.fetch_teacher_journal_filter(user)
     except NetSchoolError:
         return False
-    return bool(data.get("classes") or data.get("classGroups") or data.get("classList") or data.get("filterSources"))
+    return bool(data.get("classes") or data.get("classGroups") or data.get("classList"))
 
 
 async def _keep_signed_in_info(app: AppContext, user: User) -> dict:
@@ -90,6 +90,7 @@ async def profile(request: web.Request) -> web.Response:
     app, user = context(request), current_user(request)
     status = await app.state.watch_status(user.telegram_id)
     viewer = request.get(viewing.VIEWER)
+    readonly = viewer is not None and viewer.telegram_id != user.telegram_id
     is_admin = solver.is_owner(app, viewer or user)
     solver_rules = await rules_for(app, viewer or user)
     managed_prefs = (await controls(app, (viewer or user).telegram_id))["forced_prefs"]
@@ -102,7 +103,7 @@ async def profile(request: web.Request) -> web.Response:
             "ok": True,
             "data": {
                 # Просмотр дневника родным: интерфейс прячет всё, что меняет данные.
-                "readonly": viewer is not None and viewer.telegram_id != user.telegram_id,
+                "readonly": readonly,
                 "views": await viewing.summary(
                     app, viewer or user, user if viewer is not None and viewer.telegram_id != user.telegram_id else None),
                 "name": user.label,
@@ -121,7 +122,7 @@ async def profile(request: web.Request) -> web.Response:
                 if viewer is None or viewer.telegram_id == user.telegram_id else {"available": False},
                 # Тумблер пропусков показывается только там, где есть отметки посещаемости.
                 "api_mode": user.effective_api_mode.value,
-                "teacher_journal": await _teacher_journal_info(app, user),
+                "teacher_journal": not readonly and await _teacher_journal_info(app, user),
                 "interval_minutes": user.check_interval // 60,
                 "quiet_hours": user.quiet_hours.as_text(),
                 "enabled": user.enabled,

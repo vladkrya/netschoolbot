@@ -135,6 +135,34 @@ async def test_roles_announcements_and_partial_bells(client, app_context, users,
     mod.apply_day(next_day, await mod.changes_for(app_context, eight, next_day["date"], next_day["date"]))
     assert next_day["lessons"] == []
 
+    chemistry = Lesson(4, "Химия", "11:25", "12:10", "14")
+    await mod.observe(app_context, eight, [DiaryDay(date, [physics, chemistry])], date)
+    swap = {"kind": "lesson", "date": date.isoformat(), "class_key": eight.class_key,
+            "lesson_key": mod.lesson_key(mod.lesson_fields(physics)),
+            "swap_key": mod.lesson_key(mod.lesson_fields(chemistry)),
+            "request_id": "e04d3c3e-83fb-4574-9c2c-08b2c5d311da"}
+
+    async def publish_swap(payload):
+        response = await client.post(root + "/changes", headers=headers[2], json=payload)
+        assert response.status == 200
+        return (await response.json())["data"]["id"]
+
+    first = await publish_swap(swap)
+    assert await publish_swap(swap) == first
+    result = day()
+    mod.apply_day(result, await mod.changes_for(app_context, eight, date.isoformat(), date.isoformat()))
+    assert [(lesson["number"], lesson["subject"]) for lesson in result["lessons"][:2]] == [
+        (3, "Химия"), (4, "Физика"),
+    ]
+    reverse = await publish_swap({**swap, "request_id": "1225b106-56e6-433c-a914-47a183963c6f"})
+    assert reverse != first
+    result = day()
+    mod.apply_day(result, await mod.changes_for(app_context, eight, date.isoformat(), date.isoformat()))
+    assert [(lesson["number"], lesson["subject"]) for lesson in result["lessons"][:2]] == [
+        (3, "Физика"), (4, "Химия"),
+    ]
+    assert all(item.get("title") != "Изменился порядок уроков" for item in result["moderation_notices"])
+
     assert (await grant(4, ["read"])).status == 200
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[4])).status == 403
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[1])).status == 200
@@ -297,3 +325,52 @@ async def test_thresholds_are_scoped_to_school_and_class(client, app_context, us
     assert await effective(5) is None
     assert (await save(2, first.class_key, None)).status == 200
     assert await effective(3) == common
+
+
+def test_swaps_apply_to_current_slots_and_show_only_final_order():
+    date = "2026-12-04"
+    lessons = [
+        {"number": number, "subject": subject, "room": "12", "start": start, "end": end}
+        for number, subject, start, end in [
+            (3, "Физика", "10:00", "10:45"),
+            (4, "Химия", "11:00", "11:45"),
+            (5, "История", "12:00", "12:45"),
+            (8, "География", "15:00", "15:45"),
+        ]
+    ]
+    by_number = {lesson["number"]: lesson for lesson in lessons}
+
+    def swap(change_id, a, b):
+        # Старые записи содержат номера и время из исходного расписания.
+        entries = [
+            {"lesson_key": mod.lesson_key(by_number[source]),
+             "fields": {field: by_number[target][field] for field in ("number", "start", "end")}}
+            for source, target in [(a, b), (b, a)]
+        ]
+        return {"id": change_id, "kind": "lesson", "date": date,
+                "payload": json.dumps({"entries": entries, "summary": "Перестановка"})}
+
+    changes = [swap(1, 3, 5), swap(2, 3, 8), swap(3, 8, 5), swap(4, 4, 5)]
+    day = {"date": date, "lessons": [dict(lesson) for lesson in lessons]}
+    mod.apply_day(day, changes)
+    assert [(lesson["number"], lesson["subject"], lesson["start"]) for lesson in day["lessons"]] == [
+        (3, "География", "10:00"), (4, "История", "11:00"),
+        (5, "Химия", "12:00"), (8, "Физика", "15:00"),
+    ]
+    notification, = day["moderation_notices"]
+    assert notification["id"] == 4
+    assert notification["title"] == "Изменился порядок уроков"
+    assert notification["detail"].splitlines() == [
+        "3-й урок · География (был 8-м)",
+        "4-й урок · История (был 5-м)",
+        "5-й урок · Химия (был 4-м)",
+        "8-й урок · Физика (был 3-м)",
+    ]
+
+    unchanged = {"date": date, "lessons": [dict(lesson) for lesson in lessons]}
+    mod.apply_day(unchanged, [swap(1, 3, 5), swap(2, 5, 3)])
+    assert unchanged == {"date": date, "lessons": lessons}
+
+    incomplete = {"date": date, "lessons": [dict(lessons[0])]}
+    mod.apply_day(incomplete, [swap(1, 3, 5)])
+    assert incomplete == {"date": date, "lessons": [lessons[0]]}

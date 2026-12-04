@@ -118,6 +118,7 @@ function syncTopTitle(name) {
 }
 
 function switchTab(name) {
+  if (name === 'teacher' && (isReadOnly() || state.profile?.teacher_journal !== true)) name = 'day';
   state.tab = name;
   clearNotifications(name);
   clearScreens();

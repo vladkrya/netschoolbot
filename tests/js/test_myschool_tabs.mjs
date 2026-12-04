@@ -7,9 +7,10 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../../app/web/static/js/tabs.js', import.meta.url), 'utf8')
   .replace(/^import [^;]*;\n/gm, '').replace(/^export /gm, '');
 
-function load({ myschool, fresh = true, saved = null }) {
+function load({ myschool, fresh = true, saved = null, teacher = false, readonly = false }) {
   const context = vm.createContext({
-    $: () => null, isReadOnly: () => false, isMyschool: () => myschool,
+    $: () => null, isReadOnly: () => readonly, isMyschool: () => myschool,
+    state: { profile: { teacher_journal: teacher } },
     getPref: () => saved, setPref: () => {}, isNewDesign: () => fresh, navIcon: () => '',
   });
   vm.runInContext(`${source}\nglobalThis.api = { navTabs, availableTabs, defaultTabs };`, context);
@@ -43,4 +44,21 @@ test('myschool: a saved set with messages turns into games without repeats', () 
 test('myschool: classic design swaps the last tab too', () => {
   const tabs = load({ myschool: true, fresh: false });
   assert.deepEqual(list(tabs.navTabs()), ['day', 'schedule', 'homework', 'totals', 'games']);
+});
+
+test('student cannot get the teacher journal from defaults or saved tabs', () => {
+  for (const fresh of [false, true]) {
+    for (const saved of [null, ['day', 'teacher', 'settings']]) {
+      const tabs = load({ fresh, saved });
+      assert.ok(!tabs.navTabs().includes('teacher'));
+      assert.ok(!tabs.availableTabs().includes('teacher'));
+    }
+  }
+});
+
+test('teacher journal remains available to staff outside read-only mode', () => {
+  for (const fresh of [false, true]) {
+    assert.ok(load({ fresh, teacher: true }).navTabs().includes('teacher'));
+    assert.ok(!load({ fresh, teacher: true, readonly: true }).navTabs().includes('teacher'));
+  }
 });
