@@ -1606,7 +1606,10 @@ class TestTelegramMiniApp:
             response = await client.get(f"{BASE}/api/attachment/1", params={"ticket": bad})
             assert response.status == 401, bad
         from app.web.api import issue_attachment_ticket
+        from app.web.api.base import verify_attachment_ticket
         old = issue_attachment_ticket(app_context, 1, "/api/attachment/1", now=0)
+        assert verify_attachment_ticket(app_context, old, "/api/attachment/1", now=10_799) == 1
+        assert verify_attachment_ticket(app_context, old, "/api/attachment/1", now=10_800) is None
         assert (await client.get(f"{BASE}/api/attachment/1", params={"ticket": old})).status == 401
         assert (await client.get(f"{BASE}/api/profile", params={"ticket": ticket})).status == 401
         assert (await client.get(f"{BASE}/api/attachment/2", params={"ticket": ticket})).status == 401

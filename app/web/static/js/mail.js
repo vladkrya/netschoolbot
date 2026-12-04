@@ -379,7 +379,7 @@ async function renderAnnouncements(body, force = false) {
     // Длинный текст свёрнут, по нажатию раскрывается целиком.
     body.querySelectorAll('[data-ann]').forEach((element) =>
       element.addEventListener('click', (event) => {
-        if (event.target.closest('a')) return;
+        if (event.target.closest('a, button')) return;
         element.classList.toggle('open');
       })
     );

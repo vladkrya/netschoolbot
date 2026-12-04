@@ -164,7 +164,8 @@ async def resolve_identity(request: web.Request) -> tuple[int | None, str]:
 # передать ни заголовок разблокировки, ни initData. Постоянный токен в адресе
 # остался бы в истории браузера, поэтому в ссылке — подписанный билет только
 # на конкретный файл или отчёт с коротким сроком действия.
-ATTACHMENT_TICKET_TTL = 5 * 60
+ATTACHMENT_TICKET_TTL = 3 * 60 * 60
+OTHER_DOWNLOAD_TICKET_TTL = 5 * 60
 DOWNLOAD_PATH = re.compile(r"/api/(?:attachment/[0-9]+|export/(?:period|year)\.xlsx|admin/android\.apk)\Z")
 
 
@@ -173,7 +174,8 @@ def _ticket_key(app: AppContext) -> bytes:
 
 
 def issue_attachment_ticket(app: AppContext, telegram_id: int, resource: str, now: float | None = None) -> str:
-    expires = int((now if now is not None else dt.datetime.now().timestamp()) + ATTACHMENT_TICKET_TTL)
+    ttl = ATTACHMENT_TICKET_TTL if resource.startswith("/api/attachment/") else OTHER_DOWNLOAD_TICKET_TTL
+    expires = int((now if now is not None else dt.datetime.now().timestamp()) + ttl)
     body = f"{telegram_id}.{expires}"
     signature = hmac.new(_ticket_key(app), f"{body}:{resource}".encode(), hashlib.sha256).hexdigest()[:32]
     return f"{body}.{signature}"
@@ -188,7 +190,7 @@ def verify_attachment_ticket(app: AppContext, ticket: str, resource: str, now: f
     expected = hmac.new(_ticket_key(app), f"{body}:{resource}".encode(), hashlib.sha256).hexdigest()[:32]
     if not signature.isascii() or not hmac.compare_digest(expected, signature):
         return None
-    if int(expires) < (now if now is not None else dt.datetime.now().timestamp()):
+    if int(expires) <= (now if now is not None else dt.datetime.now().timestamp()):
         return None
     return int(telegram_id)
 

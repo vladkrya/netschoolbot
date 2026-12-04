@@ -113,9 +113,27 @@ export function esc(value) {
 
 /** Экранирование плюс переносы строк и кликабельные ссылки. */
 export function escRich(value) {
-  return esc(value)
-    .replace(/\n/g, '<br>')
-    .replace(/(https?:\/\/[^\s<]+)/g, '<a class="link" href="$1" target="_blank" rel="noopener">$1</a>');
+  const text = String(value ?? '');
+  const plain = (part) => esc(part).replace(/\n/g, '<br>');
+  let html = '';
+  let offset = 0;
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"«»]+/g)) {
+    let url = match[0].replace(/[.,;:!?]+$/, '');
+    while (url.endsWith(')') && url.split(')').length > url.split('(').length) {
+      url = url.slice(0, -1).replace(/[.,;:!?]+$/, '');
+    }
+    if (url.length <= (url.startsWith('https:') ? 8 : 7)) continue;
+    const safe = esc(url);
+    html += plain(text.slice(offset, match.index));
+    html += `<a class="link rich-link" href="${safe}" target="_blank" rel="noopener noreferrer">${safe}</a>`
+      + copyLinkButton('data-copy-rich-link', 'Скопировать ссылку');
+    offset = match.index + url.length;
+  }
+  return html + plain(text.slice(offset));
+}
+
+function copyLinkButton(attribute, label) {
+  return `<button class="copy-link" type="button" ${attribute} title="${label}" aria-label="${label}">${ICONS.copy}</button>`;
 }
 
 export function markClass(mark) {
@@ -1011,14 +1029,19 @@ export function refuseReadOnly() {
 }
 
 // Билет выдаётся для конкретного скачивания перед открытием браузера.
-export async function openDownload(resource, buildUrl, report) {
+async function downloadTicket(resource, report) {
   const params = new URLSearchParams({ resource });
   if (report) params.set('report', report);
+  const { data } = await api(`/api/attachment-ticket?${params}`);
+  return data.ticket;
+}
+
+export async function openDownload(resource, buildUrl, report) {
   const tab = initData && tg?.openLink ? null : window.open('about:blank', '_blank');
   if (tab) tab.opener = null;
   try {
-    const { data } = await api(`/api/attachment-ticket?${params}`);
-    const url = new URL(buildUrl(data.ticket), location.href).href;
+    const ticket = await downloadTicket(resource, report);
+    const url = new URL(buildUrl(ticket), location.href).href;
     if (tab) tab.location.replace(url);
     else if (initData && tg?.openLink) openExternal(url);
     else location.assign(url);
@@ -1078,7 +1101,9 @@ export function attachmentsHtml(items) {
   return items
     .map(
       (item) =>
-        `<a class="attach" href="#" data-attach="${esc(item.id)}" data-name="${esc(item.name)}" target="_blank" rel="noopener">${ICONS.clip}<span class="attach-name">${esc(item.name)}</span></a>`
+        `<div class="attach-row"><a class="attach" href="#" data-attach="${esc(item.id)}" data-name="${esc(item.name)}" target="_blank" rel="noopener">${ICONS.clip}<span class="attach-name">${esc(item.name)}</span></a>`
+        + (demo ? '' : copyLinkButton('data-copy-attachment data-online', 'Скопировать ссылку на вложение (3 часа)'))
+        + '</div>'
     )
     .join('');
 }
@@ -1259,6 +1284,36 @@ function attachBusy(link, busy) {
 // и переслать. Внутри Telegram — через openLink, иначе он открыл бы файл в
 // своём окне; в установленном приложении — обычной ссылкой в новой вкладке.
 document.addEventListener('click', async event => {
+  const copy = event.target.closest('[data-copy-rich-link], [data-copy-attachment]');
+  if (copy) {
+    const link = copy.previousElementSibling;
+    copy.disabled = true;
+    try {
+      const clipboard = navigator.clipboard;
+      if (!clipboard) throw new Error('Clipboard unavailable');
+      if (copy.hasAttribute('data-copy-attachment')) {
+        const { attach: id, name } = link.dataset;
+        const url = downloadTicket(`/api/attachment/${id}`).then(ticket =>
+          new URL(attachmentUrl(id, name, ticket), location.href).href);
+        // Safari требует начать запись до завершения сетевого запроса.
+        if (typeof ClipboardItem !== 'undefined' && clipboard.write) {
+          const contents = url.then(value => new Blob([value], { type: 'text/plain' }));
+          await Promise.all([contents, clipboard.write([new ClipboardItem({ 'text/plain': contents })])]);
+        } else {
+          await clipboard.writeText(await url);
+        }
+        banner('Ссылка скопирована · действует 3 часа', false, 3000);
+      } else {
+        await clipboard.writeText(link.getAttribute('href'));
+        banner('Ссылка скопирована', false, 2000);
+      }
+    } catch {
+      banner('Не удалось скопировать ссылку', true, 3000);
+    } finally {
+      copy.disabled = false;
+    }
+    return;
+  }
   const link = event.target.closest('a.attach');
   if (!link) return;
   if (demo) {

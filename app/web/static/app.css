@@ -545,6 +545,25 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .empty { text-align: center; color: var(--text2); padding: 24px 12px; }
 .empty.big { padding: 48px 12px; font-size: 16px; }
 .link { color: var(--primary); text-decoration: underline; }
+.rich-link { overflow-wrap: anywhere; }
+.rich-link::selection {
+  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 30%, var(--card));
+}
+.copy-link {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-inline-start: 4px;
+  border-radius: 6px;
+  vertical-align: middle;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  user-select: none;
+}
+.copy-link:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--primary) 24%, transparent); }
+.copy-link:disabled { opacity: .65; }
 
 .btn {
   display: block;
@@ -1490,6 +1509,9 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .attach { display: flex; align-items: center; min-width: 0; gap: 8px; }
 .attach .icon { flex: none; }
 .attach-name { min-width: 0; overflow-wrap: anywhere; }
+.attach-row { display: flex; align-items: baseline; gap: 4px; }
+.attach-row > .attach { flex: 1; }
+.attach-row > .copy-link { flex: none; align-self: center; margin-top: 8px; }
 /* Вложение качается: справа крутилка и «Загрузка…», сама плашка бледнеет. */
 .attach.loading { opacity: .75; pointer-events: none; }
 .attach.loading::after {
