@@ -45,11 +45,6 @@
 :root:not(.motion-calm) .sc-marks .mark-box:not(.mark-flash, .mark-soft):nth-child(5) { animation-delay: .28s; }
 :root:not(.motion-calm) .sc-marks .mark-box:not(.mark-flash, .mark-soft):nth-child(n+6) { animation-delay: .32s; }
 
-/* Кружок переключателя под пальцем вытягивается, как в iOS. */
-:root:not(.motion-calm) .switch::after { transition: transform .25s var(--ease), width .2s var(--ease); }
-:root:not(.motion-calm) .switch:active::after { width: 28px; }
-:root:not(.motion-calm) .switch:checked:active::after { transform: translateX(12px); }
-
 /* Значок плитки инструмента чуть поворачивается при нажатии. */
 :root:not(.motion-calm) .tool-ico { transition: transform .25s cubic-bezier(.34, 1.56, .64, 1); }
 :root:not(.motion-calm) .tool-tile:active .tool-ico { transform: scale(.86) rotate(-8deg); }
@@ -100,8 +95,7 @@
 /* Экраны, шторки и вкладки по-прежнему въезжают — так видно, откуда
    что взялось. Крутилки крутятся: без них не понять, что идёт загрузка. */
 :root.motion-min:not(.no-motion) :is(.screen, .overlay, .sheet, .panel.active, .overlay.closing .sheet) { animation-duration: .2s !important; }
-:root.motion-min:not(.no-motion) .nav-glider,
-:root.motion-min:not(.no-motion) .switch::after { transition-duration: .25s !important; }
+:root.motion-min:not(.no-motion) .nav-glider { transition-duration: .25s !important; }
 :root.motion-min:not(.no-motion) :is(.pull-spin.busy, .solve-pill-spin, .boot-spinner) { animation-duration: .8s !important; }
 :root.motion-min:not(.no-motion) :is(.btn.loading, .attach.loading)::after { animation-duration: .8s !important; }
 :root.motion-min:not(.no-motion) .ai-msg.typing span { animation-duration: 1s !important; }

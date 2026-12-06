@@ -39,6 +39,7 @@ import { loadNotes } from './notes.js';
 import { loadGames, warmGames } from './games.js';
 import { initRepin } from './repin.js';
 import { initTapWaves } from './motion.js';
+import { initSpringSwitches } from './spring-switch.js';
 import { initSidebarCollapse, syncSidebarGlider } from './ui-motion.js';
 
 const TABS = {
@@ -997,6 +998,7 @@ async function start() {
   initTrackpad();
   initRepin();
   initTapWaves();
+  initSpringSwitches();
   setFallbackBack(fallbackBack);
 
   const qrParam = new URLSearchParams(location.search).get('qr');

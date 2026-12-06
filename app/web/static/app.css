@@ -1449,29 +1449,35 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .avatar.small { width: 34px; height: 34px; font-size: 14px; }
 
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
-.switch {
+.switch, .bb-sw {
   appearance: none;
+  -webkit-appearance: none;
   flex: none;
-  width: 46px; height: 28px;
-  border-radius: 14px;
-  background: var(--border);
+  width: 52px; height: 32px;
+  border-radius: 16px;
+  background: var(--switch-off, var(--border));
+  background: color-mix(in srgb, var(--switch-on, var(--head)) var(--switch-progress, var(--switch-rest)), var(--switch-off, var(--border)));
+  --switch-rest: 0%;
+  --switch-rest-x: 0px;
   position: relative;
   cursor: pointer;
-  transition: background .2s;
 }
-.switch::after {
+:is(.switch, .bb-sw)::after {
   content: '';
   position: absolute;
   top: 3px; left: 3px;
-  width: 22px; height: 22px;
-  border-radius: 50%;
+  width: var(--switch-width, 26px); height: 26px;
+  border-radius: 13px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
-  transition: transform .25s var(--ease);
+  transform: translateX(var(--switch-x, var(--switch-rest-x)));
 }
-.switch:checked { background: var(--head); }
-.switch:checked::after { transform: translateX(18px); }
-.switch:disabled { opacity: .6; }
+.switch::after { box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+:is(.switch, .bb-sw):checked { --switch-rest: 100%; --switch-rest-x: 20px; }
+@supports not (background: color-mix(in srgb, white, black)) {
+  :is(.switch, .bb-sw):checked { background: var(--switch-on, var(--head)); }
+}
+:is(.switch, .bb-sw):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.switch:disabled { opacity: .6; cursor: default; }
 
 .drawer-sub { display: flex; align-items: center; gap: 6px; margin: 12px 0 8px; font-weight: 600; }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -2006,7 +2012,7 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .ls-link .ls-row-title { color: var(--accent); font-weight: 500; }
 .ls-row-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .ls-row-note { color: var(--text2, #6c7280); font-size: 13px; line-height: 1.35; }
-.app-lock .switch:checked { background: var(--ok); }
+.app-lock .switch { --switch-on: var(--ok); }
 .ls-danger { justify-content: center; }
 .ls-danger .ls-row-title { color: var(--red, #e5484d); }
 .ls-danger:disabled { opacity: .6; }

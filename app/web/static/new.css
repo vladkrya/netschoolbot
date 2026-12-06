@@ -195,7 +195,7 @@
 }
 :root[data-design="new"] .field:focus { border-color: var(--primary); }
 
-:root[data-design="new"] .switch:checked { background: var(--primary); }
+:root[data-design="new"] .switch { --switch-on: var(--primary); }
 :root[data-design="new"] .skeleton { border-radius: 8px; }
 
 :root[data-design="new"] .banner { border-radius: 16px; font-weight: 500; }

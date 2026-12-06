@@ -550,10 +550,7 @@ html.in-game .game-screen { padding-bottom: max(12px, env(safe-area-inset-bottom
 .bb-card-head b { font-size: 24px; font-weight: 600; color: #d9ccff; letter-spacing: .02em; margin: 0 auto; padding-left: 28px; }
 .bb-card-head button { width: 28px; height: 28px; font-size: 18px; color: #d9ccff; }
 .bb-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; font-size: 18px; font-weight: 500; color: #fff; border-top: 1px solid rgba(255, 255, 255, .14); }
-.bb-sw { appearance: none; -webkit-appearance: none; width: 52px; height: 30px; border-radius: 15px; background: #3d3487; position: relative; transition: background .15s; flex: none; }
-.bb-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left .15s; }
-.bb-sw:checked { background: #5fd068; }
-.bb-sw:checked::after { left: 25px; }
+.bb-sw { --switch-off: #3d3487; --switch-on: #5fd068; }
 .bb-go { padding: 7px 16px; border-radius: 10px; font-size: 16px; font-weight: 600; color: #fff; background: linear-gradient(180deg, #5fd068, #34a83f); box-shadow: 0 3px 0 #207a2b; }
 .bb-go.home { background: linear-gradient(180deg, #8f8be6, #6b66c8); box-shadow: 0 3px 0 #4a45a0; }
 .bb-go:active { transform: translateY(2px); box-shadow: 0 1px 0 #207a2b; }
