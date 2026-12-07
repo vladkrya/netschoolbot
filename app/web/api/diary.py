@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections import defaultdict
+from functools import partial
 
 from aiohttp import web
 
@@ -149,7 +150,10 @@ async def diary(request: web.Request) -> web.Response:
 
     async def produce(app: AppContext, user: User):
         today = user.today() + dt.timedelta(weeks=offset)
-        days = await app.diary.fetch_diary(user, weeks_back=0 if compact else 1, weeks_forward=0 if compact else 1, today=today)
+        fetch = partial(
+            app.diary.fetch_diary, weeks_back=0 if compact else 1, weeks_forward=0 if compact else 1, today=today,
+        )
+        days = await app.watchers.fetch_diary_for_app(user, fetch)
         await moderation.record_diary(app, user, days)
         # Обновление вручную — тоже успешная проверка: время в настройках не отстаёт.
         await app.state.mark_watch_ok(user.telegram_id)

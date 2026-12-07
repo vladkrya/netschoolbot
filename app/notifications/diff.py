@@ -63,6 +63,7 @@ def diff_marks(
     notify_new: bool = True,
     notify_changes: bool = True,
     notify_deletes: bool = True,
+    partial: bool = False,
 ) -> DiffResult:
     """Сравнить известные оценки с текущими.
 
@@ -102,7 +103,7 @@ def diff_marks(
                     )
                 )
 
-    truncated = not response_is_complete(len(known), len(current_map))
+    truncated = partial or not response_is_complete(len(known), len(current_map))
 
     for key, previous in known.items():
         if key in current_map:

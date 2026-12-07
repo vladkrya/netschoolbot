@@ -32,7 +32,7 @@ from ..domain.records import AbsenceRecord, DiaryDay, HomeworkRecord, MarkEvent,
 from .outage import OutageMonitor
 from ..netschool.errors import NetSchoolError, Reason
 from ..netschool.mapping import absences_from_days, is_placeholder_name
-from ..netschool.service import DiaryService, TokenState
+from ..netschool.service import DEFAULT_WEEKS_BACK, DEFAULT_WEEKS_FORWARD, DiaryService, TokenState
 from .diff import confirm_deletions, diff_homework, diff_marks
 from .digests import (
     DigestKind,
@@ -101,6 +101,24 @@ NOT_ABSENT = frozenset({"ОП", "ОСВ"})
 # после тихих часов укладывается, а недельной давности новость уже не нужна.
 OUTBOX_MAX_AGE = dt.timedelta(days=2)
 OUTBOX_MAX_ATTEMPTS = 20
+HOMEWORK_DAYTIME_FROM = dt.time(8)
+HOMEWORK_DELIVERY_FROM = dt.time(18)
+
+
+def _homework_delivery_due(
+    created: dt.datetime, now: dt.datetime, items: list[HomeworkRecord],
+) -> bool:
+    local_created = created.replace(tzinfo=dt.timezone.utc).astimezone(now.tzinfo)
+    delivery_day = local_created.date()
+    tomorrow = delivery_day + dt.timedelta(days=1)
+    due_soon = any(delivery_day <= item.due_date <= tomorrow for item in items)
+    if local_created.time() >= HOMEWORK_DELIVERY_FROM and not due_soon:
+        delivery_day += dt.timedelta(days=1)
+    if delivery_day > now.date():
+        return False
+    due_today = any(item.due_date == now.date() for item in items)
+    start = HOMEWORK_DAYTIME_FROM if due_today or delivery_day < now.date() else HOMEWORK_DELIVERY_FROM
+    return now.time() >= start
 
 
 def _local_now(user: User) -> dt.datetime:
@@ -164,6 +182,7 @@ class UserWatcher:
         diary_observer: Callable[[User, list[DiaryDay]], Awaitable[None]] | None = None,
     ) -> None:
         self._user_id = user_id
+        self._diary_lock = asyncio.Lock()
         self._diary_observer = diary_observer
         # «Не выходить из аккаунта» для Госуслуг (AppContext.keep_signed_in).
         self._keep_signed_in = keep_signed_in
@@ -227,7 +246,8 @@ class UserWatcher:
                 logger.warning("Проверка почты %s не завершилась: %s", user.telegram_id, exc)
 
         try:
-            await self._check(user)
+            async with self._diary_lock:
+                await self._check(user)
             await self._check_children(user)
         except NetSchoolError as exc:
             if self._outages is not None:
@@ -305,33 +325,16 @@ class UserWatcher:
         )
 
         prefs = user.notifications
-        mark_events = [e for e in result.events if _mark_event_wanted(e, prefs)]
-        outbox: list[tuple[str, str]] = []
-        if mark_events:
-            outbox.append((OutboxKind.MARKS.value, encode(OutboxKind.MARKS, mark_events)))
+        outbox = await self._mark_outbox(user, result.events, today)
         if fresh_absences and prefs.absences:
             outbox.append((OutboxKind.ABSENCES.value, encode(OutboxKind.ABSENCES, fresh_absences)))
         if schedule_changes and prefs.schedule:
             outbox.append((OutboxKind.SCHEDULE.value, encode(OutboxKind.SCHEDULE, schedule_changes)))
-        if prefs.grade_risk and not first_run and result.events:
-            risks = await self._grade_risks(user, result.events, today)
-            if risks:
-                outbox.append((OutboxKind.RISK.value, encode(OutboxKind.RISK, risks)))
         vacation = (bool(outbox) or (prefs.homework and bool(homework))) and await self._on_vacation(user, today)
         if vacation:
             # Тихий режим на каникулы: история и снимки обновляются, а в
             # очередь ничего не встаёт — после каникул не придёт всё разом.
             outbox = []
-        history = [
-            (
-                event.kind.value,
-                json.dumps(mark_to_dict(event.record), ensure_ascii=False),
-                event.old_mark,
-                event.new_mark,
-            )
-            for event in result.events
-        ]
-
         # Состояние и очередь — одной транзакцией: повторная проверка не
         # пришлёт то же самое ещё раз, а недоставленное не потеряется.
         homework_edits = await self._state.save_check(
@@ -342,7 +345,7 @@ class UserWatcher:
             homework_poll=HomeworkPoll(user, homework, fresh_homework, prefs.homework and not vacation),
             absences=absences,
             outbox=outbox,
-            history=history,
+            history=self._mark_history(result.events),
             # Базовая сверка завершена только после сохранения всех разделов.
             baseline_done=first_run,
             schedule=schedule_now,
@@ -361,11 +364,70 @@ class UserWatcher:
         changed = [kind for kind, present in (
             ("marks", result.events), ("homework", fresh_homework or homework_edits),
             ("absences", fresh_absences), ("schedule", schedule_changes)) if present]
-        if changed and self._live is not None and (not first_run or homework_edits):
+        if changed and (not first_run or homework_edits):
+            await self._publish_diary_changes(user, changed)
+
+    async def _publish_diary_changes(self, user: User, kinds: list[str]) -> None:
+        if self._live is not None:
             try:
-                await self._live(user.telegram_id, {"t": "diary", "kinds": changed})
+                await self._live(user.telegram_id, {"t": "diary", "kinds": kinds})
             except Exception as exc:  # noqa: BLE001 — сигнал приложению не важнее проверки
                 logger.debug("Сигнал приложению %s не ушёл: %s", user.telegram_id, exc)
+
+    @staticmethod
+    def _mark_history(events: list[MarkEvent]) -> list[tuple[str, str, str, str]]:
+        return [
+            (event.kind.value, json.dumps(mark_to_dict(event.record), ensure_ascii=False),
+             event.old_mark, event.new_mark)
+            for event in events
+        ]
+
+    async def _mark_outbox(
+        self, user: User, events: list[MarkEvent], today: dt.date,
+    ) -> list[tuple[str, str]]:
+        prefs = user.notifications
+        wanted = [event for event in events if _mark_event_wanted(event, prefs)]
+        outbox = [(OutboxKind.MARKS.value, encode(OutboxKind.MARKS, wanted))] if wanted else []
+        if prefs.grade_risk and events:
+            risks = await self._grade_risks(user, events, today)
+            if risks:
+                outbox.append((OutboxKind.RISK.value, encode(OutboxKind.RISK, risks)))
+        return outbox
+
+    async def fetch_diary_for_app(
+        self, user: User, fetch: Callable[[User], Awaitable[list[DiaryDay]]],
+    ) -> list[DiaryDay]:
+        async with self._diary_lock:
+            days = await fetch(user)
+            current = await self._users.get(user.telegram_id)
+            if (current is None or not current.ready_to_check
+                    or (current.school, current.credentials, current.selected_student_id, current.api_mode)
+                    != (user.school, user.credentials, user.selected_student_id, user.api_mode)
+                    or not await self._state.has_history(user.telegram_id)):
+                return days
+
+            today = current.today()
+            monday = today - dt.timedelta(days=today.weekday())
+            start = monday - dt.timedelta(weeks=DEFAULT_WEEKS_BACK)
+            end = monday + dt.timedelta(weeks=DEFAULT_WEEKS_FORWARD, days=6)
+            marks = [record for day in days if start <= day.day <= end for record in day.marks]
+            if not marks:
+                return days
+
+            # Открытая неделя — только часть окна фоновой проверки.
+            known = await self._state.load_marks(user.telegram_id)
+            result = diff_marks(known, marks, filters=current.filters, first_run=False, partial=True)
+            if result.events:
+                outbox = await self._mark_outbox(current, result.events, today)
+                if outbox and await self._on_vacation(current, today):
+                    outbox = []
+                await self._state.save_check(
+                    user.telegram_id, tracked=result.tracked, outbox=outbox,
+                    history=self._mark_history(result.events), baseline_done=False,
+                )
+                self._class_averages_due = True
+                await self._publish_diary_changes(current, ["marks"])
+            return days
 
     async def _flush_outbox(self, user: User) -> None:
         """Отправить накопленные уведомления, кроме тихих часов.
@@ -382,6 +444,8 @@ class UserWatcher:
             return
         now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
         for row in rows:
+            if self._is_quiet(user):
+                return
             created = dt.datetime.fromisoformat(row["created_at"])
             if now - created > OUTBOX_MAX_AGE or row["attempts"] >= OUTBOX_MAX_ATTEMPTS:
                 logger.warning(
@@ -392,6 +456,8 @@ class UserWatcher:
             try:
                 kind = OutboxKind(row["kind"])
                 items = decode(kind, row["payload"])
+                if kind is OutboxKind.HOMEWORK and not _homework_delivery_due(created, _local_now(user), items):
+                    continue
             except (ValueError, KeyError, TypeError) as exc:
                 logger.warning("Повреждённое уведомление %s: %s", row["id"], exc)
                 await self._state.ack_outbox(row["id"])
@@ -1112,6 +1178,7 @@ class WatcherRegistry:
         self.weekly_review: Callable[[str], Awaitable[str | None]] | None = None
         self.diary_observer: Callable[[User, list[DiaryDay]], Awaitable[None]] | None = None
         self._tasks: dict[int, asyncio.Task] = {}
+        self._watchers: dict[int, UserWatcher] = {}
         self._lock = asyncio.Lock()
 
     @property
@@ -1156,7 +1223,15 @@ class WatcherRegistry:
             )
             task = asyncio.create_task(watcher.run(), name=f"watch-{user_id}")
             self._tasks[user_id] = task
+            self._watchers[user_id] = watcher
             logger.info("Запущена проверка оценок для %s", user_id)
+
+    async def fetch_diary_for_app(
+        self, user: User, fetch: Callable[[User], Awaitable[list[DiaryDay]]],
+    ) -> list[DiaryDay]:
+        if watcher := self._watchers.get(user.telegram_id):
+            return await watcher.fetch_diary_for_app(user, fetch)
+        return await fetch(user)
 
     async def _signal(self, user_id: int, event: dict) -> None:
         # Берём live в момент события: проверки стартуют раньше веб-сервера.
@@ -1184,6 +1259,7 @@ class WatcherRegistry:
         return {uid for uid, task in self._tasks.items() if not task.done()}
 
     async def _cancel(self, user_id: int) -> None:
+        self._watchers.pop(user_id, None)
         task = self._tasks.pop(user_id, None)
         if task is None or task.done():
             return

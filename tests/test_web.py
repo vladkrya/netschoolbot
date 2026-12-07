@@ -1747,6 +1747,39 @@ class TestDiaryScreen:
         assert "days" in data
         assert data["week"] == 0
 
+    async def test_new_mark_is_in_history_after_opening_diary(
+        self, client, app_context, users, token, monkeypatch,
+    ):
+        from app.notifications.watcher import UserWatcher
+
+        user = await users.get(1)
+        today = user.today()
+        app_context.diary.marks = [record(0, date=today)]
+        ready = asyncio.Event()
+
+        async def run_initial_check(watcher):
+            await watcher.run_once()
+            ready.set()
+            await asyncio.Future()
+
+        monkeypatch.setattr(UserWatcher, "run", run_initial_check)
+        await app_context.watchers.start(user.telegram_id)
+        try:
+            await asyncio.wait_for(ready.wait(), timeout=3)
+            fresh = record(1, date=today)
+            app_context.diary.marks.append(fresh)
+            params = {"token": token, "window": "current"}
+            response = await client.get(f"{BASE}/api/diary", params=params)
+            days = (await response.json())["data"]["days"]
+            assert any(mark["subject"] == fresh.subject for day in days for mark in day["marks"])
+
+            response = await client.get(f"{BASE}/api/history", params={"token": token})
+            items = (await response.json())["data"]["items"]
+            assert [(item["kind"], item["subject"]) for item in items] == [("new", fresh.subject)]
+            assert app_context.watchers.notifier.mark_events == []
+        finally:
+            await app_context.watchers.stop(user.telegram_id)
+
     async def test_week_offset_is_accepted(self, client, app_context, token):
         response = await client.get(f"{BASE}/api/diary", params={"token": token, "week": "-2"})
         assert (await response.json())["data"]["week"] == -2

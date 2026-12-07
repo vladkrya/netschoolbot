@@ -672,9 +672,9 @@ class MarkStateRepository:
         telegram_id: int,
         *,
         tracked: dict[str, TrackedMark],
-        homework: set[str],
-        observed_new_homework: set[str],
-        absences: set[str] | None,
+        homework: set[str] | None = None,
+        observed_new_homework: set[str] | None = None,
+        absences: set[str] | None = None,
         outbox: list[tuple[str, str]],
         history: list[tuple[str, str, str, str]],
         baseline_done: bool,
@@ -699,7 +699,8 @@ class MarkStateRepository:
                     (telegram_id,),
                 )
             await _write_marks(db, telegram_id, tracked)
-            await _write_homework(db, telegram_id, homework, observed_new_homework | new_keys)
+            if homework is not None:
+                await _write_homework(db, telegram_id, homework, (observed_new_homework or set()) | new_keys)
             if absences is not None:
                 await _write_absences(db, telegram_id, absences)
             if outbox:

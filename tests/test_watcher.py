@@ -15,7 +15,7 @@ from app.domain.records import HomeworkRecord, MarkRecord, RecentEvents, Tracked
 from app.netschool.errors import NetSchoolError, Reason
 from app.notifications.diff import MISSING_STREAK_FOR_DELETE
 from app.notifications.watcher import (
-    FULL_SYNC_INTERVAL, MAX_BACKOFF, UserWatcher, WatcherRegistry,
+    FULL_SYNC_INTERVAL, MAX_BACKOFF, UserWatcher, WatcherRegistry, _homework_delivery_due,
 )
 from tests.test_repositories import make_user
 
@@ -227,6 +227,90 @@ def watcher(users, marks, diary, notifier):
     return UserWatcher(1, users=users, state=marks, diary=diary, notifier=notifier)
 
 
+@pytest.fixture
+def homework_delivery_open(monkeypatch):
+    # Эти сценарии проверяют поиск заданий, независимо от времени доставки.
+    monkeypatch.setattr("app.notifications.watcher._homework_delivery_due", lambda created, now, items: True)
+
+
+def test_late_homework_due_tomorrow_can_go_out_the_same_evening():
+    user = make_user(timezone="Europe/Moscow")
+    published = dt.datetime(2026, 12, 7, 19, tzinfo=user.tz)
+    created = published.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    tomorrow = HomeworkRecord("Алгебра", dt.date(2026, 12, 8), "ДЗ", "№ 5")
+    later = replace(tomorrow, due_date=dt.date(2026, 12, 9))
+
+    assert _homework_delivery_due(created, published, [tomorrow])
+    assert not _homework_delivery_due(created, published, [later])
+    assert _homework_delivery_due(created, published.replace(hour=23, minute=59), [tomorrow])
+    assert not _homework_delivery_due(created, published.replace(day=8, hour=0), [tomorrow])
+    assert _homework_delivery_due(created, published.replace(day=8, hour=8), [tomorrow])
+    assert not _homework_delivery_due(created, published.replace(day=8, hour=8), [later])
+
+    discovered = published.replace(day=8, hour=1)
+    created = discovered.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    assert not _homework_delivery_due(created, discovered, [tomorrow])
+    assert _homework_delivery_due(created, discovered.replace(hour=8), [tomorrow])
+
+
+async def test_new_homework_waits_for_evening_without_delaying_marks(
+    users, marks, watcher, diary, notifier, db, monkeypatch,
+):
+    user = await users.save(make_user(timezone="Asia/Novosibirsk"))
+    now = dt.datetime.now(user.tz).replace(hour=1, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr("app.notifications.watcher._local_now", lambda user: now)
+    diary.marks = [record(date=now.date())]
+    await watcher.run_once()
+
+    item = HomeworkRecord("Алгебра", now.date() + dt.timedelta(days=1), "ДЗ", "№ 5")
+    diary.homework = [item]
+    await watcher.run_once()
+    utc_created = now.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    await db.execute("UPDATE outbox SET created_at = ?", (utc_created.isoformat(),))
+
+    diary.marks.append(record(1, date=now.date()))
+    await watcher.run_once()
+    assert notifier.homework == []
+    assert len(notifier.mark_events) == 1
+    assert len(await marks.pending_outbox(user.telegram_id)) == 1
+
+    now = now.replace(hour=17, minute=59)
+    await watcher.run_once()
+    assert notifier.homework == []
+    now = now.replace(hour=18, minute=0)
+    await watcher.run_once()
+    await watcher.run_once()
+    assert notifier.homework == [item]
+
+
+async def test_app_diary_records_marks_before_notifications(users, marks, watcher, diary, notifier):
+    user = await users.save(make_user())
+    today = user.today()
+    previous = record(0, date=today - dt.timedelta(weeks=2))
+    original = record(1, "3", date=today)
+    diary.marks = [previous, original]
+    await watcher.run_once()
+
+    changed = replace(original, mark="4")
+    fresh = record(2, "5", date=today)
+    diary.marks = [changed, fresh]
+    await asyncio.gather(
+        watcher.fetch_diary_for_app(user, diary.fetch_diary),
+        watcher.fetch_diary_for_app(user, diary.fetch_diary),
+    )
+
+    rows = await marks.mark_history(user.telegram_id)
+    assert sorted(row["kind"] for row in rows) == ["changed", "new"]
+    tracked = await marks.load_marks(user.telegram_id)
+    assert tracked[previous.identity].missing_streak == 0
+    assert notifier.mark_events == []
+
+    diary.marks.append(previous)
+    await watcher.run_once()
+    assert len(await marks.mark_history(user.telegram_id)) == 2
+    assert len(notifier.mark_events) == 2
+
+
 class TestFirstRun:
     async def test_first_run_is_silent(self, users, watcher, diary, notifier):
         await users.save(make_user())
@@ -311,6 +395,7 @@ async def test_homework_comment_history_survives_unknown_comments(mode, users, m
     ]
 
 
+@pytest.mark.usefixtures("homework_delivery_open")
 async def test_homework_lesson_number_change_is_not_new_homework(users, watcher, diary, notifier):
     user = await users.save(make_user())
     original = HomeworkRecord("Алгебра", user.today(), "ДЗ", "№ 5", lesson_number=1, assignment_id=42)
@@ -327,6 +412,7 @@ async def test_homework_lesson_number_change_is_not_new_homework(users, watcher,
 
 
 @pytest.mark.parametrize("assignment_id", [42, None])
+@pytest.mark.usefixtures("homework_delivery_open")
 async def test_far_homework_notified_once_when_within_two_weeks(
     users, watcher, diary, notifier, monkeypatch, assignment_id,
 ):
@@ -797,6 +883,7 @@ class TestRecentEvents:
             (MarkKind.NEW, "Химия")
         ]
 
+    @pytest.mark.usefixtures("homework_delivery_open")
     async def test_new_homework_in_feed_becomes_notification(
         self, users, mobile_watcher, diary, notifier
     ):
@@ -850,6 +937,7 @@ class TestRecentEvents:
 
 
 class TestOutageRecovery:
+    @pytest.mark.usefixtures("homework_delivery_open")
     async def test_disappearing_records_do_not_notify_again_after_restart(
         self, users, marks, diary, notifier
     ):
@@ -1003,6 +1091,7 @@ class TestTimezone:
 
 
 class TestStartOfYear:
+    @pytest.mark.usefixtures("homework_delivery_open")
     async def test_homework_is_notified_before_first_mark(self, users, watcher, diary, notifier):
         """1 сентября оценок ещё нет — это не повод молчать о заданиях."""
         await users.save(make_user())
