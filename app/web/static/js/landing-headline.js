@@ -57,6 +57,9 @@ export function landingHeadlineScene(root, headline) {
   const arms = actor.querySelectorAll('.ld-helper-arm');
   const legs = actor.querySelectorAll('.ld-helper-leg');
   const lead = hero.querySelector('.ld-lead');
+  const head = actor.querySelector('.ld-helper-head');
+  const spark = actor.querySelector('.ld-helper-spark');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let probe, probeText, width, startingHeight, closing;
 
   const pose = (x, y, angle = 0, scale = 'var(--ld-helper-scale, 1)') =>
@@ -94,7 +97,7 @@ export function landingHeadlineScene(root, headline) {
       let elapsed = 0;
       let previous;
       function frame(now) {
-        if (!headline.isConnected || headline.clientWidth !== width) {
+        if (motion.matches || !headline.isConnected || headline.clientWidth !== width) {
           animations.forEach(animation => animation.cancel());
           finish();
           resolve([]);
@@ -145,7 +148,7 @@ export function landingHeadlineScene(root, headline) {
   }
 
   return async (next, kept, fullPhrase) => {
-    if (typeof actor.animate !== 'function') return;
+    if (motion.matches || typeof actor.animate !== 'function') return;
     if (closing) {
       if (!fullPhrase) return;
       await closing;
@@ -175,7 +178,7 @@ export function landingHeadlineScene(root, headline) {
     const style = getComputedStyle(actor);
     const edge = Number.parseFloat(style.getPropertyValue('--ld-helper-edge'));
     const scale = Number.parseFloat(style.getPropertyValue('--ld-helper-scale')) || 1;
-    const contact = lead.offsetTop - 25 * scale;
+    const contact = lead.offsetTop - 22 * scale;
     const current = pose(edge, contact);
     const destination = pose(edge, contact + after - before);
     width = currentWidth;
@@ -191,23 +194,50 @@ export function landingHeadlineScene(root, headline) {
     startingHeight = before;
     actor.hidden = false;
     actor.classList.remove('ld-helper-looking');
-    const run = await play(350, [
-      [actor, transform(behindIcon, pose(edge, 8, -14), pose(edge, contact * .55, 12), current)],
-      ...gait(legs, 34), ...gait(arms, 38),
+    const run = await play(420, [
+      [actor, transform(behindIcon, pose(edge - 2, 8, -16),
+        pose(edge - 2, contact * .55, 14), pose(edge - 5, contact + 2, -8), current)],
+      ...gait(legs, 39), ...gait(arms, 48),
     ]);
     if (!run.length) return;
     actor.style.transform = current;
     run.forEach(animation => animation.cancel());
 
+    // Hold the layout through the wind-up. The lead moves in two bursts,
+    // timed to the character planting its feet and leaning into the second shove.
+    const distance = after - before;
+    const beats = [0, .28, .43, .58, .77, .87, 1];
+    const timed = values => values.map((value, i) => ({ ...value, offset: beats[i] }));
+    const turns = angles => timed(transform(...angles.map(angle => `rotate(${angle}deg)`)));
+    const height = fractions => timed(fractions.map(fraction => ({
+      height: `${before + distance * fraction}px`,
+    })));
     headline.style.height = `${before}px`;
-    const push = await play(275, [
-      [headline, [{ height: `${before}px` }, { height: `${after}px` }]],
-      [actor, transform(current, destination)],
-      ...[...arms].map((arm, index) => [arm, transform(
-        index === 0 ? 'rotate(-28deg)' : 'rotate(-35deg)',
-        index === 0 ? 'rotate(-36deg) scaleY(1.17)' : 'rotate(-42deg) scaleY(1.22)',
-        index === 0 ? 'rotate(-30deg)' : 'rotate(-36deg)',
-      )]),
+    const push = await play(760, [
+      [headline, height([0, 0, .23, .23, 1, 1, 1])],
+      [kept, timed([0, 0, 2, 0, 4, -1, 0].map(offset => ({
+        position: 'relative',
+        left: `${offset}px`,
+        top: `${Math.max(0, offset - 1)}px`,
+      })))],
+      [actor, timed(transform(
+        current,
+        pose(edge - 3, contact + 4, -14),
+        pose(edge + 1, contact + .23 * distance, -26),
+        pose(edge - 2, contact + .23 * distance + 2, -12),
+        pose(edge + 2, contact + distance, -25),
+        pose(edge - 1, contact + distance - 3, 10),
+        destination,
+      ))],
+      [arms[0], turns([30, 18, -63, -32, -78, 42, 30])],
+      [arms[1], turns([-33, -50, -68, -55, -78, -13, -33])],
+      [legs[0], turns([23, 45, 54, 18, 44, -15, 23])],
+      [legs[1], turns([-23, -42, -58, -43, -60, -26, -23])],
+      [head, turns([0, 8, -7, 11, -9, 14, 0])],
+      [spark, timed([0, 0, 0, 0, 1, .6, 0].map((opacity, i) => ({
+        opacity,
+        transform: `translate(${Math.max(0, i - 4) * 3}px, ${Math.max(0, i - 4) * 2}px) scale(${i < 5 ? .75 : 1.25})`,
+      })))],
     ]);
     if (!push.length) return;
     kept.textContent = next;

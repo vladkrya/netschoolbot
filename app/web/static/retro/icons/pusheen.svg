@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="28" viewBox="0 0 36 28" shape-rendering="crispEdges">
+  <style>
+    .tail { transform-origin: 28px 20px; animation: wag 4s steps(2, end) infinite; }
+    .eyes { transform-origin: 0 13px; animation: blink 4s step-end infinite; }
+    @keyframes wag { 0%, 62%, 100% { transform: none } 72%, 92% { transform: rotate(12deg) } 82% { transform: rotate(-8deg) } }
+    @keyframes blink { 0%, 72%, 77%, 100% { transform: none } 74% { transform: scaleY(.35) } }
+    @media (prefers-reduced-motion: reduce) { .tail, .eyes { animation: none; } }
+  </style>
+  <g class="tail">
+  <path fill="#84736e" stroke="#382a29" d="M27 18h3v-2h1v-3h3v5h-1v3h-2v2h-4z"/>
+  <path fill="#554744" d="M31 15h3v2h-3zm-1 4h3v2h-3z"/>
+  </g>
+  <path fill="#b9aba6" stroke="#382a29" d="M4 13v-2h1V7h1V5h2v1h1v2h6V6h1V5h2v2h1v3h4v1h3v2h2v3h1v6h-1v2h-4v1h-3v-1h-6v1h-3v-1H8v1H5v-2H3v-2H2v-6h1v-2z"/>
+  <path fill="#d2c4bd" d="M5 19h2v1h4v1h14v-1h3v2h-1v1H5z"/>
+  <path fill="#746460" d="M9 8h1v3H9zm2 0h1v3h-1zm2 0h1v3h-1zm8 2h2v4h-2zm3 1h2v4h-2z"/>
+  <path fill="#e1a3a1" d="M6 7h1v2H6zm11 0h1v2h-1zM4 15h2v1H4zm11 0h2v1h-2z"/>
+  <path class="eyes" fill="#382a29" d="M6 12h2v2H6zm7 0h2v2h-2z"/>
+  <path fill="#382a29" d="M10 14h1v1h1v1h-1v1h-1v-1H9v-1h1zM1 12h3v1H1zm0 4h3v1H1zm15-4h3v1h-3zm1 4h3v1h-3z"/>
+</svg>

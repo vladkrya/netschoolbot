@@ -84,6 +84,7 @@ function heroHtml() {
         <i class="ld-helper-leg"></i><i class="ld-helper-leg"></i>
         <i class="ld-helper-body"></i>
         <i class="ld-helper-arm"></i><i class="ld-helper-arm"></i>
+        <i class="ld-helper-spark"></i>
         <i class="ld-helper-head"><i class="ld-helper-face"></i></i>
       </span>
     </section>

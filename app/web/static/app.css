@@ -2917,21 +2917,23 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   pointer-events: none;
 }
 .ld-hero > .ld-helper {
-  --ld-helper-edge: -15;
+  --ld-helper-edge: -25;
+  --ld-helper-scale: 1.5;
   position: absolute;
   z-index: 2;
   inset: 0 auto auto 0;
   width: 16px;
   height: 32px;
   color: var(--text);
+  transform-origin: top left;
   animation: none;
   pointer-events: none;
 }
 @media (max-width: 600px) {
-  .ld-hero { padding-inline-start: 22px; }
-  .ld-brand { margin-inline-start: -22px; }
+  .ld-hero { padding-inline-start: 28px; }
+  .ld-brand { margin-inline-start: -28px; }
   .ld-hero > .ld-helper {
-    --ld-helper-scale: 1.32;
+    --ld-helper-scale: 1.4;
     --ld-helper-edge: 0;
     filter: drop-shadow(0 0 1px var(--bg));
   }
@@ -2942,6 +2944,7 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   left: 2px;
   width: 12px;
   height: 12px;
+  background: color-mix(in srgb, #f8c685 80%, var(--bg));
   border: 1.4px solid currentColor;
   border-radius: 50%;
 }
@@ -2972,11 +2975,12 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 }
 .ld-helper-body {
   top: 11px;
-  left: 7px;
-  width: 1.6px;
+  left: 5px;
+  width: 6px;
   height: 11px;
-  border-radius: 2px;
-  background: currentColor;
+  border: 1px solid currentColor;
+  border-radius: 3px 3px 2px 2px;
+  background: #8b5cf6;
 }
 .ld-helper-head { z-index: 2; }
 .ld-helper-arm::after {
@@ -2995,6 +2999,25 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .ld-helper-arm + .ld-helper-arm { transform: rotate(-33deg); }
 .ld-helper-leg { top: 21px; left: 7px; height: 11px; transform: rotate(23deg); }
 .ld-helper-leg + .ld-helper-leg { transform: rotate(-23deg); }
+.ld-helper-leg::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.ld-helper-spark {
+  top: 20px;
+  left: 19px;
+  width: 7px;
+  height: 7px;
+  opacity: 0;
+  background: var(--primary);
+  clip-path: polygon(50% 0, 63% 37%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 37%);
+}
 .ld-lead { margin: 0; max-width: 560px; font-size: 17px; line-height: 1.5; color: var(--text2); }
 .ld-note { margin: 10px 0 0; max-width: 560px; font-size: 14px; color: var(--text2); opacity: .85; }
 .ld-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
