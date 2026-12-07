@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass
 
 from ..domain.models import Filters, MarkKind
@@ -64,6 +65,7 @@ def diff_marks(
     notify_changes: bool = True,
     notify_deletes: bool = True,
     partial: bool = False,
+    window: tuple[dt.date, dt.date] | None = None,
 ) -> DiffResult:
     """Сравнить известные оценки с текущими.
 
@@ -103,12 +105,21 @@ def diff_marks(
                     )
                 )
 
-    truncated = partial or not response_is_complete(len(known), len(current_map))
+    comparable = known
+    current_count = len(current_map)
+    if window is not None:
+        start, end = window
+        comparable = {
+            key: previous for key, previous in known.items()
+            if start <= previous.record.date <= end and _passes_filters(previous.record, filters)
+        }
+        current_count = sum(start <= record.date <= end for record in current_map.values())
+    truncated = partial or not response_is_complete(len(comparable), current_count)
 
     for key, previous in known.items():
         if key in current_map:
             continue
-        if truncated:
+        if truncated or key not in comparable:
             # Ответ обрезан: сохраняем оценку и счётчик как есть, ничего не
             # засчитываем в пропажи. Иначе пара неполных ответов подряд
             # «удалила» бы половину журнала.

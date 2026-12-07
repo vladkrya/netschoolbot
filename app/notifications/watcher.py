@@ -32,7 +32,7 @@ from ..domain.records import AbsenceRecord, DiaryDay, HomeworkRecord, MarkEvent,
 from .outage import OutageMonitor
 from ..netschool.errors import NetSchoolError, Reason
 from ..netschool.mapping import absences_from_days, is_placeholder_name
-from ..netschool.service import DEFAULT_WEEKS_BACK, DEFAULT_WEEKS_FORWARD, DiaryService, TokenState
+from ..netschool.service import DEFAULT_WEEKS_BACK, DEFAULT_WEEKS_FORWARD, DiaryService, TokenState, msk_today
 from .diff import confirm_deletions, diff_homework, diff_marks
 from .digests import (
     DigestKind,
@@ -119,6 +119,14 @@ def _homework_delivery_due(
     due_today = any(item.due_date == now.date() for item in items)
     start = HOMEWORK_DAYTIME_FROM if due_today or delivery_day < now.date() else HOMEWORK_DELIVERY_FROM
     return now.time() >= start
+
+
+def _diary_window(today: dt.date) -> tuple[dt.date, dt.date]:
+    monday = today - dt.timedelta(days=today.weekday())
+    return (
+        monday - dt.timedelta(weeks=DEFAULT_WEEKS_BACK),
+        monday + dt.timedelta(weeks=DEFAULT_WEEKS_FORWARD, days=6),
+    )
 
 
 def _local_now(user: User) -> dt.datetime:
@@ -293,7 +301,8 @@ class UserWatcher:
                 await self._diary_observer(user, [])
             return
         # Один запрос дневника на оценки и задания сразу, а не по запросу на каждое.
-        days = await self._diary.fetch_diary(user)
+        diary_today = msk_today()
+        days = await self._diary.fetch_diary(user, today=diary_today)
         if self._diary_observer is not None:
             await self._diary_observer(user, days)
         marks = [record for day in days for record in day.marks]
@@ -305,7 +314,9 @@ class UserWatcher:
 
         # Сравнение — по всем видам событий: история нужна целиком, а что из
         # неё слать, решают настройки уведомлений ниже.
-        result = diff_marks(known, marks, filters=user.filters, first_run=first_run)
+        result = diff_marks(
+            known, marks, filters=user.filters, first_run=first_run, window=_diary_window(diary_today),
+        )
 
         if result.pending_deletes:
             confirmed = await self._confirm_deletes(user, result.pending_deletes)
@@ -407,9 +418,7 @@ class UserWatcher:
                 return days
 
             today = current.today()
-            monday = today - dt.timedelta(days=today.weekday())
-            start = monday - dt.timedelta(weeks=DEFAULT_WEEKS_BACK)
-            end = monday + dt.timedelta(weeks=DEFAULT_WEEKS_FORWARD, days=6)
+            start, end = _diary_window(msk_today())
             marks = [record for day in days if start <= day.day <= end for record in day.marks]
             if not marks:
                 return days
@@ -827,7 +836,8 @@ class UserWatcher:
                 logger.info("Проверка ребёнка %s у %s не прошла: %s", student.id, user.telegram_id, exc)
 
     async def _check_child(self, child: User, student: Student) -> None:
-        days = await self._diary.fetch_diary(child)
+        diary_today = msk_today()
+        days = await self._diary.fetch_diary(child, today=diary_today)
         if self._diary_observer is not None:
             await self._diary_observer(child, days)
         marks = [record for day in days for record in day.marks]
@@ -835,7 +845,10 @@ class UserWatcher:
         homework = await self._with_homework_comments(child, homework)
         saved = await self._state.load_child(child.telegram_id, student.id)
         first_run = saved is None
-        result = diff_marks(saved["marks"] if saved else {}, marks, filters=child.filters, first_run=first_run)
+        result = diff_marks(
+            saved["marks"] if saved else {}, marks, filters=child.filters,
+            first_run=first_run, window=_diary_window(diary_today),
+        )
         if result.pending_deletes:
             confirmed = await self._confirm_deletes(child, result.pending_deletes)
             result.events.extend(confirm_deletions(result, confirmed))

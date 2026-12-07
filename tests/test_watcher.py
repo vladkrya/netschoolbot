@@ -456,18 +456,27 @@ class TestChanges:
 
 
 class TestDeletions:
+    @pytest.fixture(autouse=True)
+    def march_diary(self, monkeypatch):
+        monkeypatch.setattr("app.notifications.watcher.msk_today", lambda: dt.date(2026, 3, 9))
+
     async def test_deletion_needs_confirmation(self, users, marks, watcher, diary, notifier):
         await users.save(make_user())
         gone = record(0)
         rest = [record(i) for i in range(1, 10)]
         state = {r.identity: TrackedMark(r) for r in rest}
         state[gone.identity] = TrackedMark(gone, missing_streak=MISSING_STREAK_FOR_DELETE - 1)
+        # Архив предыдущих недель остаётся в состоянии слежения.
+        old = [record(i, date=dt.date(2026, 1, 1)) for i in range(10, 60)]
+        state.update({r.identity: TrackedMark(r) for r in old})
         await marks.replace_marks(1, state)
 
         diary.marks = rest
         diary.present_in_week = {r.loose_identity for r in rest}
         await watcher.run_once()
         assert [e.kind for e in notifier.mark_events] == [MarkKind.DELETED]
+        assert (await marks.mark_history(1))[0]["kind"] == "deleted"
+        assert (await marks.load_marks(1))[old[0].identity].missing_streak == 0
 
     async def test_still_present_mark_is_not_deleted(
         self, users, marks, watcher, diary, notifier
