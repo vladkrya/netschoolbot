@@ -2917,7 +2917,6 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   pointer-events: none;
 }
 .ld-hero > .ld-helper {
-  --ld-helper-edge: -25;
   --ld-helper-scale: 1.5;
   position: absolute;
   z-index: 2;
@@ -2934,7 +2933,6 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   .ld-brand { margin-inline-start: -28px; }
   .ld-hero > .ld-helper {
     --ld-helper-scale: 1.4;
-    --ld-helper-edge: 0;
     filter: drop-shadow(0 0 1px var(--bg));
   }
 }
@@ -2966,7 +2964,6 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   background: currentColor;
   box-shadow: 3px 0 currentColor;
 }
-.ld-helper-looking .ld-helper-face { transform: translate(2px, -1px); }
 .ld-helper-arm, .ld-helper-leg {
   width: 1.6px;
   border-radius: 2px;
@@ -3010,8 +3007,8 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   background: currentColor;
 }
 .ld-helper-spark {
-  top: 20px;
-  left: 19px;
+  top: 8px;
+  left: 20px;
   width: 7px;
   height: 7px;
   opacity: 0;

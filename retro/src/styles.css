@@ -923,8 +923,7 @@ legend {
   .top h1 {
     font-size: 22px;
   }
-  .winflag,
-  .cat.big {
+  .winflag {
     display: none;
   }
   .globe-img {
@@ -932,10 +931,12 @@ legend {
     height: 40px;
   }
   .welcome {
+    order: 1;
     margin: 0;
     font-size: 16px;
   }
   .cats-slogan {
+    order: 1;
     font-size: 14px;
   }
   .body {
@@ -1008,8 +1009,14 @@ legend {
 }
 
 @media (max-width: 520px) {
+  .top { gap: 8px 12px; }
   .top h1 {
-    font-size: 18px;
+    font-size: clamp(13px, 4vw, 18px);
+    white-space: normal;
+  }
+  .cat.big img {
+    width: 52px;
+    height: 42px;
   }
   .welcome,
   .cats-slogan {

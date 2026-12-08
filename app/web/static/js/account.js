@@ -139,7 +139,7 @@ function landing(html) {
         loopDelay: 100,
         visibilityRoot: root,
         layoutPhrase: phrase => layoutLandingPhrase(headline, phrase),
-        beforeTextChange: landingHeadlineScene(root, headline),
+        beforeTextChange: landingHeadlineScene(headline),
       });
     } else if (!reduced()) {
       fadeLandingPhrases(headline, phrases);
