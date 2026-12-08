@@ -584,9 +584,6 @@
   left: 0;
   top: .1em;
 }
-.ld-grad.ld-headline-moving { background: none; }
-.ld-headline-moving .typewriter-screen { display: block; }
-.ld-headline-moving .typewriter-caret { visibility: hidden; }
 .ld-grad .typewriter-kept { white-space: pre-line; }
 @supports (min-height: 1lh) and ((background-clip: text) or (-webkit-background-clip: text)) {
   .ld-grad .typewriter-kept {

@@ -3007,8 +3007,8 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   background: currentColor;
 }
 .ld-helper-spark {
-  top: 8px;
-  left: 20px;
+  top: 23px;
+  left: 16px;
   width: 7px;
   height: 7px;
   opacity: 0;
