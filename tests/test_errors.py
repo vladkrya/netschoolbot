@@ -133,14 +133,12 @@ class TestLoginErrorClasses:
 
 
 
-class TestLoginRefusalWithoutPasswordWords:
-    """409 без слов о пароле — сбой «Сетевого города», а не «смените пароль».
-
-    Правило живёт в netschoolpy с 9.6.2; тесты проверяют, что бот получает его от библиотеки.
-    """
-
-    @pytest.mark.parametrize("message", [None, "", "Произошла ошибка", "Ошибка входа в систему", "Object reference not set to an instance of an object"])
-    def test_unexplained_refusal_is_server_failure(self, message):
+class TestLoginConflict:
+    @pytest.mark.parametrize(
+        "message",
+        ["Проводятся технические работы", "Профилактические работы", "Maintenance"],
+    )
+    def test_maintenance_is_server_failure(self, message):
         from netschoolpy import client
 
         error = wrap(client.conflict_error(message))
