@@ -57,6 +57,11 @@ function closeLesson(): void {
 
 document.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
+  const pusheen = target.closest<HTMLButtonElement>(".pusheen-roll");
+  if (pusheen) {
+    pusheen.setAttribute("aria-pressed", String(pusheen.getAttribute("aria-pressed") !== "true"));
+    return;
+  }
   const ref = target.closest<HTMLElement>("[data-ref]");
   if (ref) {
     e.preventDefault();

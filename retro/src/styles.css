@@ -121,6 +121,41 @@ a {
   height: 72px;
   display: block;
 }
+.pusheen-roll {
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+}
+.pusheen-roll:focus-visible {
+  outline: 2px dashed #ffbf78;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.pusheen-roll img {
+  grid-area: 1 / 1;
+  pointer-events: none;
+  transition: transform 320ms cubic-bezier(.45, 0, .35, 1), opacity 320ms steps(2, jump-none);
+}
+.pusheen-roll .pusheen-belly {
+  opacity: 0;
+  transform: rotate(180deg);
+}
+.pusheen-roll[aria-pressed="true"] img {
+  opacity: 0;
+  transform: rotate(-180deg);
+}
+.pusheen-roll[aria-pressed="true"] .pusheen-belly {
+  opacity: 1;
+  transform: rotate(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pusheen-roll img { transition: none; }
+}
 .paw {
   width: 20px;
   height: 18px;
