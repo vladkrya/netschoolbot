@@ -70,13 +70,17 @@ class TestQrLogin:
         # Второй раз тот же код ничего не даёт.
         assert (await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token))[0] == 404
 
-    @pytest.mark.parametrize("profile", [
-        {"nickName": "Анна Петрова", "isStudent": True},
-        {"nickName": "Анна Петрова", "isParent": True, "children": [{"nickName": "Петя Петров"}]},
+    @pytest.mark.parametrize(("profiles", "expected_name"), [
+        ([{"nickName": "Анна Петрова", "isStudent": True}], "Анна Петрова"),
+        ([{"nickName": "Анна Петрова", "isParent": True, "children": [{"nickName": "Петя Петров"}]}], "Анна Петрова"),
+        ([], None),
+        (None, None),
     ])
-    async def test_qr_shows_only_approving_account_name(self, client, app_context, monkeypatch, profile):
+    async def test_qr_shows_only_approving_account_name(self, client, app_context, monkeypatch, profiles, expected_name):
         async def with_session(self, user, call):
-            return await call(SimpleNamespace(users=AsyncMock(return_value=[profile])))
+            if profiles is None:
+                raise asyncio.TimeoutError
+            return await call(SimpleNamespace(users=AsyncMock(return_value=profiles)))
 
         monkeypatch.setattr(DiaryService, "_with_session", with_session)
         monkeypatch.setattr(app_context, "diary", DiaryService(app_context.pool, app_context.users))
@@ -91,7 +95,7 @@ class TestQrLogin:
         assert "name" not in pending["data"] and "token" not in pending["data"]
         await call(client, "/api/devices/qr-login/approve", {"code": code, "approve": True}, token)
         approved = await (await client.get(f"{BASE}/api/account/tg-login", params={"code": code})).json()
-        assert approved["data"]["name"] == "Анна Петрова"
+        assert approved["data"].get("name") == expected_name
         assert await app_context.miniapp.resolve_token(approved["data"]["token"]) == 501
 
     async def test_qr_animation_waits_for_requesting_browser(self, client, app_context):

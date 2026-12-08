@@ -3031,8 +3031,10 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .landing .account-card .btn.ld-tg-login.ld-tg-alt { background: transparent; color: #2aabee; }
 .landing .account-card [data-landing-bot][hidden], .landing .account-card [data-landing-widget][hidden],
 .landing .account-card [data-landing-yandex][hidden], .landing .account-card [data-landing-or][hidden] { display: none; }
-.btn.ld-ya-login { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
-  margin: 6px 0 0; padding: 12px; background: #000; border-color: #000; color: #fff; text-decoration: none; font-weight: 600; }
+.btn.ld-ya-login, .btn.ld-google-login { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  margin: 6px 0 0; padding: 12px; text-decoration: none; font-weight: 600; }
+.btn.ld-ya-login { background: #000; border-color: #000; color: #fff; }
+.btn.ld-google-login { background: #fff; border-color: #747775; color: #1f1f1f; }
 .btn.ld-ya-login + .account-consent { margin-bottom: 4px; }
 [data-theme="dark"] .btn.ld-ya-login { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .landing .account-card .btn[hidden] { display: none; }

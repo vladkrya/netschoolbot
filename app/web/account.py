@@ -776,14 +776,11 @@ async def tg_login_status(request: web.Request) -> web.Response:
     if item.qr:
         app = context(request)
         user = await app.users.get(item.telegram_id)
-        if user is not None:
-            name = user.display_name.strip()
-            if user.api_mode is ApiMode.MOBILE and user.school.configured and user.credentials.usable:
-                try:
-                    diary_name = await asyncio.wait_for(app.diary.mobile_account_name(user), timeout=1.5)
-                    name = diary_name or name
-                except (NetSchoolError, asyncio.TimeoutError):
-                    pass
+        if user and user.api_mode is ApiMode.MOBILE and user.school.configured and user.credentials.usable:
+            try:
+                name = await asyncio.wait_for(app.diary.mobile_account_name(user), timeout=1.5)
+            except (NetSchoolError, asyncio.TimeoutError):
+                pass
     return await _signed_in(request, item.telegram_id, item.method, name=name)
 
 

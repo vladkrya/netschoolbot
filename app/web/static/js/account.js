@@ -275,7 +275,7 @@ function renderLogin(email = '') {
     <div data-landing-yandex hidden>
       <button class="btn ld-ya-login" type="button" data-landing-yandex-go>${YA_ICON} Войти через Яндекс ID</button>
     </div>
-    <button class="btn outline" type="button" data-landing-google hidden>Войти через Google</button>
+    <button class="btn ld-google-login" type="button" data-landing-google hidden>${GOOGLE_ICON} Войти через Google</button>
     <div class="ld-alt-logins">
       <button class="btn outline ld-alt-login" type="button" data-qr-login>${ICONS.qr} По QR-коду</button>
       <button class="btn outline ld-alt-login" type="button" data-passkey-login hidden>${ICONS.key} Ключом входа</button>
@@ -435,6 +435,13 @@ export async function showResetLink(secret) {
 }
 
 const YA_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fc3f1d"/><path fill="#fff" d="M13.3 6.2h-1.1c-2 0-3.1 1-3.1 2.6 0 1.8.8 2.6 2.3 3.6l1.3.9-3.6 5.4H6.4l3.3-4.9c-1.9-1.4-3-2.6-3-4.9 0-2.8 2-4.7 5.6-4.7h3.6v14.5h-2.6z"/></svg>';
+
+const GOOGLE_ICON = `<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+  <path fill="#4285f4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.7-4.1 6.1v5.1h6.6c3.9-3.6 6.1-8.8 6.1-14.9z"/>
+  <path fill="#34a853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9L31 34c-1.8 1.2-4.2 1.9-7 1.9-5.3 0-9.8-3.6-11.4-8.4H5.9v5.2C9.2 39.4 16.1 44 24 44z"/>
+  <path fill="#fbbc05" d="M12.6 27.5c-.4-1.1-.6-2.3-.6-3.5s.2-2.4.6-3.5v-5.2H5.9C4.6 17.9 4 20.9 4 24s.6 6.1 1.9 8.7l6.7-5.2z"/>
+  <path fill="#ea4335" d="M24 12.1c3 0 5.7 1 7.8 3l5.8-5.8C34.1 6 29.5 4 24 4 16.1 4 9.2 8.6 5.9 15.3l6.7 5.2c1.6-4.9 6.1-8.4 11.4-8.4z"/>
+</svg>`;
 
 const TG_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9.8 15.2 9.6 19c.4 0 .6-.2.8-.4l1.9-1.8 4 2.9c.7.4 1.3.2 1.5-.7l2.7-12.6c.3-1.1-.4-1.6-1.1-1.3L3.6 10.9c-1 .4-1 1-.2 1.3l4 1.2 9.3-5.9c.4-.3.8-.1.5.2z"/></svg>';
 
