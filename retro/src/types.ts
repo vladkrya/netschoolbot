@@ -13,6 +13,21 @@ export interface Task {
   assignment_comment?: string;
   marked_at?: string | null;
   published_at?: string | null;
+  observed_at?: string;
+  grade_only?: boolean;
+  key?: string;
+  auto_done?: boolean;
+  classwork?: boolean;
+  attachments?: { id: number | null; name: string }[];
+  changes?: {
+    seen_at?: string;
+    old_text?: string;
+    new_text?: string;
+    old_comment?: string;
+    new_comment?: string;
+    added_files?: string[];
+    removed_files?: string[];
+  }[];
 }
 
 export interface Lesson {
@@ -20,6 +35,8 @@ export interface Lesson {
   start: string;
   end: string;
   number: number;
+  school_number?: number | null;
+  custom_id?: string;
   subject: string;
   room: string;
   teacher: string;
@@ -27,6 +44,12 @@ export interface Lesson {
   absence?: string;
   distance: boolean;
   elective: boolean;
+  cancelled?: boolean;
+  changed?: boolean;
+  imported?: boolean;
+  custom?: boolean;
+  school_time?: string;
+  distance_id?: string | number;
   /** Группа предмета — только когда неделя собрана из расписания. */
   group?: string;
   sg?: number;
@@ -38,6 +61,14 @@ export interface Lesson {
   color?: Color;
 }
 
+export interface Notice {
+  id?: number | string;
+  title?: string;
+  text: string;
+  detail?: string;
+  source?: string;
+}
+
 export interface Week {
   start: string;
   end: string;
@@ -45,6 +76,10 @@ export interface Week {
   term?: string;
   source?: "mobile" | "diary" | "schedule" | "demo";
   lessons: Lesson[];
+  stale?: boolean;
+  hide_weekends?: boolean;
+  notices?: (Notice & { day: string })[];
+  hidden?: { day: string; subject: string }[];
 }
 
 export interface Me {

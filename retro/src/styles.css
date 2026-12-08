@@ -434,7 +434,7 @@ a {
 }
 .grid {
   display: grid;
-  grid-template-columns: 96px repeat(6, minmax(0, 1fr));
+  grid-template-columns: 96px repeat(var(--week-columns, 6), minmax(0, 1fr));
   grid-auto-rows: minmax(72px, auto);
   grid-template-rows: auto;
   gap: 3px;
@@ -1030,7 +1030,7 @@ legend {
     width: 120px;
   }
   .grid {
-    grid-template-columns: 64px repeat(6, minmax(110px, 1fr));
+    grid-template-columns: 64px repeat(var(--week-columns, 6), minmax(110px, 1fr));
     min-width: 720px;
   }
   .tc {
@@ -1412,3 +1412,20 @@ body {
   text-decoration: underline;
 }
 .report-detail { margin-top: 4px; }
+
+.schedule-changes { background: #fff5b4; padding: 8px; border-bottom: 1px solid #9e9a73; }
+.schedule-changes summary { font-weight: bold; cursor: pointer; }
+.schedule-changes ul { margin: 6px 0 0; padding-left: 20px; }
+.schedule-changes li + li { margin-top: 6px; }
+.lesson-change { display: block; font-size: 11px; font-weight: bold; color: #762800; }
+.c.cancelled { background: #ded8ce; }
+.schedule-tools { padding: 5px; background: var(--side); }
+.schedule-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; }
+.panel-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+#retroTasks form label { display: inline-block; margin: 4px 8px 4px 0; }
+.retro-tasks { padding-left: 20px; }
+.retro-tasks li { margin-bottom: 8px; }
+.retro-answer textarea { width: 100%; }
+[data-recognize] label, .retro-import-preview label { display: block; margin: 4px 0; }
+.retro-import-preview section { border-bottom: 1px solid var(--frame); padding-bottom: 8px; }
+.retro-forecast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

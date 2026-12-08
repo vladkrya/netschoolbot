@@ -25,7 +25,7 @@ export function lessonMarks(l: Lesson): string[] {
 }
 
 export function assignmentText(l: Lesson): string {
-  return l.assignments.map(a => a.content).filter(Boolean).join("; ");
+  return l.assignments.filter(a => !a.grade_only).map(a => a.content).filter(Boolean).join("; ");
 }
 
 export function detailDate(value: string): string {
@@ -43,6 +43,27 @@ export function markHtml(mark: string): string {
 export const absenceHtml = (l: Lesson) =>
   l.absence ? `<span class="mark absence" title="Посещаемость">${esc(l.absence)}</span>` : "";
 
+export function attachmentList(files: Task["attachments"] = []): string {
+  return files.length ? `<ul class="files">${files.map(file => `<li>📎 ${file.id
+    ? `<a href="/api/attachment/${esc(file.id)}?name=${encodeURIComponent(file.name)}">${esc(file.name)}</a>`
+    : esc(file.name)}</li>`).join("")}</ul>` : "";
+}
+
+function changeList(changes: Task["changes"] = []): string {
+  if (!changes.length) return "";
+  return `<details class="task-changes"><summary>Изменения задания (${changes.length})</summary><ul>${changes.map(change => {
+    const diff = (label: string, before?: string, after?: string) => before == null ? "" :
+      `<div><b>${label} — было:</b> <span class="task-text">${esc(before || "—")}</span></div>
+        <div><b>Стало:</b> <span class="task-text">${esc(after || "—")}</span></div>`;
+    return `<li>${change.seen_at ? esc(detailDate(change.seen_at)) : ""}
+      ${diff("Текст", change.old_text, change.new_text)}
+      ${diff("Комментарий", change.old_comment, change.new_comment)}
+      ${change.added_files?.length ? `<div>Добавили файлы: ${esc(change.added_files.join(", "))}</div>` : ""}
+      ${change.removed_files?.length ? `<div>Убрали файлы: ${esc(change.removed_files.join(", "))}</div>` : ""}
+    </li>`;
+  }).join("")}</ul></details>`;
+}
+
 export function taskHtml(task: Task): string {
   const result = task.result || task.mark;
   return `<li class="task${CONTROL.test(task.kind || "") ? " control" : ""}">
@@ -52,11 +73,18 @@ export function taskHtml(task: Task): string {
       ${task.weight != null ? `<span data-task-weight>Вес: ${esc(task.weight)}</span>` : ""}
       ${task.due ? `<span>Сдать к ${esc(detailDate(task.due))}</span>` : ""}
       ${task.published_at ? `<span>Задано ${esc(detailDate(task.published_at))}</span>` : ""}
+      ${!task.published_at && task.observed_at ? `<span>Появилось ${esc(detailDate(task.observed_at))}</span>` : ""}
       ${task.marked_at ? `<span>Оценка внесена ${esc(detailDate(task.marked_at))}</span>` : ""}
     </div>
     ${task.mark_comment ? `<div class="task-comment"><b>Комментарий к оценке</b><div class="task-text">${esc(task.mark_comment)}</div></div>` : ""}
     ${task.assignment_comment ? `<div class="task-comment" data-assignment-comment><b>Комментарий к заданию</b><div class="task-text">${esc(task.assignment_comment)}</div></div>` : ""}
+
+    ${task.attachments?.length ? `<div class="task-more" data-known-attachments>${attachmentList(task.attachments)}</div>` : ""}
+    ${changeList(task.changes)}
     ${task.id ? `<div class="task-more" data-assignment="${esc(task.id)}"></div>` : ""}
+    ${task.id ? `<div data-retro-answer="${esc(task.id)}" hidden></div>` : ""}
+    ${task.auto_done ? '<div class="task-meta">✓ Не предусмотрено</div>' :
+      task.key ? `<button class="btn task-done" type="button" data-task-done="${esc(task.key)}" disabled>Отметить выполненным</button>` : ""}
   </li>`;
 }
 

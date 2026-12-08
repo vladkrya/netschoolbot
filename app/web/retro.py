@@ -236,6 +236,21 @@ async def me(request: web.Request) -> dict:
     return await _call(request, call)
 
 
+@routes.get("/api/retro/diary")
+async def shared_diary(request: web.Request) -> web.Response:
+    """Ретро использует тот же дневник с заменами и импортом, что миниапп."""
+    from .api.diary import diary
+
+    today = current_user(request).today()
+    try:
+        start = dt.date.fromisoformat(request.query.get("start", today.isoformat()))
+    except ValueError:
+        return web.json_response({"detail": "Некорректная дата"}, status=422)
+    if abs((start - today).days) > 31 * 7:
+        return web.json_response({"detail": "Эта неделя вне доступного диапазона"}, status=422)
+    return await diary(request, week_start=start - dt.timedelta(days=start.weekday()))
+
+
 @routes.get("/api/retro/week")
 @_reply
 async def week(request: web.Request) -> dict:

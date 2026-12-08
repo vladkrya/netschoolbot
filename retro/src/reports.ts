@@ -6,9 +6,15 @@ import { $, esc, icon, store } from "./util";
 
 type Thresholds = Record<3 | 4 | 5, number>;
 type ThresholdPrefs = { all?: Thresholds; subjects?: Record<string, Thresholds> };
+interface GradePreferences {
+  thresholds?: ThresholdPrefs;
+  goals?: Record<string, "3" | "4" | "5">;
+  carryAverages?: Record<string, "periods" | "marks">;
+  weights?: number[];
+}
 type Preferences = {
-  data: { thresholds?: ThresholdPrefs };
-  managed?: { thresholds?: ThresholdPrefs };
+  data: GradePreferences;
+  managed?: GradePreferences;
   shared_thresholds?: Thresholds;
 };
 
@@ -43,6 +49,7 @@ interface Report {
   subjects: Subject[];
   current_quarter: string | null;
   year_id: number | null;
+  year?: string;
   years: { id: number; name: string; current: boolean }[];
   archived: boolean;
   mobile: boolean;
@@ -61,10 +68,16 @@ async function shared<T>(path: string): Promise<T> {
   return (await api<{ data: T }>(path)).data;
 }
 
+const preferenceKeys = { thresholds: "ns-thresholds", goals: "ns-goals", carryAverages: "ns-carry-averages", weights: "ns-weights" };
+
+function preference<K extends keyof GradePreferences>(prefs: Preferences | null, name: K): GradePreferences[K] | null {
+  const local = store.get<GradePreferences[K] | null>(preferenceKeys[name], null);
+  const localOnly = localStorageValue(`ns-${name}-sync`) === "off";
+  return prefs?.managed?.[name] ?? (localOnly ? local : prefs?.data[name] ?? local);
+}
+
 function thresholdsFor(prefs: Preferences | null, subject: string): Thresholds {
-  const local = store.get<ThresholdPrefs | null>("ns-thresholds", null);
-  const localOnly = localStorageValue("ns-thresholds-sync") === "off";
-  const saved = prefs?.managed?.thresholds || (localOnly ? local : prefs?.data.thresholds || local);
+  const saved = preference(prefs, "thresholds");
   for (const candidate of [saved?.subjects?.[subject], saved?.all, prefs?.shared_thresholds]) {
     if (candidate && [5, 4, 3].every(g => Number.isFinite(candidate[g as keyof Thresholds]))
       && candidate[5] <= 5 && candidate[3] >= 1 && candidate[5] > candidate[4] && candidate[4] > candidate[3]) {
@@ -155,7 +168,7 @@ export async function openReports(): Promise<void> {
         button.onclick = () => {
           const subject = report.subjects[Number(button.dataset.reportSubject)];
           const period = report.quarters.find(p => p.key === button.dataset.period);
-          if (subject && period) void openSubject(report, subject, period, thresholdsFor(prefs, subject.subject));
+          if (subject && period) void openSubject(report, subject, period, prefs);
         };
       }
     }
@@ -175,7 +188,8 @@ export async function openReports(): Promise<void> {
   }
 }
 
-async function openSubject(report: Report, overview: Subject, period: Period, t: Thresholds): Promise<void> {
+async function openSubject(report: Report, overview: Subject, period: Period, prefs: Preferences | null): Promise<void> {
+  const t = thresholdsFor(prefs, overview.subject);
   const title = `${icon("book.png")} ${esc(overview.subject)} — ${esc(period.label)}`;
   openWindow(title, `<div data-report-loading>${loading}</div>`);
   const slot = $("#lessonBody [data-report-loading]");
@@ -192,20 +206,48 @@ async function openSubject(report: Report, overview: Subject, period: Period, t:
       mark.mark === entry.mark && mark.date === entry.date && mark.lesson_number === entry.lesson_number));
     const official = overview.totals?.terms?.[period.key];
     const avg = official?.average ?? average(marks);
+    const previousKey = report.quarters[report.quarters.findIndex(p => p.key === period.key) - 1]?.key;
+    const previous = previousKey && !overview.totals?.terms?.[previousKey]?.mark ? periodMarks(overview, previousKey) : [];
+    const previousAverage = previousKey ? overview.totals?.terms?.[previousKey]?.average ?? average(previous) : null;
+    const carry = preference(prefs, "carryAverages")?.[`${report.year_id || report.year || "current"}|${period.key}|${overview.subject}`];
+    const forecast = (candidate: Mark[], current: number | null) => {
+      if (!previous.length) return current;
+      if (carry === "periods" && current != null && previousAverage != null) return (current + previousAverage) / 2;
+      if (carry === "marks") return average([...previous, ...candidate].map(mark => ({ ...mark, weight: 1 })));
+      return current;
+    };
+    const effective = forecast(marks, avg);
+    const goal = preference(prefs, "goals")?.[overview.subject];
     const count = details.lessons?.[period.key];
     const rows = [...marks, ...attendance].sort((a, b) => a.date.localeCompare(b.date)).map(markRow).join("");
     slot.innerHTML = `<table class="info">
       <tr><th>Средний балл</th><td>${averageBadge(avg, t)}</td></tr>
       ${official?.mark ? `<tr><th>За период</th><td>${markHtml(official.mark)}</td></tr>` : ""}
+      ${effective !== avg ? `<tr><th>С учётом прошлого периода</th><td>${averageBadge(effective, t)}</td></tr>` : ""}
+      ${goal && goal in t ? `<tr><th>Цель</th><td>«${goal}» от ${num(t[Number(goal) as keyof Thresholds])}
+        ${effective != null && effective >= t[Number(goal) as keyof Thresholds] ? " · достигнута" : ""}</td></tr>` : ""}
       <tr><th>Пороги</th><td>${([5, 4, 3] as const).map(g => `«${g}» от ${num(t[g])}`).join(" · ")}</td></tr>
       <tr data-report-count ${count ? "" : "hidden"}><th>Уроки</th><td>${count ? `${count.done} из ${count.total}` : ""}</td></tr>
       ${details.teacher ? `<tr><th>Учитель</th><td><span class="teacher">${esc(details.teacher)}</span></td></tr>` : ""}
     </table>
+    ${!report.archived && !official?.mark ? whatIfHtml(preference(prefs, "weights")) : ""}
     ${markDistribution(marks)}
     <fieldset><legend>${icon("notes.png")} Оценки и посещаемость</legend>
       ${rows ? `<table class="marks-table"><thead><tr><th>Дата</th><th>Работа</th><th>Вес</th><th>Оценка</th></tr></thead><tbody>${rows}</tbody></table>`
         : '<p class="hint">За этот период записей пока нет.</p>'}
     </fieldset>`;
+    const calculator = slot.querySelector<HTMLFormElement>("[data-retro-forecast]");
+    if (calculator) {
+      calculator.oninput = () => {
+        const input = new FormData(calculator);
+        const sample = { mark: String(input.get("grade")), weight: Number(input.get("weight")) } as Mark;
+        const simulated = [...marks, sample];
+        const projected = forecast(simulated, average(simulated));
+        calculator.querySelector("output")!.textContent = projected == null ? "—" :
+          `Средний балл ${num(projected)} · выходит «${grade(projected, t)}»`;
+      };
+      calculator.dispatchEvent(new Event("input"));
+    }
     if (report.mobile && !report.archived) {
       const stats = await shared<SubjectStats>(`/api/subject?${query}`).catch(() => null);
       if (!slot.isConnected || !stats?.available) return;
@@ -221,6 +263,16 @@ async function openSubject(report: Report, overview: Subject, period: Period, t:
   } catch (error) {
     if (slot.isConnected) slot.innerHTML = `<p class="gb-msg">${esc(errorText(error))}</p>`;
   }
+}
+
+function whatIfHtml(weights: number[] | null): string {
+  const options = weights?.filter(weight => Number.isFinite(weight) && weight > 0) || [];
+  return `<fieldset><legend>Что если поставят оценку</legend>
+    <form class="retro-forecast" data-retro-forecast>
+      <label>Оценка <select name="grade">${[5, 4, 3, 2, 1].map(n => `<option>${n}</option>`).join("")}</select></label>
+      <label>Вес <select name="weight">${(options.length ? options : [1, 2, 3]).map(n => `<option value="${n}">${num(n)}</option>`).join("")}</select></label>
+      <output aria-live="polite"></output>
+    </form></fieldset>`;
 }
 
 function markRow(mark: Mark): string {

@@ -5,7 +5,7 @@ import { lessonByRef } from "./lessons";
 import { redraw, refresh, renderUpcoming } from "./schedule";
 import { state } from "./state";
 import type { Lesson, Me } from "./types";
-import { $, addDays, DAYS_LONG, mondayOf, MONTHS_GEN, store } from "./util";
+import { $, addDays, DAYS_LONG, iso, mondayOf, MONTHS_GEN, parseIso, store } from "./util";
 
 type View = "calendar" | "login" | "notes" | "about" | "mail" | "reports";
 
@@ -112,12 +112,47 @@ for (const link of document.querySelectorAll<HTMLElement>("[data-view]")) {
     const pages = await import("./pages");
     pages.initPages(logout);
     if (view === "about") pages.renderAbout();
+    if (view === "notes" && !state.demo && state.me) void import("./notes").then(({ openNotes }) => openNotes());
     show(view);
   });
 }
 
+document.querySelector("[data-retro-edits]")?.addEventListener("click", async () => {
+  const { openLessonEdits } = await import("./edit-controls");
+  void openLessonEdits();
+});
+
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-retro-panel]")) {
+  button.onclick = async () => {
+    const { openPanel } = await import("./panels");
+    openPanel(button.dataset.retroPanel, () => refresh(showLogin, true));
+  };
+}
+const refreshButton = document.querySelector<HTMLButtonElement>("[data-retro-refresh]");
+if (refreshButton) refreshButton.onclick = async () => {
+  refreshButton.disabled = true;
+  try {
+    await refresh(showLogin, true);
+    await renderUpcoming();
+  } finally { refreshButton.disabled = false; }
+};
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.me && !$("#view-calendar").classList.contains("hidden")) {
+    void refresh(showLogin);
+    void renderUpcoming();
+  }
+});
+const jump = document.querySelector<HTMLInputElement>("#retroJump");
+if (jump) {
+  jump.value = iso(state.weekStart);
+  jump.onchange = () => {
+    if (jump.value) goWeek(mondayOf(parseIso(jump.value)));
+  };
+}
+
 const goWeek = (start: Date) => {
   state.weekStart = start;
+  if (jump) jump.value = iso(start);
   void refresh(showLogin);
 };
 $("#prev").addEventListener("click", () => goWeek(addDays(state.weekStart, -7)));

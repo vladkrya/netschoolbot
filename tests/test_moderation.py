@@ -218,6 +218,10 @@ async def test_diary_response_projects_bells_and_reuses_verified_scope(client, a
     assert day["moderation_bells"]
     shared = await app_context.db.fetch_one("SELECT payload FROM moderation_lessons")
     assert set(json.loads(shared["payload"])) == {"number", "subject", "start", "end", "room"}
+    retro_response = await client.get("/mini/api/retro/diary", params={"start": date.isoformat()}, headers=headers)
+    assert retro_response.status == 200
+    assert (await retro_response.json())["data"]["days"][0] == day
+
     cached = await app_context.cache.get(user.telegram_id, "diary:0")
     assert not cached[0]["days"][0]["lessons"][0].get("moderation_cancelled")
 

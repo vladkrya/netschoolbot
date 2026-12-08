@@ -1,18 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
 
-// edits.js тянет core.js с окном браузера — берём только сам модуль.
-const source = readFileSync(new URL('../../app/web/static/js/edits.js', import.meta.url), 'utf8')
-  .replace(/^import [^;]*;\n/gm, '').replace(/^export /gm, '');
-const context = vm.createContext({
-  weekdayIndex: (iso) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7,
-  getPref: () => [],
-});
-vm.runInContext(`${source}\nglobalThis.applyEdits = applyEdits;`, context);
-// Объекты из другого контекста: сравниваем через JSON.
-const applyEdits = (...args) => JSON.parse(JSON.stringify(context.applyEdits(...args)));
+import { applyEdits } from '../../app/web/static/js/lesson-edits-core.js';
 
 const day = (start, end) => ({
   date: '2026-10-21',

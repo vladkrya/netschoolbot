@@ -142,7 +142,7 @@ async function loadMail(): Promise<void> {
   }
 }
 
-async function openMessage(id: number, row?: HTMLElement): Promise<void> {
+export async function openMessage(id: number, row?: HTMLElement): Promise<void> {
   openWindow(`${icon("mail.png")} Письмо`, `<p class="hint">Загружаю…</p>`);
   try {
     const m = await api<MailMessage>(`/api/mail/${id}`);

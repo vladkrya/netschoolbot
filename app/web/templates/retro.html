@@ -71,9 +71,11 @@
               <span class="ico"><img class="px" src="{{ icons }}/smiley.svg" alt="" /></span
               ><a href="#about" data-view="about">Обо мне</a>
             </li>
+            <li>
+              <span class="ico retro-settings-icon" aria-hidden="true">⚙</span>
+              <button class="retro-settings-button" type="button" data-retro-settings aria-haspopup="dialog" aria-controls="retroSettings">Настройки</button>
+            </li>
           </ul>
-          <hr />
-          <button class="btn retro-settings-button" type="button" data-retro-settings aria-haspopup="dialog" aria-controls="retroSettings">Настройки</button>
           <hr />
           <div class="today-box">
             <div class="moon"><img class="px" src="{{ icons }}/moon.svg" alt="" /></div>
@@ -133,7 +135,20 @@
               <div class="card violet" id="card2"></div>
             </aside>
             <div class="grid-wrap">
+              <div class="schedule-tools">
+                <label>К неделе <input type="date" id="retroJump" aria-label="Перейти к неделе даты"></label>
+                <button class="btn" type="button" data-retro-panel="bells">Звонки</button>
+                {% if not config.demo %}
+                  <button class="btn" type="button" data-retro-refresh>Обновить</button>
+                  <button class="btn" type="button" data-retro-panel="homework">Домашние задания</button>
+                  <button class="btn" type="button" data-retro-panel="search">Поиск за год</button>
+                  <button class="btn" type="button" data-retro-panel="announcements">Объявления школы</button>
+                  <button class="btn" type="button" data-retro-panel="imports">Импорт расписания</button>
+                  <button class="btn" type="button" data-retro-edits>Свои правки расписания</button>
+                {% endif %}
+              </div>
               <div class="empty-note hidden" id="emptyNote"></div>
+              <div id="scheduleChanges" class="schedule-changes" hidden></div>
               <div class="grid" id="grid"></div>
             </div>
           </section>
@@ -216,7 +231,9 @@
           <!-- прочие страницы -->
           <section class="view hidden pane" id="view-notes">
             <h3><img class="px h3i" src="{{ icons }}/notes.png" alt="" /> Заметки</h3>
-            <textarea id="notes" placeholder="Пиши сюда… (сохраняется в браузере)"></textarea>
+            <div id="retroTasks"></div>
+            <label for="notes">Черновик в этом браузере</label>
+            <textarea id="notes" placeholder="Пиши сюда…"></textarea>
           </section>
           <section class="view hidden pane" id="view-about">
             <h3><img class="px h3i" src="{{ icons }}/smiley.svg" alt="" /> Обо мне</h3>
@@ -255,6 +272,7 @@
           <section class="view hidden pane" id="view-reports">
             <h3><img class="px h3i" src="{{ icons }}/book.png" alt="" /> Отчёты</h3>
             <p class="hint">Средний балл по периодам. Нажми на предмет или клетку — покажу все оценки.</p>
+            {% if not config.demo %}<button class="btn" type="button" data-retro-panel="history">История оценок</button>{% endif %}
             <div id="reportTable"></div>
           </section>
         </main>

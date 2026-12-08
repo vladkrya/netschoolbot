@@ -96,7 +96,13 @@
     options.headers = headers(options.headers);
     options.cache = 'no-store';
     const path = url.split('?')[0];
-    const shared = (!options.method || options.method === 'GET') && ['/api/marks', '/api/marks/subject', '/api/prefs', '/api/subject'].includes(path);
+    const isRead = !options.method || options.method === 'GET';
+    const shared = ['/api/homework/done', '/api/prefs', '/api/schedule/imports', '/api/schedule/recognize'].includes(path)
+      || /^\/api\/homework\/\d+\/answer(?:\/text|\/files(?:\/\d+)?)?$/.test(path)
+      || /^\/api\/notes(?:\/\d+)?$/.test(path) || (isRead && (
+      ['/api/marks', '/api/marks/subject', '/api/profile', '/api/subject', '/api/bells', '/api/announcements', '/api/homework', '/api/history', '/api/search'].includes(path)
+      || /^\/api\/distance\/[^/]+\/join$/.test(path)
+    ));
     const target = shared ? url : `/api/retro/${url.slice(5)}`;
     let response = await realFetch(`${base}${target}`, options);
     // Просроченный PIN: вводим здесь и повторяем исходный запрос.

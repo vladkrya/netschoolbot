@@ -32,7 +32,7 @@ OWNER_READS = frozenset((
     "/api/announcements", "/api/profile", "/api/export.xlsx", "/api/bells", "/api/countdown",
     # Ретро-сайт (retro.py): неделя, карточки заданий, отчёты. Почта и
     # гостевая книга — от лица ученика, их при просмотре нет.
-    "/api/retro/me", "/api/retro/week", "/api/retro/reports/totals", "/api/retro/reports/subject",
+    "/api/retro/me", "/api/retro/diary", "/api/retro/week", "/api/retro/reports/totals", "/api/retro/reports/subject",
 ))
 # /api/homework/{id}/comment и …/answer (ответ виден, но не меняется — только
 # GET), вложения и выгрузка Excel. Вход на дистанционный урок, справки и

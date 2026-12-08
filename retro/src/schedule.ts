@@ -18,6 +18,7 @@ import {
   DAYS_LONG,
   DAYS_SHORT,
   esc,
+  fullDate,
   icon,
   iso,
   minutes,
@@ -30,10 +31,41 @@ import {
 
 const time = (t: string) => t.replace(/^0/, "");
 
+function weekDays(week: Week): Date[] {
+  const start = parseIso(week.start);
+  const sunday = iso(addDays(start, 6));
+  const hasSunday = week.lessons.some(lesson => lesson.day === sunday)
+    || week.notices?.some(notice => notice.day === sunday) || week.hidden?.some(item => item.day === sunday);
+  const length = week.hide_weekends ? 5 : hasSunday ? 7 : 6;
+  return Array.from({ length }, (_, i) => addDays(start, i));
+}
+
+function renderChanges(week: Week): void {
+  const changes = [
+    ...(week.notices ?? []).map(notice => `<li><b>${esc(fullDate(notice.day))}</b> · ${esc(notice.title || notice.text)}
+      ${notice.title && notice.detail ? `<div>${esc(notice.detail)}</div>` : ""}
+      ${notice.source ? `<small>${esc(notice.source)}</small>` : ""}</li>`),
+    ...(week.hidden ?? []).map(item => `<li><b>${esc(fullDate(item.day))}</b> · Скрыт урок «${esc(item.subject)}»</li>`),
+  ];
+  const panel = document.querySelector<HTMLElement>("#scheduleChanges");
+  if (!panel) return;
+  panel.hidden = !changes.length;
+  panel.innerHTML = changes.length ? `<details open><summary>Изменения расписания (${changes.length})</summary><ul>${changes.join("")}</ul></details>` : "";
+}
+
+export function lessonNotices(lesson: Lesson): string {
+  return [
+    lesson.cancelled && "Урок отменён",
+    lesson.changed && !lesson.cancelled && "Изменено модератором",
+    lesson.imported && "Своё расписание",
+    lesson.custom && "Свой урок",
+    lesson.school_time && "Своё время",
+  ].filter(Boolean).map(label => `<span class="lesson-change">${label}</span>`).join("");
+}
+
 // ---------- сетка недели ----------
 function renderGrid(week: Week): void {
-  const start = parseIso(week.start);
-  const days = Array.from({ length: 6 }, (_, i) => addDays(start, i));
+  const days = weekDays(week);
   const today = new Date();
 
   const byDay = new Map<string, Lesson[]>(days.map((d) => [iso(d), []]));
@@ -47,7 +79,8 @@ function renderGrid(week: Week): void {
   for (const day of byDaySlot.values()) {
     for (const [slot, [lesson]] of day) {
       const counts = slots.get(slot) ?? new Map<string, number>();
-      counts.set(lesson.start, (counts.get(lesson.start) ?? 0) + 1);
+      const start = lesson.start || "";
+      counts.set(start, (counts.get(start) ?? 0) + Number(Boolean(start)));
       slots.set(slot, counts);
     }
   }
@@ -59,8 +92,8 @@ function renderGrid(week: Week): void {
   }
 
   let html = `<div class="dh corner"></div>`;
-  days.forEach((d, i) => {
-    const ls = byDay.get(iso(d)) ?? [];
+  days.forEach((d) => {
+    const ls = (byDay.get(iso(d)) ?? []).filter(lesson => !lesson.cancelled);
     let sub: string;
     if (!ls.length) sub = "нет занятий";
     else if (ls.every((l) => l.distance)) sub = "весь день онлайн";
@@ -69,7 +102,7 @@ function renderGrid(week: Week): void {
       sub = `${ls.length} ${plural(ls.length, "урок", "урока", "уроков")}, до ${last.end}`;
     }
     const isToday = sameDay(d, today);
-    html += `<div class="dh${isToday ? " today" : ""}">${isToday ? `<span class="clock">${icon("clock.png")}</span>` : ""}<a href="#">${DAYS_SHORT[i]} ${d.getDate()}</a><span class="sub">${esc(sub)}</span></div>`;
+    html += `<div class="dh${isToday ? " today" : ""}">${isToday ? `<span class="clock">${icon("clock.png")}</span>` : ""}<a href="#">${d.getDay() === 0 ? "Вс" : DAYS_SHORT[d.getDay() - 1]} ${d.getDate()}</a><span class="sub">${esc(sub)}</span></div>`;
   });
 
   for (const row of rows) {
@@ -81,6 +114,7 @@ function renderGrid(week: Week): void {
       else html += cells || `<div class="c"></div>`;
     }
   }
+  $("#grid").style.setProperty("--week-columns", String(days.length));
   $("#grid").innerHTML = html;
 }
 
@@ -93,11 +127,12 @@ function cellHtml(l: Lesson, rowStart: string): string {
   ];
   const text = assignmentText(l);
   const ownTime =
-    l.start !== rowStart ? `<span class="own-time">${esc(time(l.start))}–${esc(time(l.end))}</span>` : "";
-  return `<div class="c lesson ${lessonColor(l)}" title="${esc(title.join("\n"))}" data-ref="${refOf(l)}" tabindex="0" role="button">
+    l.start && l.start !== rowStart ? `<span class="own-time">${esc(time(l.start))}–${esc(time(l.end))}</span>` : "";
+  return `<div class="c lesson ${lessonColor(l)}${l.cancelled ? " cancelled" : ""}" title="${esc(title.join("\n"))}" data-ref="${refOf(l)}" tabindex="0" role="button">
     ${absenceHtml(l)}${lessonMarks(l).map(markHtml).join("")}
     <div class="kind">${lessonIcon(l)} ${esc(lessonKind(l))}${ownTime}</div>
     <div class="subj">${esc(l.subject)}</div>
+    ${lessonNotices(l)}
     ${l.topic ? `<div class="what lesson-topic"><b>Тема:</b> ${esc(l.topic)}</div>` : ""}
     ${text && text !== l.topic ? `<div class="what">${esc(text)}</div>` : ""}
     ${l.distance ? `<span class="room">${icon("computer.png")} вебинар</span>` : ""}
@@ -108,10 +143,8 @@ function cellHtml(l: Lesson, rowStart: string): string {
 
 // ---------- «Периоды»: та же неделя таблицей ----------
 function renderPeriods(week: Week): void {
-  const start = parseIso(week.start);
   let html = `<div class="periods">`;
-  for (let i = 0; i < 6; i++) {
-    const d = addDays(start, i);
+  for (const d of weekDays(week)) {
     const ls = week.lessons.filter((l) => l.day === iso(d));
     html += `<h4>${DAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_GEN[d.getMonth()]}</h4>`;
     if (!ls.length) {
@@ -121,8 +154,8 @@ function renderPeriods(week: Week): void {
     html += `<table>${ls
       .map(l => {
         const text = assignmentText(l);
-        return `<tr data-ref="${refOf(l)}" class="prow"><td>${l.number || ""}</td><td>${l.start}–${l.end}</td>
-          <td><b>${esc(l.subject)}</b></td><td>
+        return `<tr data-ref="${refOf(l)}" class="prow"><td>${l.number || ""}</td><td>${l.cancelled ? "Отменён" : esc([l.start, l.end].filter(Boolean).join("–"))}</td>
+          <td><b>${esc(l.subject)}</b>${lessonNotices(l)}</td><td>
             ${l.topic ? `<div class="what"><b>Тема:</b> ${esc(l.topic)}</div>` : ""}
             ${text && text !== l.topic ? `<div class="what">${esc(text)}</div>` : ""}
           </td>
@@ -134,7 +167,9 @@ function renderPeriods(week: Week): void {
 }
 
 export function redraw(): void {
-  if (state.lastWeek) (state.mode === "week" ? renderGrid : renderPeriods)(state.lastWeek);
+  if (!state.lastWeek) return;
+  renderChanges(state.lastWeek);
+  (state.mode === "week" ? renderGrid : renderPeriods)(state.lastWeek);
 }
 
 // ---------- главный рендер ----------
@@ -146,12 +181,12 @@ function showNote(text: string | null): void {
 
 function emptyReason(week: Week): string | null {
   if (state.demo || week.lessons.length) return null;
-  return week.class
+  return state.me?.class
     ? "На эту неделю в «Сетевом городе» нет уроков (каникулы или расписание ещё не выставили)."
     : "«Сетевой город» не вернул уроков для этого ученика. Проверь, что при входе выбрана основная школа, а не филиал или «(ДО)».";
 }
 
-export async function refresh(onUnauthorized: (msg: string) => void): Promise<void> {
+export async function refresh(onUnauthorized: (msg: string) => void, force = false): Promise<void> {
   const s = state.weekStart;
   const e = addDays(s, 5);
   $("#range").textContent =
@@ -163,19 +198,21 @@ export async function refresh(onUnauthorized: (msg: string) => void): Promise<vo
     if (iso(state.weekStart) !== week.start) return; // пока грузили, ушли на другую неделю
     state.lastWeek = week;
     redraw();
-    showNote(emptyReason(week));
+    showNote(week.stale ? "Показано сохранённое расписание" : emptyReason(week));
   };
 
   const hit = cachedWeek(s);
   if (hit) draw(hit.week);
   else {
     $("#grid").innerHTML = `<div class="loading">Загрузка…</div>`;
+    const changes = document.querySelector<HTMLElement>("#scheduleChanges");
+    if (changes) changes.hidden = true;
     showNote(null);
   }
-  if (hit?.fresh) return prefetchNext(s);
+  if (hit?.fresh && !force) return prefetchNext(s);
 
   try {
-    draw(await fetchWeek(s));
+    draw(await fetchWeek(s, force));
     prefetchNext(s);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return onUnauthorized(err.message);
@@ -217,7 +254,7 @@ export async function renderUpcoming(): Promise<void> {
   const now = new Date();
   const today = iso(now);
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const isAhead = (l: Lesson) => l.day > today || (l.day === today && minutes(l.start) > nowMin);
+  const isAhead = (l: Lesson) => !l.cancelled && !!l.start && (l.day > today || (l.day === today && minutes(l.start) > nowMin));
   const thisWeek = mondayOf(now);
 
   let lessons: Lesson[] = [];
@@ -230,7 +267,7 @@ export async function renderUpcoming(): Promise<void> {
     if (lessons.filter(isAhead).length >= 2) break;
   }
 
-  const todays = lessons.filter((l) => l.day === today);
+  const todays = lessons.filter((l) => l.day === today && !l.cancelled);
   const busy = todays.some((l) => minutes(l.start) <= nowMin && nowMin < minutes(l.end));
   $("#mood").textContent = busy ? "Учусь!" : todays.some(isAhead) ? "Скоро уроки!" : "Веселюсь!";
 

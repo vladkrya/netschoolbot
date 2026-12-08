@@ -131,7 +131,7 @@ def _day_to_json(
 
 
 @routes.get("/api/diary")
-async def diary(request: web.Request) -> web.Response:
+async def diary(request: web.Request, *, week_start: dt.date | None = None) -> web.Response:
     """Дневник вокруг запрошенной недели.
 
     Отдаём не одну неделю, а окно из нескольких: переключение недель в
@@ -146,7 +146,10 @@ async def diary(request: web.Request) -> web.Response:
     # перебирать сотни недель.
     offset = max(-30, min(30, offset))
 
-    compact = request.query.get('window') == 'current'
+    if week_start is not None:
+        today = current_user(request).today()
+        offset = ((week_start - today).days + today.weekday()) // 7
+    compact = week_start is not None or request.query.get('window') == 'current'
 
     async def produce(app: AppContext, user: User):
         today = user.today() + dt.timedelta(weeks=offset)
