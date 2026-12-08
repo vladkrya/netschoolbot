@@ -3028,13 +3028,36 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 .ld-status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px color-mix(in srgb, #22c55e 25%, transparent); }
 .landing .account-card .btn.ld-tg-login { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
   margin: 6px 0 0; padding: 12px; background: #2aabee; border-color: #2aabee; color: #fff; text-decoration: none; font-weight: 600; }
-.landing .account-card .btn.ld-tg-login.ld-tg-alt { background: transparent; color: #2aabee; }
+.landing .account-card .btn[data-landing-bot] {
+  background: linear-gradient(120deg, #155bb3, #0074a8);
+  border-color: #0074a8;
+}
+.landing .account-card .btn[data-landing-bot].ld-tg-alt {
+  background: color-mix(in srgb, #2aabee 12%, var(--card));
+  border-color: currentColor;
+  color: var(--link-text);
+}
+.landing .account-card .btn[data-landing-bot] > svg {
+  box-sizing: content-box;
+  flex: none;
+  padding: 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
 .landing .account-card [data-landing-bot][hidden], .landing .account-card [data-landing-widget][hidden],
 .landing .account-card [data-landing-yandex][hidden], .landing .account-card [data-landing-or][hidden] { display: none; }
-.btn.ld-ya-login, .btn.ld-google-login { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+.landing .account-card .btn.ld-ya-login, .landing .account-card .btn.ld-google-login { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
   margin: 6px 0 0; padding: 12px; text-decoration: none; font-weight: 600; }
 .btn.ld-ya-login { background: #000; border-color: #000; color: #fff; }
-.btn.ld-google-login { background: #fff; border-color: #747775; color: #1f1f1f; }
+.landing .account-card .btn.ld-ya-login {
+  background: color-mix(in srgb, #000 84%, var(--card));
+  border: 1px solid #555;
+}
+.landing .account-card .btn.ld-google-login {
+  background: color-mix(in srgb, #23334d 78%, var(--card));
+  border: 1px solid #65758d;
+  color: #fff;
+}
 .btn.ld-ya-login + .account-consent { margin-bottom: 4px; }
 [data-theme="dark"] .btn.ld-ya-login { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 .landing .account-card .btn[hidden] { display: none; }
