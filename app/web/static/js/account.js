@@ -84,7 +84,6 @@ function heroHtml() {
         <i class="ld-helper-leg"></i><i class="ld-helper-leg"></i>
         <i class="ld-helper-body"></i>
         <i class="ld-helper-arm"></i><i class="ld-helper-arm"></i>
-        <i class="ld-helper-spark"></i>
         <i class="ld-helper-head"><i class="ld-helper-face"></i></i>
       </span>
     </section>
@@ -135,11 +134,12 @@ function landing(html) {
     // The empty typing line needs a measurable height before its first glyph.
     if (window.CSS?.supports('min-height', '1lh')) {
       cycleTypewriter(headline, phrases, {
+        typingSpeed: 60,
         pauseBeforeDelete: 2200,
         loopDelay: 100,
         visibilityRoot: root,
         layoutPhrase: phrase => layoutLandingPhrase(headline, phrase),
-        beforeTextChange: landingHeadlineScene(headline),
+        beforeTextChange: landingHeadlineScene(root, headline),
       });
     } else if (!reduced()) {
       fadeLandingPhrases(headline, phrases);

@@ -584,6 +584,8 @@
   left: 0;
   top: .1em;
 }
+.ld-grad.ld-helper-moving { overflow: clip; }
+.ld-helper-closing .typewriter-caret { visibility: hidden; }
 .ld-grad .typewriter-kept { white-space: pre-line; }
 @supports (min-height: 1lh) and ((background-clip: text) or (-webkit-background-clip: text)) {
   .ld-grad .typewriter-kept {
