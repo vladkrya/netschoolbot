@@ -22,6 +22,7 @@ flock -w 900 9 || { echo "Другая выкладка не закончила�
 PREV="$(git rev-parse HEAD)"
 STEP="подготовка"
 SWITCHED=0
+DEPS_TOUCHED=0
 BACKUP=""
 NGINX_CONFIGS=()
 NGINX_BACKUPS=()
@@ -139,6 +140,12 @@ install_nginx() {
   systemctl reload nginx
 }
 
+reuse_deps() {
+  git diff --quiet "$PREV" "$TARGET" -- requirements.txt constraints.txt &&
+    "$PY" -m pip check &&
+    "$PY" -c 'import app.main, app.web.server, app.bot.app'
+}
+
 install_deps() {
   if [ -f constraints.txt ]; then
     "$APP/venv/bin/pip" install -q -r requirements.txt -c constraints.txt
@@ -169,7 +176,7 @@ rollback() {
       rm -f "$DB-wal" "$DB-shm"
       db_tool restore "$BACKUP" "$DB" || echo "!! База не восстановлена — нужна ручная проверка"
     fi
-    install_deps || true
+    if [ "$DEPS_TOUCHED" = 1 ]; then install_deps || true; fi
     install_units || true
     systemctl start netschoolbot || true
     if health; then ROLLED="откат на ${PREV:0:7} прошёл, бот работает"; else ROLLED="ОТКАТ ТОЖЕ НЕ ПОДНЯЛСЯ — нужен ручной вход"; fi
@@ -212,7 +219,12 @@ SWITCHED=1
 git merge -q --ff-only "$TARGET"
 
 step "Зависимости"
-install_deps
+if reuse_deps; then
+  echo "Файлы зависимостей не менялись, установленное окружение прошло проверку"
+else
+  DEPS_TOUCHED=1
+  install_deps
+fi
 
 step "Юниты systemd"
 install_units
