@@ -145,14 +145,22 @@ async def create_token(request):
     number = await app.accounts.number(owner)
     if number is None:
         return json_error('Не удалось получить номер аккаунта', status=503)
-    token = f'{TOKEN_PREFIX}{number}_' + ('status_' if scope == 'status' else '') + secrets.token_urlsafe(32)
     async with app.db.transaction() as db:
-        async with db.execute('SELECT COUNT(*) FROM api_tokens WHERE owner_id=? AND (expires_at=0 OR expires_at>?)', (owner, now)) as cursor:
-            count = (await cursor.fetchone())[0]
-        if count >= 20:
-            return json_error('Не больше 20 действующих токенов', status=409)
-        await db.execute('INSERT INTO api_tokens(owner_id,name,token_hash,created_at,expires_at,scope,permissions) VALUES (?,?,?,?,?,?,?)', (owner, name, digest(token), now, expires, scope, json.dumps(permissions)))
+        token = await issue_token(db, owner, number, name, scope, permissions, now, expires)
+    if token is None:
+        return json_error('Не больше 20 действующих токенов', status=409)
     return web.json_response({'ok': True, 'data': {'token': token, 'items': await token_items(app, owner)}}, status=201)
+
+
+async def issue_token(db, owner, number, name, scope, permissions, now, expires):
+    """Выпустить токен в уже открытой транзакции."""
+    async with db.execute('SELECT COUNT(*) FROM api_tokens WHERE owner_id=? AND (expires_at=0 OR expires_at>?)', (owner, now)) as cursor:
+        count = (await cursor.fetchone())[0]
+    if count >= 20:
+        return None
+    token = f'{TOKEN_PREFIX}{number}_' + ('status_' if scope == 'status' else '') + secrets.token_urlsafe(32)
+    await db.execute('INSERT INTO api_tokens(owner_id,name,token_hash,created_at,expires_at,scope,permissions) VALUES (?,?,?,?,?,?,?)', (owner, name, digest(token), now, expires, scope, json.dumps(permissions)))
+    return token
 
 
 @routes.delete('/api/integration-tokens/{id}')

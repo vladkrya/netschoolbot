@@ -27,7 +27,7 @@ from .. import __version__
 from ..context import AppContext
 from . import account, admin, admin_users, android_updates, api, app_icon, assistant, bugreport, caldav, captcha_proxy, clock, devices, extras, live, lock, moderation, passkeys, retro, schedule_import, solver, status, sync
 from .api import BOT, CONTEXT
-from . import public_api
+from . import chatgpt_login, public_api
 
 logger = logging.getLogger("netschoolbot.web")
 
@@ -221,6 +221,7 @@ def create_app(context: AppContext, bot=None) -> web.Application:
         inner.cleanup_ctx.append(calendar_lifecycle)
     inner.add_routes(caldav.routes)
     inner.add_routes(public_api.routes)
+    inner.add_routes(chatgpt_login.routes)
     inner.add_routes(api.routes)
     inner.add_routes(lock.routes)
     inner.add_routes(live.routes)
@@ -544,6 +545,7 @@ async def index(request: web.Request) -> web.Response:
             "version": STATIC_VERSION,
             "app_version": __version__,
             "modules": JS_MODULES,
+            "chatgpt_consent": chatgpt_login.pending(request),
             "app_modules": APP_MODULES,
             "boot_modules": BOOT_MODULES,
             "token": token,

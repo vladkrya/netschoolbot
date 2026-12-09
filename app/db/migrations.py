@@ -1158,6 +1158,17 @@ MIGRATIONS: list[str] = [
     );
     """,
 
+    """
+    CREATE TABLE chatgpt_grants (
+        code_hash TEXT PRIMARY KEY NOT NULL,
+        state TEXT NOT NULL UNIQUE,
+        challenge TEXT NOT NULL,
+        owner_id INTEGER NOT NULL REFERENCES users(telegram_id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0
+    );
+    """,
+
 ]
 
 

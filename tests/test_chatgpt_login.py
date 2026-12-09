@@ -1,0 +1,52 @@
+"""Подключение плагина через действующий сеанс и одноразовый код."""
+import asyncio
+import base64
+import hashlib
+import secrets
+from urllib.parse import parse_qs, urlsplit
+
+from app.web.chatgpt_login import COOKIE, ORIGIN, SITE
+from tests.test_web import BASE, app_context, client, token  # noqa: F401
+
+
+async def test_chatgpt_consent_requires_session_and_proof(client, token, db):
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    headers = {"Host": "sgoshka.ru"}
+    begin = await client.get(
+        BASE + "/connect/chatgpt", headers=headers, allow_redirects=False,
+        params={"state": state, "code_challenge": challenge, "redirect_uri": "https://example.test/"},
+    )
+    assert begin.status == 303
+    assert begin.headers["Location"] == "/"
+    cookie = begin.cookies[COOKIE]
+    assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "Lax"
+    headers |= {"Cookie": f"{COOKIE}={cookie.value}", "Origin": ORIGIN}
+    consent = BASE + "/api/account/chatgpt/consent"
+    assert (await client.post(consent, json={"approve": True}, headers=headers)).status == 401
+    headers["X-Netschool-Token"] = token
+    assert (await client.post(consent, json={"approve": True}, headers=headers | {
+        "Origin": "https://example.test",
+    })).status == 403
+    response = await client.post(consent, json={"approve": True}, headers=headers)
+    assert response.status == 200
+    callback = (await response.json())["data"]["url"]
+    assert callback.startswith(SITE + "/oauth/callback?")
+    query = parse_qs(urlsplit(callback).query)
+    assert query["state"] == [state]
+    assert await db.fetch_one("SELECT id FROM api_tokens") is None
+    code = query["code"][0]
+
+    async def exchange(proof):
+        return await client.post(BASE + "/connect/chatgpt/token", headers={"Host": "sgoshka.ru"},
+                                 json={"code": code, "code_verifier": proof})
+
+    assert (await exchange(secrets.token_urlsafe(32))).status == 401
+    results = await asyncio.gather(exchange(verifier), exchange(verifier))
+    assert sorted(result.status for result in results) == [200, 401]
+    result = next(result for result in results if result.status == 200)
+    auth = {"Authorization": "Bearer " + (await result.json())["data"]["token"]}
+    assert (await client.get(BASE + "/api/v1/profile", headers=auth)).status == 200
+    assert (await client.get(BASE + "/api/v1/mail", headers=auth)).status == 403
+    assert len(await db.fetch_all("SELECT id FROM api_tokens")) == 1

@@ -143,6 +143,39 @@ async function ownToken() {
   } catch { /* хранилище недоступно или нет сети — попробуем при следующем запуске */ }
 }
 
+async function connectChatGPT() {
+  const dialog = document.getElementById('chatgpt-consent');
+  if (!dialog) return false;
+  const error = document.getElementById('chatgpt-consent-error');
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', async () => {
+      try {
+        const { data } = await api('/api/account/chatgpt/consent', {
+          method: 'POST',
+          body: JSON.stringify({ approve: dialog.returnValue === 'approve' }),
+        });
+        location.assign(data.url);
+      } catch (failure) {
+        error.textContent = failure.message || 'Не удалось подключить журнал.';
+        const dismiss = dialog.querySelector('button[value="cancel"]');
+        dismiss.textContent = 'Закрыть';
+        dismiss.addEventListener('click', (event) => {
+          event.preventDefault();
+          resolve(false);
+          dialog.remove();
+        }, { once: true });
+        dialog.returnValue = '';
+        dialog.showModal();
+      }
+    });
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      dialog.close('cancel');
+    });
+    dialog.showModal();
+  });
+}
+
 async function boot() {
   if (window.SGOSHKA_MOVING) return;
   // В браузере жест вниз — наше обновление дневника, а не перезагрузка страницы.
@@ -180,6 +213,7 @@ async function boot() {
   preload(window.NETSCHOOL.appModules);
   await unlockApp();
   await ownToken();
+  if (await connectChatGPT()) return;
   const tglink = /[?&]tglink=/.test(location.search) || location.hash.startsWith('#tglink=');
   if (!demo && !tglink && !pendingInvite() && wasReady()) {
     const { viewing, myschool } = cachedAccountMode();
