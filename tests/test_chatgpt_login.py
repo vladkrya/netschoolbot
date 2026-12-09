@@ -19,6 +19,11 @@ async def test_chatgpt_consent_requires_session_and_proof(client, token, db, hos
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     headers = {"Host": host}
     assert (await client.head(BASE + "/connect/chatgpt", headers=headers)).status == 204
+    entry = await client.get(BASE + "/connect/chatgpt", headers=headers)
+    via = "alt" if host == "alt.sgoshka.ru" else "main"
+    assert entry.status == 200
+    assert f'{SITE}/connect?via={via}' in await entry.text()
+    assert COOKIE not in entry.cookies
     begin = await client.get(
         BASE + "/connect/chatgpt", headers=headers, allow_redirects=False,
         params={"state": state, "code_challenge": challenge, "redirect_uri": "https://example.test/"},

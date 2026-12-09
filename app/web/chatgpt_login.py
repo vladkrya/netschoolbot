@@ -51,18 +51,7 @@ async def available(request):
     return web.Response(status=204, headers={"Cache-Control": "no-store"})
 
 
-@routes.get("/connect/chatgpt/result")
-async def result(request):
-    if request.host not in HOSTS:
-        raise web.HTTPNotFound()
-    outcomes = {
-        "connected": ("Журнал подключён", "Теперь ChatGPT сможет читать данные, которые вы разрешили.", "https://chatgpt.com/", "Открыть ChatGPT"),
-        "cancelled": ("Доступ не выдан", "Вы отменили подключение журнала.", SITE, "К плагину СГОшка"),
-        "limit": ("Достигнут лимит токенов", "Отзовите один токен в настройках API и повторите подключение.", SITE, "Повторить подключение"),
-        "expired": ("Запрос подключения истёк", "Откройте плагин и начните вход заново.", SITE, "Повторить подключение"),
-        "failed": ("Журнал не подключился", "СГОшка не смогла завершить подключение к ChatGPT. Попробуйте ещё раз.", SITE, "Повторить подключение"),
-    }
-    title, description, url, action = outcomes.get(request.query.get("status"), outcomes["failed"])
+def connection_page(request, title, description, url, action):
     response = aiohttp_jinja2.render_template("chatgpt_result.html", request, {
         "title": title, "description": description, "url": url, "action": action,
     })
@@ -70,11 +59,34 @@ async def result(request):
     return response
 
 
+@routes.get("/connect/chatgpt/result")
+async def result(request):
+    if request.host not in HOSTS:
+        raise web.HTTPNotFound()
+    outcomes = {
+        "connected": ("Журнал подключён", "Теперь ChatGPT сможет читать данные, которые вы разрешили.", "https://chatgpt.com/", "Открыть ChatGPT"),
+        "cancelled": ("Доступ не выдан", "Вы отменили подключение журнала.", "/connect/chatgpt", "К подключению"),
+        "limit": ("Достигнут лимит токенов", "Отзовите один токен в настройках API и повторите подключение.", "/connect/chatgpt", "Повторить подключение"),
+        "expired": ("Запрос подключения истёк", "Откройте плагин и начните вход заново.", "/connect/chatgpt", "Повторить подключение"),
+        "failed": ("Журнал не подключился", "СГОшка не смогла завершить подключение к ChatGPT. Попробуйте ещё раз.", "/connect/chatgpt", "Повторить подключение"),
+    }
+    return connection_page(request, *outcomes.get(request.query.get("status"), outcomes["failed"]))
+
+
 @routes.get("/connect/chatgpt", allow_head=False)
 async def begin(request):
     state = request.query.get("state", "")
     challenge = request.query.get("code_challenge", "")
-    if request.host not in HOSTS or not PART.fullmatch(state) or not PART.fullmatch(challenge):
+    if request.host not in HOSTS:
+        raise web.HTTPNotFound()
+    if "state" not in request.query and "code_challenge" not in request.query:
+        via = "alt" if request.host == "alt.sgoshka.ru" else "main"
+        return connection_page(
+            request, "Журнал для ChatGPT",
+            "Подключите журнал СГОшки к ChatGPT. Вы сами выберете, что можно читать и как долго.",
+            f"{SITE}/connect?via={via}", "Подключить журнал",
+        )
+    if not PART.fullmatch(state) or not PART.fullmatch(challenge):
         raise web.HTTPBadRequest(text="Откройте подключение из плагина «СГОшка».")
     response = web.HTTPSeeOther("/", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     response.set_cookie(COOKIE, f"{state}.{challenge}", secure=True, httponly=True, samesite="Lax",
