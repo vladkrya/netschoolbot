@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/icon-192.png">
+  <title>{{ title }} · СГОшка</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: light-dark(#eef1f6,#141a22); color: light-dark(#1d2430,#e3e8ef) }
+    main { box-sizing: border-box; width: min(440px,calc(100% - 24px)); padding: 24px; border: 1px solid light-dark(#dde2ea,#2d3748); border-radius: 16px; background: light-dark(#fff,#1e2633) }
+    img { border-radius: 10px }
+    h1 { margin: 12px 0 8px; font-size: 1.4rem; line-height: 1.2 }
+    p { margin: 0 0 20px }
+    a { display: inline-block; padding: 9px 14px; border-radius: 8px; background: #3b5d99; color: #fff; text-decoration: none }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/static/icon-192.png" width="40" height="40" alt="">
+    <h1>{{ title }}</h1>
+    <p>{{ description }}</p>
+    <a href="{{ url }}">{{ action }}</a>
+  </main>
+</body>
+</html>

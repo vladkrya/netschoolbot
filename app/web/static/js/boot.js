@@ -146,31 +146,61 @@ async function ownToken() {
 async function connectChatGPT() {
   const dialog = document.getElementById('chatgpt-consent');
   if (!dialog) return false;
+  const form = dialog.querySelector('form');
   const error = document.getElementById('chatgpt-consent-error');
+  const dateField = document.getElementById('chatgpt-consent-date');
+  const duration = form.elements.namedItem('days');
+  const date = form.elements.namedItem('expires_on');
+  const cancel = form.querySelector('button[value="cancel"]');
+  const submit = form.querySelector('button[type="submit"]');
+  duration.addEventListener('change', () => {
+    const custom = duration.value === 'custom';
+    dateField.hidden = !custom;
+    date.disabled = !custom;
+    date.required = custom;
+  });
+
   return new Promise((resolve) => {
-    dialog.addEventListener('close', async () => {
+    async function send(approve) {
+      if (submit.disabled) return;
+      const body = { approve };
+      if (approve) {
+        body.permissions = new FormData(form).getAll('permissions');
+        if (!body.permissions.length) {
+          error.textContent = 'Выберите хотя бы одно право доступа.';
+          return;
+        }
+        if (date.disabled) body.days = Number(duration.value);
+        else body.expires_on = date.value;
+      }
+      error.textContent = '';
+      submit.disabled = true;
+      cancel.disabled = true;
       try {
         const { data } = await api('/api/account/chatgpt/consent', {
           method: 'POST',
-          body: JSON.stringify({ approve: dialog.returnValue === 'approve' }),
+          body: JSON.stringify(body),
         });
         location.assign(data.url);
       } catch (failure) {
-        error.textContent = failure.message || 'Не удалось подключить журнал.';
-        const dismiss = dialog.querySelector('button[value="cancel"]');
-        dismiss.textContent = 'Закрыть';
-        dismiss.addEventListener('click', (event) => {
-          event.preventDefault();
+        if (!approve) {
+          dialog.close();
           resolve(false);
-          dialog.remove();
-        }, { once: true });
-        dialog.returnValue = '';
-        dialog.showModal();
+          return;
+        }
+        error.textContent = failure.message || 'Не удалось подключить журнал.';
+        submit.disabled = false;
+        cancel.disabled = false;
       }
+    }
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      send(true);
     });
+    cancel.addEventListener('click', () => send(false));
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
-      dialog.close('cancel');
+      send(false);
     });
     dialog.showModal();
   });

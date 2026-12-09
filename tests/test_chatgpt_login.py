@@ -3,6 +3,7 @@ import asyncio
 import base64
 import hashlib
 import secrets
+import time
 
 import pytest
 from urllib.parse import parse_qs, urlsplit
@@ -33,12 +34,20 @@ async def test_chatgpt_consent_requires_session_and_proof(client, token, db, hos
     assert (await client.post(consent, json={"approve": True}, headers=headers | {
         "Origin": "https://example.test",
     })).status == 403
-    response = await client.post(consent, json={"approve": True}, headers=headers)
+    for selection in (
+        {"days": 0, "permissions": []},
+        {"days": 7, "permissions": ["mail"]},
+        {"days": True, "permissions": ["profile"]},
+    ):
+        assert (await client.post(consent, json={"approve": True, **selection}, headers=headers)).status == 400
+    selection = {"days": 7, "permissions": ["profile", "diary"]}
+    response = await client.post(consent, json={"approve": True, **selection}, headers=headers)
     assert response.status == 200
     callback = (await response.json())["data"]["url"]
     assert callback.startswith(SITE + "/oauth/callback?")
     query = parse_qs(urlsplit(callback).query)
     assert query["state"] == [state]
+    assert query["via"] == [host]
     assert await db.fetch_one("SELECT id FROM api_tokens") is None
     code = query["code"][0]
 
@@ -53,4 +62,11 @@ async def test_chatgpt_consent_requires_session_and_proof(client, token, db, hos
     auth = {"Authorization": "Bearer " + (await result.json())["data"]["token"]}
     assert (await client.get(BASE + "/api/v1/profile", headers=auth)).status == 200
     assert (await client.get(BASE + "/api/v1/mail", headers=auth)).status == 403
-    assert len(await db.fetch_all("SELECT id FROM api_tokens")) == 1
+    saved = await db.fetch_all("SELECT expires_at, permissions FROM api_tokens")
+    assert len(saved) == 1
+    assert 0 <= time.time() + 7 * 86400 - saved[0]["expires_at"] < 10
+    assert saved[0]["permissions"] == '["diary", "profile"]'
+    assert (await client.get(BASE + "/api/v1/homework", headers=auth)).status == 403
+    result = await client.get(BASE + "/connect/chatgpt/result?status=failed", headers={"Host": host})
+    assert result.status == 200
+    assert "Журнал не подключился" in await result.text()

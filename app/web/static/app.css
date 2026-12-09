@@ -3543,3 +3543,77 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   from { transform: translateY(0); }
   to { transform: translateY(166px); }
 }
+
+.chatgpt-permission-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--glass-shadow);
+  font: 16px/1.45 system-ui, sans-serif;
+  color-scheme: light dark;
+}
+
+.chatgpt-permission-dialog::backdrop { background: #14264580; }
+.chatgpt-permission-dialog form { display: flex; flex-direction: column; max-height: inherit; margin: 0; }
+.chatgpt-permission-header { display: flex; flex: none; gap: 12px; align-items: center; padding: 18px 20px 14px; }
+.chatgpt-permission-header img { flex: none; border-radius: 10px; }
+.chatgpt-permission-header h2 { margin: 0; font-size: 1.3rem; line-height: 1.2; }
+.chatgpt-permission-header p { margin: 3px 0 0; color: var(--text2); overflow-wrap: anywhere; }
+.chatgpt-permission-fields { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 14px; }
+.chatgpt-permission-fields > p { margin: 0 0 14px; }
+.chatgpt-permission-fields fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.chatgpt-permission-fields legend, .chatgpt-permission-field { padding: 0; font-weight: 650; }
+.chatgpt-permission { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; cursor: pointer; }
+.chatgpt-permission input { flex: none; margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--head); }
+.chatgpt-permission strong { display: block; font-size: .94rem; font-weight: 600; }
+.chatgpt-permission small { display: block; color: var(--text2); font-size: .825rem; }
+.chatgpt-permission-field { display: grid; gap: 5px; margin: 12px 0; }
+.chatgpt-permission-field[hidden] { display: none; }
+.chatgpt-permission-field :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 400;
+}
+.chatgpt-permission-fields .chatgpt-permission-note { margin: 0; color: var(--text2); font-size: .825rem; }
+.chatgpt-permission-fields .chatgpt-permission-error { margin: 10px 0 0; color: var(--g2); }
+.chatgpt-permission-error:empty { display: none; }
+.chatgpt-permission-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+.chatgpt-permission-actions button {
+  min-height: 42px;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.chatgpt-permission-actions .chatgpt-permission-primary { background: var(--head-2); border-color: var(--head-2); color: white; }
+.chatgpt-permission-dialog :focus-visible { outline: 2px solid var(--link-text); outline-offset: 2px; }
+.chatgpt-permission-actions button:disabled { opacity: .65; cursor: progress; }
+@media (max-width: 360px) {
+  .chatgpt-permission-header, .chatgpt-permission-fields, .chatgpt-permission-actions { padding-right: 14px; padding-left: 14px; }
+}

@@ -3,23 +3,32 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import re
 import secrets
 import time
 from urllib.parse import urlencode
 
+import aiohttp_jinja2
 from aiohttp import web
 
 from ..access import blocked
 from .api.base import context, current_user, json_error
-from .public_api import digest, issue_token
+from .public_api import digest, issue_token, token_expiry
 
 SITE = "https://sgoshka-school-journal.beadedgazelle2.chatgpt.site"
 HOSTS = {"sgoshka.ru", "alt.sgoshka.ru"}
 COOKIE = "__Host-ns-chatgpt"
 PART = re.compile(r"[A-Za-z0-9_-]{43}")
-PERMISSIONS = ["diary", "history", "homework", "marks", "profile", "school"]
-TOKEN_DAYS = 90
+PERMISSIONS = {
+    "diary": ("Дневник и расписание", "Уроки, время занятий и задания в дневнике"),
+    "marks": ("Оценки", "Текущие и итоговые оценки, средние баллы"),
+    "homework": ("Домашние задания", "Список заданий и отметки о выполнении"),
+    "profile": ("Профиль и ученики", "Имя, школа и выбор ученика в чате"),
+    "history": ("История оценок", "Изменения и удаление оценок"),
+    "school": ("Школьные сведения", "Объявления, звонки и каникулы"),
+}
+DEFAULT_PERMISSIONS = {"diary", "marks", "homework", "profile"}
 routes = web.RouteTableDef()
 
 
@@ -40,6 +49,25 @@ async def available(request):
     if request.host not in HOSTS:
         raise web.HTTPNotFound()
     return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
+
+@routes.get("/connect/chatgpt/result")
+async def result(request):
+    if request.host not in HOSTS:
+        raise web.HTTPNotFound()
+    outcomes = {
+        "connected": ("Журнал подключён", "Теперь ChatGPT сможет читать данные, которые вы разрешили.", "https://chatgpt.com/", "Открыть ChatGPT"),
+        "cancelled": ("Доступ не выдан", "Вы отменили подключение журнала.", SITE, "К плагину СГОшка"),
+        "limit": ("Достигнут лимит токенов", "Отзовите один токен в настройках API и повторите подключение.", SITE, "Повторить подключение"),
+        "expired": ("Запрос подключения истёк", "Откройте плагин и начните вход заново.", SITE, "Повторить подключение"),
+        "failed": ("Журнал не подключился", "СГОшка не смогла завершить подключение к ChatGPT. Попробуйте ещё раз.", SITE, "Повторить подключение"),
+    }
+    title, description, url, action = outcomes.get(request.query.get("status"), outcomes["failed"])
+    response = aiohttp_jinja2.render_template("chatgpt_result.html", request, {
+        "title": title, "description": description, "url": url, "action": action,
+    })
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @routes.get("/connect/chatgpt", allow_head=False)
@@ -66,20 +94,30 @@ async def consent(request):
     state, challenge = flow
     if approved:
         app, user = context(request), current_user(request)
-        code = secrets.token_urlsafe(32)
+        permissions = body.get("permissions")
+        if (not isinstance(permissions, list) or not permissions
+                or any(not isinstance(key, str) or key not in PERMISSIONS for key in permissions)):
+            return json_error("Выберите хотя бы одно доступное право.")
+        if "days" not in body and "expires_on" not in body:
+            return json_error("Выберите срок доступа.")
         now = int(time.time())
+        try:
+            expires = token_expiry(body, user.tz, now)
+        except (ValueError, TypeError, OverflowError):
+            return json_error("Выберите срок доступа или укажите действительную дату окончания.")
+        code = secrets.token_urlsafe(32)
         async with app.db.transaction() as db:
             await db.execute("DELETE FROM chatgpt_grants WHERE expires_at <= ?", (now - 900,))
             async with db.execute(
-                "INSERT INTO chatgpt_grants (code_hash, state, challenge, owner_id, expires_at) "
-                "VALUES (?, ?, ?, ?, ?) ON CONFLICT(state) DO NOTHING",
-                (digest(code), state, challenge, user.telegram_id, now + 120),
+                "INSERT INTO chatgpt_grants (code_hash, state, challenge, owner_id, expires_at, permissions, token_expires_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(state) DO NOTHING",
+                (digest(code), state, challenge, user.telegram_id, now + 120, json.dumps(sorted(set(permissions))), expires),
             ) as cursor:
                 if cursor.rowcount != 1:
                     return json_error("Это подключение уже подтверждено. Начните вход заново.", status=409)
-        url = callback(state=state, code=code)
+        url = callback(state=state, code=code, via=request.host)
     else:
-        url = callback(state=state, error="access_denied")
+        url = callback(state=state, error="access_denied", via=request.host)
     response = web.json_response({"ok": True, "data": {"url": url}}, headers={"Cache-Control": "no-store"})
     response.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Lax", path="/")
     return response
@@ -116,12 +154,16 @@ async def exchange(request):
         return json_error("Подключение недоступно для этого аккаунта.", status=403)
     async with app.db.transaction() as db:
         async with db.execute(
-            "UPDATE chatgpt_grants SET used = 1 WHERE code_hash = ? AND challenge = ? AND expires_at > ? AND used = 0 RETURNING owner_id", key,
+            "UPDATE chatgpt_grants SET used = 1 WHERE code_hash = ? AND challenge = ? AND expires_at > ? AND used = 0 RETURNING permissions, token_expires_at", key,
         ) as cursor:
-            if await cursor.fetchone() is None:
-                return json_error("Код подключения истёк или уже использован.", status=401)
-        token = await issue_token(db, owner, number, "ChatGPT · СГОшка", "diary", PERMISSIONS,
-                                  now, now + TOKEN_DAYS * 86400)
+            approved = await cursor.fetchone()
+        if approved is None:
+            return json_error("Код подключения истёк или уже использован.", status=401)
+        if approved["permissions"] is None:
+            return json_error("Подтвердите новый запрос, чтобы выбрать срок и права доступа.", status=409)
+        permissions = json.loads(approved["permissions"])
+        token = await issue_token(db, owner, number, "ChatGPT · СГОшка", "diary", permissions,
+                                  now, approved["token_expires_at"])
     if token is None:
         return json_error("Достигнут лимит в 20 токенов. Отзовите один в настройках API.", status=409)
     return web.json_response({"ok": True, "data": {"token": token}}, headers={"Cache-Control": "no-store"})

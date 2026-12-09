@@ -125,21 +125,7 @@ async def create_token(request):
         scope = 'status' if permissions == ['status'] else 'diary'
         if not isinstance(name, str) or not 1 <= len(name) <= 80:
             raise ValueError
-        if 'expires_on' in body:
-            # Дата включительно, до полуночи следующего дня в поясе аккаунта.
-            if 'days' in body or not isinstance(body['expires_on'], str):
-                raise ValueError
-            end = dt.date.fromisoformat(body['expires_on'])
-            if end.isoformat() != body['expires_on']:
-                raise ValueError
-            expires = int(dt.datetime.combine(end + dt.timedelta(days=1), dt.time(), tzinfo=user.tz).timestamp())
-            if expires <= now:
-                raise ValueError
-        else:
-            days = body.get('days', 90)
-            if type(days) is not int or not 0 <= days <= 365:
-                raise ValueError
-            expires = now + days * 86400 if days else 0
+        expires = token_expiry(body, user.tz, now)
     except (ValueError, AttributeError, TypeError, OverflowError):
         return json_error('Укажите название до 80 символов и срок: 1–365 дней, 0 для бессрочного токена или дату окончания YYYY-MM-DD не в прошлом')
     number = await app.accounts.number(owner)
@@ -150,6 +136,26 @@ async def create_token(request):
     if token is None:
         return json_error('Не больше 20 действующих токенов', status=409)
     return web.json_response({'ok': True, 'data': {'token': token, 'items': await token_items(app, owner)}}, status=201)
+
+
+def token_expiry(body, timezone, now):
+    """Срок действия токена интеграции, 0 означает бессрочный доступ."""
+    if 'expires_on' in body:
+        # Дата включительно, до полуночи следующего дня в поясе аккаунта.
+        if 'days' in body or not isinstance(body['expires_on'], str):
+            raise ValueError
+        end = dt.date.fromisoformat(body['expires_on'])
+        if end.isoformat() != body['expires_on']:
+            raise ValueError
+        expires = int(dt.datetime.combine(end + dt.timedelta(days=1), dt.time(), tzinfo=timezone).timestamp())
+        if expires <= now:
+            raise ValueError
+    else:
+        days = body.get('days', 90)
+        if type(days) is not int or not 0 <= days <= 365:
+            raise ValueError
+        expires = now + days * 86400 if days else 0
+    return expires
 
 
 async def issue_token(db, owner, number, name, scope, permissions, now, expires):

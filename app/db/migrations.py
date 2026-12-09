@@ -1169,6 +1169,11 @@ MIGRATIONS: list[str] = [
     );
     """,
 
+    """
+    ALTER TABLE chatgpt_grants ADD COLUMN permissions TEXT;
+    ALTER TABLE chatgpt_grants ADD COLUMN token_expires_at INTEGER;
+    """,
+
 ]
 
 

@@ -333,13 +333,48 @@
 </div>
 
 {% if chatgpt_consent %}
-<dialog id="chatgpt-consent" aria-labelledby="chatgpt-consent-title">
-  <h2 id="chatgpt-consent-title">Подключить журнал к ChatGPT?</h2>
-  <p>Плагин «СГОшка» сможет читать профиль, дневник, оценки, задания и школьные сведения. Доступ действует 90 дней. Его можно отозвать в настройках API.</p>
-  <p id="chatgpt-consent-error" role="alert"></p>
-  <form method="dialog">
-    <button value="cancel">Отмена</button>
-    <button value="approve">Разрешить доступ</button>
+<dialog class="chatgpt-permission-dialog" id="chatgpt-consent"
+        aria-labelledby="chatgpt-consent-title" aria-describedby="chatgpt-consent-intro">
+  <form>
+    <header class="chatgpt-permission-header">
+      <img src="{{ base }}/static/v{{ version }}/icon-192.png" width="40" height="40" alt="">
+      <div>
+        <h2 id="chatgpt-consent-title">Доступ для ChatGPT</h2>
+        {% if chatgpt_account %}<p>{{ chatgpt_account }}</p>{% endif %}
+      </div>
+    </header>
+    <div class="chatgpt-permission-fields">
+      <p id="chatgpt-consent-intro">Разрешите ChatGPT читать выбранные данные из СГОшки.</p>
+      <fieldset>
+        <legend>Права доступа</legend>
+        {% for key, (title, description) in chatgpt_permissions.items() %}
+        <label class="chatgpt-permission">
+          <input type="checkbox" name="permissions" value="{{ key }}"{% if key in chatgpt_default_permissions %} checked{% endif %}>
+          <span><strong>{{ title }}</strong><small>{{ description }}</small></span>
+        </label>
+        {% endfor %}
+      </fieldset>
+      <label class="chatgpt-permission-field">Срок доступа
+        <select name="days">
+          <option value="1">1 день</option>
+          <option value="7">7 дней</option>
+          <option value="30">30 дней</option>
+          <option value="90" selected>90 дней</option>
+          <option value="365">1 год</option>
+          <option value="custom">Своя дата</option>
+          <option value="0">Бессрочно</option>
+        </select>
+      </label>
+      <label class="chatgpt-permission-field" id="chatgpt-consent-date" hidden>Действует по дату включительно
+        <input type="date" name="expires_on" disabled>
+      </label>
+      <p class="chatgpt-permission-note">Доступ можно отозвать в СГОшке в разделе «Настройки → API и интеграции».</p>
+      <p id="chatgpt-consent-error" class="chatgpt-permission-error" role="alert"></p>
+    </div>
+    <footer class="chatgpt-permission-actions">
+      <button type="button" value="cancel">Отмена</button>
+      <button type="submit" class="chatgpt-permission-primary">Разрешить доступ</button>
+    </footer>
   </form>
 </dialog>
 {% endif %}
