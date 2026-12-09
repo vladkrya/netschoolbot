@@ -1,4 +1,4 @@
-"""Подключение приватного плагина ChatGPT к аккаунту Сгошки."""
+"""Подключение приватного плагина ChatGPT к аккаунту СГОшки."""
 from __future__ import annotations
 
 import base64
@@ -15,7 +15,7 @@ from .api.base import context, current_user, json_error
 from .public_api import digest, issue_token
 
 SITE = "https://sgoshka-school-journal.beadedgazelle2.chatgpt.site"
-ORIGIN = "https://sgoshka.ru"
+HOSTS = {"sgoshka.ru", "alt.sgoshka.ru"}
 COOKIE = "__Host-ns-chatgpt"
 PART = re.compile(r"[A-Za-z0-9_-]{43}")
 PERMISSIONS = ["diary", "history", "homework", "marks", "profile", "school"]
@@ -26,7 +26,7 @@ routes = web.RouteTableDef()
 def pending(request):
     value = request.cookies.get(COOKIE, "")
     fields = value.split(".")
-    if request.host == "sgoshka.ru" and len(fields) == 2 and all(PART.fullmatch(field) for field in fields):
+    if request.host in HOSTS and len(fields) == 2 and all(PART.fullmatch(field) for field in fields):
         return fields
     return None
 
@@ -35,12 +35,19 @@ def callback(**params):
     return SITE + "/oauth/callback?" + urlencode(params)
 
 
+@routes.head("/connect/chatgpt")
+async def available(request):
+    if request.host not in HOSTS:
+        raise web.HTTPNotFound()
+    return web.Response(status=204, headers={"Cache-Control": "no-store"})
+
+
 @routes.get("/connect/chatgpt", allow_head=False)
 async def begin(request):
     state = request.query.get("state", "")
     challenge = request.query.get("code_challenge", "")
-    if request.host != "sgoshka.ru" or not PART.fullmatch(state) or not PART.fullmatch(challenge):
-        raise web.HTTPBadRequest(text="Откройте подключение из плагина «Сгошка».")
+    if request.host not in HOSTS or not PART.fullmatch(state) or not PART.fullmatch(challenge):
+        raise web.HTTPBadRequest(text="Откройте подключение из плагина «СГОшка».")
     response = web.HTTPSeeOther("/", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     response.set_cookie(COOKIE, f"{state}.{challenge}", secure=True, httponly=True, samesite="Lax",
                         max_age=900, path="/")
@@ -50,8 +57,8 @@ async def begin(request):
 @routes.post("/api/account/chatgpt/consent")
 async def consent(request):
     flow = pending(request)
-    if flow is None or request.headers.get("Origin") != ORIGIN:
-        return json_error("Откройте подключение заново из плагина «Сгошка».", status=403)
+    if flow is None or request.headers.get("Origin") != f"https://{request.host}":
+        return json_error("Откройте подключение заново из плагина «СГОшка».", status=403)
     body = await read_object(request)
     approved = body.get("approve")
     if type(approved) is not bool:
@@ -88,7 +95,7 @@ async def read_object(request):
 
 @routes.post("/connect/chatgpt/token")
 async def exchange(request):
-    if request.host != "sgoshka.ru" or request.content_type != "application/json":
+    if request.host not in HOSTS or request.content_type != "application/json":
         return json_error("Недопустимый запрос.")
     body = await read_object(request)
     code, verifier = body.get("code"), body.get("code_verifier")
@@ -113,7 +120,7 @@ async def exchange(request):
         ) as cursor:
             if await cursor.fetchone() is None:
                 return json_error("Код подключения истёк или уже использован.", status=401)
-        token = await issue_token(db, owner, number, "ChatGPT · Сгошка", "diary", PERMISSIONS,
+        token = await issue_token(db, owner, number, "ChatGPT · СГОшка", "diary", PERMISSIONS,
                                   now, now + TOKEN_DAYS * 86400)
     if token is None:
         return json_error("Достигнут лимит в 20 токенов. Отзовите один в настройках API.", status=409)

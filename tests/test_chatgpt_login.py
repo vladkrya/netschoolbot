@@ -3,17 +3,21 @@ import asyncio
 import base64
 import hashlib
 import secrets
+
+import pytest
 from urllib.parse import parse_qs, urlsplit
 
-from app.web.chatgpt_login import COOKIE, ORIGIN, SITE
+from app.web.chatgpt_login import COOKIE, SITE
 from tests.test_web import BASE, app_context, client, token  # noqa: F401
 
 
-async def test_chatgpt_consent_requires_session_and_proof(client, token, db):
+@pytest.mark.parametrize("host", ["sgoshka.ru", "alt.sgoshka.ru"])
+async def test_chatgpt_consent_requires_session_and_proof(client, token, db, host):
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(32)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-    headers = {"Host": "sgoshka.ru"}
+    headers = {"Host": host}
+    assert (await client.head(BASE + "/connect/chatgpt", headers=headers)).status == 204
     begin = await client.get(
         BASE + "/connect/chatgpt", headers=headers, allow_redirects=False,
         params={"state": state, "code_challenge": challenge, "redirect_uri": "https://example.test/"},
@@ -22,7 +26,7 @@ async def test_chatgpt_consent_requires_session_and_proof(client, token, db):
     assert begin.headers["Location"] == "/"
     cookie = begin.cookies[COOKIE]
     assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "Lax"
-    headers |= {"Cookie": f"{COOKIE}={cookie.value}", "Origin": ORIGIN}
+    headers |= {"Cookie": f"{COOKIE}={cookie.value}", "Origin": f"https://{host}"}
     consent = BASE + "/api/account/chatgpt/consent"
     assert (await client.post(consent, json={"approve": True}, headers=headers)).status == 401
     headers["X-Netschool-Token"] = token
@@ -39,7 +43,7 @@ async def test_chatgpt_consent_requires_session_and_proof(client, token, db):
     code = query["code"][0]
 
     async def exchange(proof):
-        return await client.post(BASE + "/connect/chatgpt/token", headers={"Host": "sgoshka.ru"},
+        return await client.post(BASE + "/connect/chatgpt/token", headers={"Host": host},
                                  json={"code": code, "code_verifier": proof})
 
     assert (await exchange(secrets.token_urlsafe(32))).status == 401
