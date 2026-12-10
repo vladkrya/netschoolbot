@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 from contextvars import ContextVar
+from copy import copy
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -228,6 +229,44 @@ def _patch_samara_route() -> None:
     NetSchool.login_via_gosuslugi_qr = routed(NetSchool.login_via_gosuslugi_qr)
 
 
+def _patch_samara_session() -> None:
+    from netschoolpy import NetSchool
+
+    original = NetSchool._esia_finalize_login_sgo
+
+    @wraps(original)
+    async def finalize(self, esia_client, sgo_origin, *args, **kwargs):
+        host = urlsplit(sgo_origin).hostname
+        if host != "asurso.ru":
+            return await original(self, esia_client, sgo_origin, *args, **kwargs)
+
+        school_http = self._http
+        school_get = school_http.get
+
+        async def first_school_get(path, *get_args, **get_kwargs):
+            # К этому шагу IDP уже установил cookies, а netschoolpy перенёс
+            # только cookies с «sgo» в домене и вспомогательные без домена.
+            del school_http.get
+            jar = school_http.client.cookies.jar
+            for cookie in list(jar):
+                if not cookie.domain:
+                    jar.clear(cookie.domain, cookie.path, cookie.name)
+            for cookie in esia_client.cookies.jar:
+                if cookie.domain.lstrip(".").lower() == host:
+                    jar.set_cookie(copy(cookie))
+            return await school_get(path, *get_args, **get_kwargs)
+
+        school_http.get = first_school_get
+        try:
+            return await original(self, esia_client, sgo_origin, *args, **kwargs)
+        finally:
+            # При отказе IDP первый запрос к дневнику не выполняется.
+            if school_http.get is first_school_get:
+                del school_http.get
+
+    NetSchool._esia_finalize_login_sgo = finalize
+
+
 def apply(*, samara_proxy: str | None = None) -> None:
     """Применить правки. Безопасно вызывать несколько раз."""
     global _applied, _samara_proxy
@@ -240,6 +279,7 @@ def apply(*, samara_proxy: str | None = None) -> None:
         _patch_max_quiz()
         _patch_myschool_mfa_paths()
         _patch_samara_route()
+        _patch_samara_session()
     except (ImportError, AttributeError) as exc:
         logger.warning("Не удалось пропатчить ЕСИА-вход netschoolpy: %s", exc)
         return

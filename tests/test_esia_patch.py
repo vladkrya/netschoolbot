@@ -162,3 +162,53 @@ async def test_samara_esia_routes_only_regional_hosts(monkeypatch, method, host)
         ("esia.gosuslugi.ru", None),
         ("asurso.ru", None),
     ]
+
+
+async def test_samara_keeps_school_cookie_through_esia_session_handoff(monkeypatch):
+    from netschoolpy import NetSchool
+
+    origin = "https://asurso.ru"
+    school = NetSchool(origin)
+    regional = school._http
+    initial_requests = []
+
+    def esia_response(request):
+        if request.url.path.endswith("/account-info"):
+            return httpx.Response(200, json={"users": [{"id": 123}]})
+        if request.url.path.endswith("/auth/login"):
+            return httpx.Response(200, json={"at": "school-token"}, headers={
+                "Set-Cookie": "SchoolSession=school-cookie; Domain=asurso.ru; Path=/webapi; Secure; HttpOnly",
+            })
+        return httpx.Response(200)
+
+    def diary_response(request):
+        initial_requests.append(request)
+        if request.headers.get("cookie") != "SchoolSession=school-cookie":
+            return httpx.Response(401)
+        return httpx.Response(200, json={})
+
+    async def finish_login(**kwargs):
+        pass
+
+    await regional.client.aclose()
+    async with (
+        httpx.AsyncClient(base_url=f"{origin}/webapi/", transport=httpx.MockTransport(diary_response)) as diary_client,
+        httpx.AsyncClient(transport=httpx.MockTransport(esia_response)) as esia_client,
+    ):
+        monkeypatch.setattr(regional, "_client", diary_client)
+        monkeypatch.setattr(school, "_init_students", lambda data: None)
+        monkeypatch.setattr(school, "_finish_login", finish_login)
+        monkeypatch.setattr(school, "_start_keepalive", lambda: None)
+        esia_client.cookies.set("ESIA_SESSION", "esia-only", domain="esia.gosuslugi.ru")
+        esia_client.cookies.set("ESIA_HELPER", "not-domain-scoped")
+        esia_client.cookies.set("GATEWAY", "gateway-only", domain="esiagw.asurso.ru")
+
+        await school._esia_finalize_login_sgo(esia_client, origin, "login-state", None)
+
+        assert len(initial_requests) == 1
+        assert initial_requests[0].headers["at"] == "school-token"
+        assert json.loads(school.export_session())["cookies"] == {"SchoolSession": "school-cookie"}
+        cookie, = list(diary_client.cookies.jar)
+        assert cookie.domain.lstrip(".") == "asurso.ru"
+        assert cookie.path == "/webapi" and cookie.secure
+        assert "get" not in vars(regional)
