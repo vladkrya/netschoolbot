@@ -189,7 +189,10 @@ class TelegramNotifier:
                 InlineKeyboardButton(text="🔑 Войти заново", callback_data="relogin:start"),
                 InlineKeyboardButton(text="Продолжить так", callback_data="relogin:keep"),
             ]])
-        text = f"⚠️ {formatting.esc(error.user_message.removesuffix(' Войти заново: /login'))}"
+        message = error.user_message
+        if error.reason is not Reason.CREDENTIALS:
+            message = message.removesuffix(" Войти заново: /login")
+        text = f"⚠️ {formatting.esc(message)}"
         if error.reason is Reason.SERVER_UNAVAILABLE:
             # Watcher шлёт это, только если сервер молчит дольше часа.
             where = "«Моей школы»" if user.api_mode is ApiMode.MYSCHOOL else "«Сетевого города»"

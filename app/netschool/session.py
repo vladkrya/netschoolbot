@@ -26,11 +26,12 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Any
+from weakref import WeakValueDictionary
 
-from ..db.repositories import SessionRepository
+from ..db.repositories import SessionRepository, UserRepository
 from ..domain.models import ApiMode, LoginType, User
 from ..settings import NetSchoolSettings
-from .errors import NetSchoolError, Reason, classify, wrap
+from .errors import CREDENTIALS_MESSAGE, NetSchoolError, Reason, classify, wrap
 
 logger = logging.getLogger("netschoolbot.netschool")
 
@@ -54,12 +55,15 @@ class SessionPool:
         settings: NetSchoolSettings,
         sessions: SessionRepository,
         *,
+        users: UserRepository | None = None,
         client_factory: Callable[[str, str | None], Any] | None = None,
         mobile_factory: Callable[[str, str | None, str], Any] | None = None,
         myschool_factory: Callable[[str | None], Any] | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = sessions
+        self._users = users
+        self._password_locks: WeakValueDictionary[int, asyncio.Lock] = WeakValueDictionary()
         self._entries: dict[int, _Entry] = {}
         self._teacher_entries: dict[int, _Entry] = {}
         # Блокировка на сам словарь: создание записи должно быть атомарным,
@@ -129,7 +133,7 @@ class SessionPool:
         client = self._new_client(web_user, ApiMode.WEB)
         client._prefer_teacher_role = True
         try:
-            await client.login(user.credentials.login, user.credentials.password, user.school.name)
+            await self._login(web_user, client)
             entry.client = client
             return client
         except BaseException as exc:
@@ -485,15 +489,27 @@ class SessionPool:
             )
         if not user.credentials.can_relogin:
             raise NetSchoolError(Reason.AUTH, "Не удалось восстановить вход в «Сетевой город». Для повторного входа используйте /login")
-        try:
-            await client.login(
-                user.credentials.login,
-                user.credentials.password,
-                user.school.name,
-            )
-        except Exception as exc:
-            raise wrap(exc, context=f"вход {user.telegram_id}",
-                       myschool=user.api_mode is ApiMode.MYSCHOOL) from exc
+        # Почта, дневник и учительский журнал могут использовать разные клиенты.
+        lock = self._password_locks.setdefault(user.telegram_id, asyncio.Lock())
+        async with lock:
+            if self._users is not None:
+                rejected = await self._users.saved_password_rejected(user)
+                if rejected:
+                    raise NetSchoolError(Reason.CREDENTIALS, CREDENTIALS_MESSAGE)
+                if rejected is None:
+                    raise NetSchoolError(Reason.UNKNOWN, "Данные входа изменились. Обновите дневник.")
+            try:
+                await client.login(
+                    user.credentials.login,
+                    user.credentials.password,
+                    user.school.name,
+                )
+            except Exception as exc:
+                error = wrap(exc, context=f"вход {user.telegram_id}",
+                             myschool=user.api_mode is ApiMode.MYSCHOOL)
+                if self._users is not None and error.reason is Reason.CREDENTIALS:
+                    await self._users.reject_saved_password(user)
+                raise error from exc
 
     async def _check(self, client: Any) -> bool | None:
         """Принимает ли сервер сессию: True — да, False — нет, None — сервер

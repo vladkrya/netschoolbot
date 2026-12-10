@@ -130,6 +130,7 @@ class TestLoginErrorClasses:
         from netschoolpy import exceptions as ns
 
         assert wrap(ns.LoginRejected("Нет доступа")).user_message.endswith("Нет доступа")
+        assert classify(ns.LoginRejected("Неверный пароль")) is Reason.CREDENTIALS
 
 
 

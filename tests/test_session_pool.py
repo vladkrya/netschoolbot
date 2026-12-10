@@ -635,3 +635,43 @@ async def test_expired_mobile_token_is_dropped_and_password_login_follows(pool, 
     async with pool.acquire(user) as client:
         assert client.logins == 1
     assert await sessions.load(1) == '{"cookies": "abc"}'
+
+
+async def test_rejected_password_is_blocked_across_clients_and_restarts(users, sessions):
+    from dataclasses import replace
+
+    from netschoolpy.exceptions import InvalidCredentials
+
+    attempted_passwords = []
+
+    class PasswordClient(FakeClient):
+        async def login(self, login, password, school):
+            attempted_passwords.append(password)
+            if password == "secret":
+                raise InvalidCredentials("Неверный пароль")
+            await super().login(login, password, school)
+
+    def new_pool():
+        return SessionPool(SETTINGS, sessions, users=users, client_factory=PasswordClient)
+
+    user = await users.save(make_user())
+    pool = new_pool()
+
+    async def acquire(pool, user, *, teacher=False):
+        context = pool.acquire_teacher(user) if teacher else pool.acquire(user)
+        with pytest.raises(NetSchoolError) as error:
+            async with context:
+                pytest.fail("Вход с отклонённым паролем")
+        assert error.value.reason is Reason.CREDENTIALS
+
+    await asyncio.gather(acquire(pool, user), acquire(pool, user, teacher=True))
+    await users.save(replace(user, check_interval=600))
+    restarted = new_pool()
+    await acquire(restarted, await users.get(user.telegram_id))
+    assert attempted_passwords == ["secret"]
+
+    updated = replace(user, credentials=replace(user.credentials, password="new password"))
+    saved = await users.save(updated, login_verified=True)
+    async with restarted.acquire(saved):
+        pass
+    assert attempted_passwords == ["secret", "new password"]

@@ -199,6 +199,7 @@ async def finish_login(app: AppContext, user: User, payload: str | None, *,
             user = replace(user, api_mode=ApiMode.MOBILE, selected_student_id=None)
         else:
             mobile_ready = True  # веб-сессии, которую надо менять на токен, нет
+    await app.watchers.stop(user.telegram_id)
     if payload:
         await app.sessions.save(user.telegram_id, payload)
     known = await _known_diary(app, user.telegram_id)
@@ -206,7 +207,7 @@ async def finish_login(app: AppContext, user: User, payload: str | None, *,
     # (sync_students оставит его, только если он есть в этом аккаунте).
     if known and user.selected_student_id is None and _same_school(known[0], user.school.url):
         user = replace(user, selected_student_id=known[1])
-    saved = await app.users.save(replace(user, enabled=True))
+    saved = await app.users.save(replace(user, enabled=True), login_verified=True)
     saved, api_note = (saved, "") if mobile_ready else await settle_api_mode(app, saved)
     try:
         saved = await app.diary.sync_students(saved)

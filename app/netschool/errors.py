@@ -82,9 +82,11 @@ _SERVER_MARKERS = (
 _ESIA_MARKERS = ("esia", "gosuslugi", "госуслуг")
 _RATE_MARKERS = ("429", "too many requests")
 
+CREDENTIALS_MESSAGE = "«Сетевой город» не принял логин или пароль — возможно, их сменили. Войти заново: /login"
+
 _USER_MESSAGES = {
     Reason.AUTH: "Вход в «Сетевой город» истёк, а повторить его без вас нельзя. Войти заново: /login",
-    Reason.CREDENTIALS: "«Сетевой город» не принял логин или пароль — возможно, их сменили. Войти заново: /login",
+    Reason.CREDENTIALS: CREDENTIALS_MESSAGE,
     Reason.SERVER_UNAVAILABLE: (
         "Сервер «Сетевого города» недоступен. Попробуем подключиться позже — ничего делать не нужно."
     ),
@@ -162,6 +164,14 @@ def _classify_by_type(exc: BaseException) -> Reason | None:
         return Reason.ESIA
     if isinstance(exc, ns.ServerUnavailable):
         return Reason.SERVER_UNAVAILABLE
+    if isinstance(exc, ns.LoginRejected):
+        message = str(exc).casefold()
+        if any(marker in message for marker in (
+            "неверный пароль", "неправильный пароль", "пароль неверен", "пароль введён неверно",
+            "неверный логин или пароль", "неправильный логин или пароль",
+            "invalid password", "incorrect password", "wrong password", "invalid credentials",
+        )):
+            return Reason.CREDENTIALS
     return None
 
 

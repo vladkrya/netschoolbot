@@ -30,7 +30,7 @@ from ..domain.periods import Quarter, class_average_period, current_period, peri
 from ..domain.vacations import on_vacation, vacations
 from ..domain.records import AbsenceRecord, DiaryDay, HomeworkRecord, MarkEvent, RecentEvents
 from .outage import OutageMonitor
-from ..netschool.errors import NetSchoolError, Reason
+from ..netschool.errors import CREDENTIALS_MESSAGE, NetSchoolError, Reason
 from ..netschool.mapping import absences_from_days, is_placeholder_name
 from ..netschool.service import DEFAULT_WEEKS_BACK, DEFAULT_WEEKS_FORWARD, DiaryService, TokenState, msk_today
 from .diff import confirm_deletions, diff_homework, diff_marks
@@ -242,18 +242,10 @@ class UserWatcher:
             logger.info("Проверка для %s больше не нужна", self._user_id)
             return float(MAX_BACKOFF)
 
-        # Почта не связана с лентой оценок и проверяется даже при её неизменности.
-        # В «Моей школе» почты нет: спрашивать её значит каждый раз получать отказ.
-        if user.api_mode is not ApiMode.MYSCHOOL:
-            try:
-                messages = await self._diary.fetch_mail(user, limit=50)
-                await self._state.save_mail_check(user.telegram_id, messages, notify=user.notifications.mail)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("Проверка почты %s не завершилась: %s", user.telegram_id, exc)
-
         try:
+            if user.credentials.can_relogin and await self._users.saved_password_rejected(user):
+                raise NetSchoolError(Reason.CREDENTIALS, CREDENTIALS_MESSAGE)
+            await self._check_mail(user)
             async with self._diary_lock:
                 await self._check(user)
             await self._check_children(user)
@@ -292,6 +284,19 @@ class UserWatcher:
             await self._outages.record(user.school.url, ok=True)
         await self._record_status(ok=True, delay=float(user.check_interval))
         return float(user.check_interval)
+
+    async def _check_mail(self, user: User) -> None:
+        # Почта не связана с лентой оценок и проверяется даже при её неизменности.
+        # В «Моей школе» почты нет: спрашивать её значит каждый раз получать отказ.
+        if user.api_mode is ApiMode.MYSCHOOL:
+            return
+        try:
+            messages = await self._diary.fetch_mail(user, limit=50)
+            await self._state.save_mail_check(user.telegram_id, messages, notify=user.notifications.mail)
+        except Exception as exc:
+            if isinstance(exc, NetSchoolError) and exc.reason is Reason.CREDENTIALS:
+                raise
+            logger.warning("Проверка почты %s не завершилась: %s", user.telegram_id, exc)
 
     async def _check(self, user: User) -> None:
         user = await self._refresh_student_if_needed(user)
@@ -1142,9 +1147,11 @@ class UserWatcher:
         if should_notify and await self._state.claim_error_notice(user.telegram_id, error.reason.value):
             try:
                 await self._notifier.send_error(user, error)
-            except BaseException:
+            except (Exception, asyncio.CancelledError) as exc:
                 await self._state.release_error_notice(user.telegram_id, error.reason.value)
-                raise
+                if error.reason is not Reason.CREDENTIALS or isinstance(exc, asyncio.CancelledError):
+                    raise
+                logger.warning("Не удалось отправить просьбу войти заново для %s: %s", user.telegram_id, exc)
 
         if error.reason.needs_relogin:
             # Без участия человека дальше двигаться некуда.

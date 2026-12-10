@@ -1179,6 +1179,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE api_tokens ADD COLUMN mcp_audience INTEGER NOT NULL DEFAULT 0;
     """,
 
+    """
+    ALTER TABLE users ADD COLUMN password_rejected INTEGER NOT NULL DEFAULT 0;
+    """,
+
 ]
 
 

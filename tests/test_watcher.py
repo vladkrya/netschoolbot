@@ -1403,3 +1403,28 @@ class TestClassAverageSnapshots:
         diary.class_averages = {"Алгебра": 4.1}
         await self.make_watcher(users, marks, diary, notifier, [0.0]).run_once()
         assert ("*", "q1") not in diary.stats_calls and await self.history(marks) == []
+
+
+async def test_bad_password_in_mail_stops_checks_and_prompts_once(users, marks, watcher, diary, notifier):
+    user = await users.save(make_user())
+    error = NetSchoolError(Reason.CREDENTIALS, "Неверный пароль. Войти заново: /login")
+    mail_checks = 0
+
+    async def mail(user, limit=20):
+        nonlocal mail_checks
+        mail_checks += 1
+        await users.reject_saved_password(user)
+        raise error
+
+    diary.fetch_mail = mail
+    await watcher.run_once()
+    restarted = UserWatcher(1, users=users, state=marks, diary=diary, notifier=notifier)
+    await restarted.run_once()
+    assert mail_checks == 1
+    assert diary.recent_event_calls == 0
+    assert len(notifier.errors) == 1
+
+    await users.save(user, login_verified=True)
+    await restarted.run_once()
+    assert mail_checks == 2
+    assert len(notifier.errors) == 2

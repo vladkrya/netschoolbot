@@ -137,7 +137,7 @@ class UserRepository:
         rows = await self._db.fetch_all("SELECT telegram_id FROM users")
         return [int(row["telegram_id"]) for row in rows]
 
-    async def save(self, user: User) -> User:
+    async def save(self, user: User, *, login_verified: bool = False) -> User:
         """Записать пользователя целиком, включая учеников и фильтры."""
         now = dt.datetime.now().isoformat(timespec="seconds")
         async with self._db.transaction() as db:
@@ -229,12 +229,40 @@ class UserRepository:
                     int(user.notifications.vacation_quiet),
                 ),
             )
+            if login_verified:
+                await db.execute("UPDATE users SET password_rejected = 0 WHERE telegram_id = ?", (user.telegram_id,))
+                await db.execute(
+                    "DELETE FROM watch_error_notices WHERE telegram_id = ? AND reason = 'credentials'",
+                    (user.telegram_id,),
+                )
             await self._replace_students(db, user)
             await self._replace_filters(db, user)
         credentials = user.credentials
         if not credentials.stored:
             credentials = replace(credentials, login="", password="", remember=False)
         return replace(user, credentials=credentials, updated_at=dt.datetime.fromisoformat(now))
+
+    async def saved_password_rejected(self, user: User) -> bool | None:
+        """Состояние пароля, или None, если запрос использует устаревшие данные."""
+        row = await self._db.fetch_one(
+            """SELECT school_url, school_name, login_type, login, password, password_rejected
+               FROM users WHERE telegram_id = ?""",
+            (user.telegram_id,),
+        )
+        if row is None or (
+            row["school_url"], row["school_name"], row["login_type"], row["login"],
+            self._cipher.decrypt(row["password"]),
+        ) != (user.school.url, user.school.name, user.credentials.login_type.value,
+              user.credentials.login, user.credentials.password):
+            return None
+        return bool(row["password_rejected"])
+
+    async def reject_saved_password(self, user: User) -> None:
+        async with self._db.transaction() as db:
+            if await self.saved_password_rejected(user) is False:
+                await db.execute(
+                    "UPDATE users SET password_rejected = 1 WHERE telegram_id = ?", (user.telegram_id,)
+                )
 
     async def encrypt_stored_passwords(self) -> int:
         """Зашифровать пароли, сохранённые открытым текстом или старым ключом.
@@ -847,7 +875,10 @@ class MarkStateRepository:
         now = _utc_now_text()
         next_text = next_check_at.isoformat(timespec="seconds") if next_check_at else None
         if ok:
-            await self._db.execute("DELETE FROM watch_error_notices WHERE telegram_id = ?", (telegram_id,))
+            await self._db.execute(
+                "DELETE FROM watch_error_notices WHERE telegram_id = ? AND reason != 'credentials'",
+                (telegram_id,),
+            )
             sql = """INSERT INTO watch_status (telegram_id, last_ok_at, next_check_at)
                      VALUES (?, ?, ?)
                      ON CONFLICT(telegram_id) DO UPDATE SET

@@ -188,7 +188,7 @@ class AppContext:
         miniapp = MiniappRepository(db, login_code_ttl=settings.web.login_code_ttl, cipher=cipher)
         if protected := await miniapp.protect_tokens():
             logger.info("Токены входа переписаны хэшем: %s", protected)
-        pool = SessionPool(settings.netschool, sessions)
+        pool = SessionPool(settings.netschool, sessions, users=users)
         state = MarkStateRepository(db)
         diary = DiaryService(pool, users)
 
