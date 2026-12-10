@@ -13,6 +13,7 @@ import aiohttp_jinja2
 from aiohttp import web
 
 from ..access import blocked
+from . import mcp_oauth
 from .api.base import context, current_user, json_error
 from .public_api import digest, issue_token, token_expiry
 
@@ -33,6 +34,10 @@ routes = web.RouteTableDef()
 
 
 def pending(request):
+    return mcp_oauth.pending(request) or legacy_pending(request)
+
+
+def legacy_pending(request):
     value = request.cookies.get(COOKIE, "")
     fields = value.split(".")
     if request.host in HOSTS and len(fields) == 2 and all(PART.fullmatch(field) for field in fields):
@@ -91,6 +96,7 @@ async def begin(request):
     response = web.HTTPSeeOther("/", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     response.set_cookie(COOKIE, f"{state}.{challenge}", secure=True, httponly=True, samesite="Lax",
                         max_age=900, path="/")
+    response.set_cookie(mcp_oauth.COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Lax", path="/")
     raise response
 
 
@@ -103,7 +109,13 @@ async def consent(request):
     approved = body.get("approve")
     if type(approved) is not bool:
         return json_error("Выберите, разрешить ли доступ.")
-    state, challenge = flow
+    oauth = isinstance(flow, dict)
+    if oauth:
+        mcp_client = flow["client_id"]
+        state, challenge = digest("mcp:" + mcp_client + ":" + flow["state"]), flow["code_challenge"]
+    else:
+        mcp_client = None
+        state, challenge = flow
     if approved:
         app, user = context(request), current_user(request)
         permissions = body.get("permissions")
@@ -121,17 +133,19 @@ async def consent(request):
         async with app.db.transaction() as db:
             await db.execute("DELETE FROM chatgpt_grants WHERE expires_at <= ?", (now - 900,))
             async with db.execute(
-                "INSERT INTO chatgpt_grants (code_hash, state, challenge, owner_id, expires_at, permissions, token_expires_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(state) DO NOTHING",
-                (digest(code), state, challenge, user.telegram_id, now + 120, json.dumps(sorted(set(permissions))), expires),
+                "INSERT INTO chatgpt_grants (code_hash, state, challenge, owner_id, expires_at, permissions, token_expires_at, mcp_client_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(state) DO NOTHING",
+                (digest(code), state, challenge, user.telegram_id, now + 120, json.dumps(sorted(set(permissions))), expires, mcp_client),
             ) as cursor:
                 if cursor.rowcount != 1:
                     return json_error("Это подключение уже подтверждено. Начните вход заново.", status=409)
-        url = callback(state=state, code=code, via=request.host)
+        result_params = {"code": code}
     else:
-        url = callback(state=state, error="access_denied", via=request.host)
+        result_params = {"error": "access_denied"}
+    url = mcp_oauth.callback(flow, **result_params) if oauth else callback(state=state, via=request.host, **result_params)
     response = web.json_response({"ok": True, "data": {"url": url}}, headers={"Cache-Control": "no-store"})
-    response.set_cookie(COOKIE, "", max_age=0, secure=True, httponly=True, samesite="Lax", path="/")
+    for cookie in (COOKIE, mcp_oauth.COOKIE):
+        response.set_cookie(cookie, "", max_age=0, secure=True, httponly=True, samesite="Lax", path="/")
     return response
 
 
@@ -151,14 +165,38 @@ async def exchange(request):
     code, verifier = body.get("code"), body.get("code_verifier")
     if not all(isinstance(value, str) and PART.fullmatch(value) for value in (code, verifier)):
         return json_error("Недопустимый код подключения.")
+    return await redeem(request, code, verifier)
+
+
+@routes.post("/connect/chatgpt/oauth-token")
+async def oauth_token(request):
+    if request.host != "sgoshka.ru" or request.content_type != "application/x-www-form-urlencoded":
+        return mcp_oauth.oauth_error("invalid_request")
+    body = await request.post()
+    if body.get("grant_type") != "authorization_code":
+        return mcp_oauth.oauth_error("unsupported_grant_type")
+    identifier, redirect_uri = body.get("client_id"), body.get("redirect_uri")
+    if not mcp_oauth.valid_client(request, identifier, redirect_uri):
+        return mcp_oauth.oauth_error("invalid_client", 401)
+    code, verifier = body.get("code"), body.get("code_verifier")
+    if (body.get("resource") != mcp_oauth.RESOURCE or not isinstance(code, str) or not PART.fullmatch(code)
+            or not isinstance(verifier, str) or not re.fullmatch(r"[A-Za-z0-9._~-]{43,128}", verifier)):
+        return mcp_oauth.oauth_error("invalid_grant")
+    return await redeem(request, code, verifier, identifier)
+
+
+async def redeem(request, code, verifier, mcp_client=None):
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     now = int(time.time())
     app = context(request)
-    key = digest(code), challenge, now
+    key = digest(code), challenge, now, mcp_client
+    criteria = "code_hash = ? AND challenge = ? AND expires_at > ? AND used = 0 AND mcp_client_id IS ?"
     grant = await app.db.fetch_one(
-        "SELECT owner_id FROM chatgpt_grants WHERE code_hash = ? AND challenge = ? AND expires_at > ? AND used = 0", key,
+        f"SELECT owner_id FROM chatgpt_grants WHERE {criteria}", key,
     )
     if grant is None:
+        if mcp_client:
+            return mcp_oauth.oauth_error("invalid_grant")
         return json_error("Код подключения истёк или уже использован.", status=401)
     owner = grant["owner_id"]
     number = await app.accounts.number(owner)
@@ -166,16 +204,28 @@ async def exchange(request):
         return json_error("Подключение недоступно для этого аккаунта.", status=403)
     async with app.db.transaction() as db:
         async with db.execute(
-            "UPDATE chatgpt_grants SET used = 1 WHERE code_hash = ? AND challenge = ? AND expires_at > ? AND used = 0 RETURNING permissions, token_expires_at", key,
+            f"UPDATE chatgpt_grants SET used = 1 WHERE {criteria} RETURNING permissions, token_expires_at", key,
         ) as cursor:
             approved = await cursor.fetchone()
         if approved is None:
+            if mcp_client:
+                return mcp_oauth.oauth_error("invalid_grant")
             return json_error("Код подключения истёк или уже использован.", status=401)
         if approved["permissions"] is None:
             return json_error("Подтвердите новый запрос, чтобы выбрать срок и права доступа.", status=409)
         permissions = json.loads(approved["permissions"])
         token = await issue_token(db, owner, number, "ChatGPT · СГОшка", "diary", permissions,
-                                  now, approved["token_expires_at"])
+                                  now, approved["token_expires_at"], mcp=bool(mcp_client))
     if token is None:
+        if mcp_client:
+            return web.json_response({
+                "error": "invalid_grant",
+                "error_description": "Достигнут лимит токенов. Отзовите один в настройках API СГОшки.",
+            }, status=400, headers=mcp_oauth.NO_STORE)
         return json_error("Достигнут лимит в 20 токенов. Отзовите один в настройках API.", status=409)
+    if mcp_client:
+        data = {"access_token": token, "token_type": "Bearer", "scope": mcp_oauth.SCOPE}
+        if approved["token_expires_at"]:
+            data["expires_in"] = max(0, approved["token_expires_at"] - now)
+        return web.json_response(data, headers=mcp_oauth.NO_STORE)
     return web.json_response({"ok": True, "data": {"token": token}}, headers={"Cache-Control": "no-store"})

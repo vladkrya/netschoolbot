@@ -1174,6 +1174,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE chatgpt_grants ADD COLUMN token_expires_at INTEGER;
     """,
 
+    """
+    ALTER TABLE chatgpt_grants ADD COLUMN mcp_client_id TEXT;
+    ALTER TABLE api_tokens ADD COLUMN mcp_audience INTEGER NOT NULL DEFAULT 0;
+    """,
+
 ]
 
 

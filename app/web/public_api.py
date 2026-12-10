@@ -19,6 +19,7 @@ routes = web.RouteTableDef()
 PREFIX = '/api/v1'
 TOKEN_PREFIX = 'sgoshka_'
 TOKEN_PREFIXES = (TOKEN_PREFIX, 'sgoshka-', 'nsro_')
+MCP_TOKEN_PREFIX = 'sgomcp_'
 
 # Только явно проверенные обработчики. Новые маршруты приложения не получают
 # доступ по ключу интеграции автоматически.
@@ -158,14 +159,15 @@ def token_expiry(body, timezone, now):
     return expires
 
 
-async def issue_token(db, owner, number, name, scope, permissions, now, expires):
+async def issue_token(db, owner, number, name, scope, permissions, now, expires, *, mcp=False):
     """Выпустить токен в уже открытой транзакции."""
     async with db.execute('SELECT COUNT(*) FROM api_tokens WHERE owner_id=? AND (expires_at=0 OR expires_at>?)', (owner, now)) as cursor:
         count = (await cursor.fetchone())[0]
     if count >= 20:
         return None
-    token = f'{TOKEN_PREFIX}{number}_' + ('status_' if scope == 'status' else '') + secrets.token_urlsafe(32)
-    await db.execute('INSERT INTO api_tokens(owner_id,name,token_hash,created_at,expires_at,scope,permissions) VALUES (?,?,?,?,?,?,?)', (owner, name, digest(token), now, expires, scope, json.dumps(permissions)))
+    prefix = MCP_TOKEN_PREFIX if mcp else TOKEN_PREFIX
+    token = f'{prefix}{number}_' + ('status_' if scope == 'status' else '') + secrets.token_urlsafe(32)
+    await db.execute('INSERT INTO api_tokens(owner_id,name,token_hash,created_at,expires_at,scope,permissions,mcp_audience) VALUES (?,?,?,?,?,?,?,?)', (owner, name, digest(token), now, expires, scope, json.dumps(permissions), int(mcp)))
     return token
 
 
@@ -211,8 +213,13 @@ async def authenticate(request, handler):
     scheme, _, token = authorization.partition(' ')
     app = context(request)
     row = None
-    if scheme.lower() == 'bearer' and token.startswith(TOKEN_PREFIXES) and len(token) <= 100:
-        row = await app.db.fetch_one('SELECT id,owner_id,scope,permissions FROM api_tokens WHERE token_hash=? AND (expires_at=0 OR expires_at>?)', (digest(token), time.time()))
+    mcp = bool(request.get("mcp_audience"))
+    prefixes = (MCP_TOKEN_PREFIX,) if mcp else TOKEN_PREFIXES
+    if scheme.lower() == 'bearer' and token.startswith(prefixes) and len(token) <= 100:
+        row = await app.db.fetch_one(
+            'SELECT id,owner_id,scope,permissions FROM api_tokens WHERE token_hash=? '
+            'AND mcp_audience=? AND (expires_at=0 OR expires_at>?)', (digest(token), int(mcp), time.time())
+        )
     user = await app.users.get(row['owner_id']) if row else None
     if user is None:
         response = json_error('Передайте действующий токен: Authorization: Bearer <token>', status=401, reason='invalid_token')
