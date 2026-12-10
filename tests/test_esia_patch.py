@@ -111,3 +111,54 @@ async def test_myschool_mfa_sends_code_to_the_matching_endpoint(mfa_type, path):
     assert len(seen) == 1
     assert str(seen[0].url).split("?")[0] == f"{esia.ESIA_LOGIN_API}/{path}/verify"
     assert seen[0].url.params["code"] == "012345"
+
+
+@pytest.mark.parametrize("method", ["login_via_gosuslugi", "login_via_gosuslugi_qr"])
+@pytest.mark.parametrize("host", ["asurso.ru", "school.example"])
+async def test_samara_esia_routes_only_regional_hosts(monkeypatch, method, host):
+    from netschoolpy import NetSchool
+
+    seen = []
+
+    class StopBeforeAuthentication(Exception):
+        pass
+
+    def transport(proxy, **kwargs):
+        def handler(request):
+            seen.append((request.url.host, proxy))
+            return httpx.Response(200)
+
+        return httpx.MockTransport(handler)
+
+    async def direct_request(transport, request):
+        seen.append((request.url.host, None))
+        return httpx.Response(200)
+
+    async def crosslogin(self, client, origin):
+        for url in (origin, "https://esiagw.asurso.ru/", "https://esia.gosuslugi.ru/"):
+            await client.get(url)
+        async with httpx.AsyncClient() as other_client:
+            await other_client.get("https://asurso.ru/")
+        raise StopBeforeAuthentication
+
+    proxy = "http://school-proxy.example"
+    esia.apply(samara_proxy=proxy)
+    monkeypatch.setattr(esia, "ProxyFallbackTransport", transport)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", direct_request)
+    monkeypatch.setattr(NetSchool, "_esia_crosslogin", crosslogin)
+    school = NetSchool(f"https://{host}")
+    try:
+        kwargs = {"esia_login": "unused", "esia_password": "unused"} if method == "login_via_gosuslugi" else {}
+        with pytest.raises(StopBeforeAuthentication):
+            await getattr(school, method)(**kwargs)
+    finally:
+        esia.apply()
+        await school._http._client.aclose()
+
+    expected_proxy = proxy if host == "asurso.ru" else None
+    assert seen == [
+        (host, expected_proxy),
+        ("esiagw.asurso.ru", expected_proxy),
+        ("esia.gosuslugi.ru", None),
+        ("asurso.ru", None),
+    ]

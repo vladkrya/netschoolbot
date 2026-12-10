@@ -22,6 +22,10 @@ from __future__ import annotations
 import json
 import logging
 from contextvars import ContextVar
+from functools import wraps
+from urllib.parse import urlsplit
+
+from .http import ProxyFallbackTransport
 
 logger = logging.getLogger("netschoolbot.netschool")
 
@@ -33,6 +37,8 @@ _LEGACY_VERIFY_URLS = {
 _mfa_path: ContextVar[str | None] = ContextVar("esia_mfa_path", default=None)
 
 _applied = False
+_samara_proxy: str | None = None
+_samara_route: ContextVar[str | None] = ContextVar("samara_esia_route", default=None)
 
 
 def _is_next_step(response) -> bool:
@@ -185,9 +191,47 @@ def _patch_max_quiz() -> None:
     ns_client.NetSchool._handle_esia_post_mfa = handle_esia_post_mfa
 
 
-def apply() -> None:
+def _patch_samara_route() -> None:
+    import httpx
+    from netschoolpy import NetSchool
+
+    original_init = httpx.AsyncClient.__init__
+
+    @wraps(original_init)
+    def init(self, *args, **kwargs):
+        proxy = _samara_route.get()
+        if proxy:
+            # netschoolpy создаёт клиент ЕСИА первым внутри обоих методов входа.
+            # Колбэки QR и MFA могут открывать свои клиенты, поэтому метка одноразовая.
+            _samara_route.set(None)
+            kwargs["mounts"] = {
+                f"https://{host}": ProxyFallbackTransport(proxy, verify=kwargs["verify"])
+                for host in ("asurso.ru", "esiagw.asurso.ru")
+            }
+        original_init(self, *args, **kwargs)
+
+    def routed(original):
+        @wraps(original)
+        async def login(self, *args, **kwargs):
+            if not _samara_proxy or urlsplit(str(self._http.base_url)).hostname != "asurso.ru":
+                return await original(self, *args, **kwargs)
+            token = _samara_route.set(_samara_proxy)
+            try:
+                return await original(self, *args, **kwargs)
+            finally:
+                _samara_route.reset(token)
+
+        return login
+
+    httpx.AsyncClient.__init__ = init
+    NetSchool.login_via_gosuslugi = routed(NetSchool.login_via_gosuslugi)
+    NetSchool.login_via_gosuslugi_qr = routed(NetSchool.login_via_gosuslugi_qr)
+
+
+def apply(*, samara_proxy: str | None = None) -> None:
     """Применить правки. Безопасно вызывать несколько раз."""
-    global _applied
+    global _applied, _samara_proxy
+    _samara_proxy = samara_proxy
     if _applied:
         return
     try:
@@ -195,6 +239,7 @@ def apply() -> None:
         _patch_mfa_paths()
         _patch_max_quiz()
         _patch_myschool_mfa_paths()
+        _patch_samara_route()
     except (ImportError, AttributeError) as exc:
         logger.warning("Не удалось пропатчить ЕСИА-вход netschoolpy: %s", exc)
         return

@@ -170,7 +170,8 @@ class AppContext:
             fallback_proxy=settings.netschool.fallback_proxy,
             backup_proxy=settings.netschool.backup_proxy,
         )
-        esia.apply()
+        esia.apply(samara_proxy=settings.netschool.proxy_for("https://asurso.ru")
+                   or settings.netschool.backup_proxy or None)
         assignments.apply()
         teacher.apply()
 
