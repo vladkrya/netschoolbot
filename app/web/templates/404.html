@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru" data-design="new">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <title>Страница не найдена — СГОшка</title>
+  <link rel="icon" href="{{ base }}/static/icon-192.png">
+  <script>
+    try {
+      const root = document.documentElement;
+      const theme = localStorage.getItem('ns-theme');
+      const design = localStorage.getItem('ns-design-v2');
+      const accent = localStorage.getItem('ns-accent');
+      if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+      if (design === 'classic') delete root.dataset.design;
+      if (design === 'min' || design === 'v3') root.dataset.variant = 'min';
+      if (/^#[0-9a-f]{6}$/i.test(accent)) root.style.setProperty('--head', accent);
+    } catch {}
+  </script>
+  <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/app.css">
+  <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/new.css">
+  <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/v3.css">
+  <script>
+    // При открытии исходного шаблона браузер берёт ресурсы из рабочей копии.
+    if (location.protocol === 'file:') {
+      for (const link of document.querySelectorAll('link[href]')) {
+        const filename = link.getAttribute('href').split('/').pop();
+        link.href = '../static/' + filename;
+      }
+      document.addEventListener('DOMContentLoaded', () => {
+        document.querySelector('.not-found-brand img').src = '../static/icon-192.png';
+      });
+    }
+  </script>
+  <style>
+    html[data-theme="light"] { color-scheme: light; }
+    html[data-theme="dark"] { color-scheme: dark; }
+    .not-found {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      place-items: center;
+      padding: max(20px, var(--safe-top)) max(16px, env(safe-area-inset-right))
+               max(20px, var(--safe-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    .not-found::after { content: none; }
+    .not-found .card.not-found-card {
+      width: min(100%, 420px);
+      margin: 0;
+      padding: clamp(20px, 5vw, 32px);
+      overflow: visible;
+    }
+    .not-found-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .not-found-brand img { border-radius: 8px; }
+    .not-found-code {
+      display: inline-block;
+      margin: 24px 0 12px;
+      padding: 8px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      background: var(--soft, var(--card-2));
+      color: var(--primary);
+      font-size: 36px;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .not-found h1 {
+      font-size: clamp(22px, 5vw, 27px);
+      line-height: 1.15;
+      letter-spacing: -.025em;
+    }
+    .not-found p { margin: 8px 0 24px; color: var(--text2); }
+    .not-found .not-found-home {
+      min-height: 46px;
+      margin: 0;
+      text-decoration: none;
+    }
+    .not-found-home:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+    .not-found .not-found-home:hover { text-decoration: underline; }
+  </style>
+</head>
+<body class="not-found">
+  <main class="card not-found-card">
+    <div class="not-found-brand"><img src="{{ base }}/static/icon-192.png" alt="" width="32" height="32">СГОшка</div>
+    <div class="not-found-code">404</div>
+    <h1>Страница не найдена</h1>
+    <p>Проверьте адрес или вернитесь на главную.</p>
+    <a class="btn not-found-home" href="{{ base }}/"><span aria-hidden="true">←</span> На главную</a>
+  </main>
+</body>
+</html>

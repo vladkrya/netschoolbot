@@ -63,6 +63,37 @@ async def token(app_context, users):
     return await app_context.miniapp.issue_token(1)
 
 
+@pytest.mark.parametrize("prefix", ["", BASE])
+async def test_missing_page_shows_not_found(app_context, prefix):
+    settings = replace(app_context.settings, web=replace(app_context.settings.web, miniapp_path=prefix))
+    async with TestClient(TestServer(create_app(replace(app_context, settings=settings)))) as client:
+        headers = {"Accept": "text/html"}
+        for path in {"/missing-page", f"{prefix}/missing-page"}:
+            response = await client.get(path, headers=headers)
+            assert response.status == 404
+            assert response.content_type == "text/html"
+            assert "Страница не найдена" in await response.text()
+            assert f'href="{prefix}/"' in await response.text()
+            assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+        response = await client.head(f"{prefix}/missing-page", headers=headers)
+        assert response.status == 404
+        assert response.content_type == "text/html"
+        assert await response.read() == b""
+
+        response = await client.get(f"{prefix}/api/v1/missing-page", headers=headers)
+        assert response.status == 401
+        assert response.content_type == "application/json"
+
+        response = await client.get(f"{prefix}/api", headers=headers)
+        assert response.status == 404
+        assert response.content_type != "text/html"
+
+        response = await client.get(f"{prefix}/static/missing.css", headers=headers)
+        assert response.status == 404
+        assert response.content_type != "text/html"
+
+
 class TestSurvey:
     async def _show(self, client, headers):
         response = await client.post(f"{BASE}/api/notices/survey", headers=headers)

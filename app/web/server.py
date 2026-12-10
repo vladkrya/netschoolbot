@@ -205,7 +205,7 @@ def create_app(context: AppContext, bot=None) -> web.Application:
 
     inner.on_shutdown.append(stop_refreshes)
 
-    aiohttp_jinja2.setup(
+    templates = aiohttp_jinja2.setup(
         inner,
         loader=jinja2.FileSystemLoader(TEMPLATES_DIR),
         autoescape=True,
@@ -268,9 +268,36 @@ def create_app(context: AppContext, bot=None) -> web.Application:
     inner.on_response_prepare.append(_revalidate_static)
 
     prefix = context.settings.web.miniapp_path.rstrip("/")
+    not_found_template = templates.get_template("404.html")
+
+    @web.middleware
+    async def page_not_found(request: web.Request, handler):
+        try:
+            return await handler(request)
+        except web.HTTPNotFound:
+            path = request.path
+            if prefix and path.startswith(f"{prefix}/"):
+                path = path[len(prefix):]
+            if (
+                not isinstance(request.match_info.http_exception, web.HTTPNotFound)
+                or request.method not in ("GET", "HEAD")
+                or path.split("/", 2)[1] in {"api", "static", "caldav", ".well-known"}
+                or request.headers.get("Sec-Fetch-Mode", "navigate") != "navigate"
+                or "text/html" not in request.headers.get("Accept", "text/html")
+            ):
+                raise
+            response = web.Response(
+                text=not_found_template.render(base=prefix, version=STATIC_VERSION),
+                content_type="text/html",
+                status=404,
+            )
+            _secure(request, response.headers)
+            return response
+
     if not prefix:
         # Приложение отдаётся с корня домена — вложенность не нужна.
         inner.middlewares.insert(0, _legacy_prefix_middleware)
+        inner.middlewares.insert(1, page_not_found)
         inner.router.add_route("*", "/.well-known/caldav", caldav.discovery)
         inner.router.add_get("/.well-known/assetlinks.json", android_updates.asset_links)
         inner.router.add_get("/health", health)
@@ -280,7 +307,7 @@ def create_app(context: AppContext, bot=None) -> web.Application:
         inner.router.add_get("/{name:yandex_[0-9a-f]+\\.html}", yandex_verification)
         return inner
 
-    outer = web.Application(middlewares=[caldav.root_discovery, _make_redirect_middleware(prefix)])
+    outer = web.Application(middlewares=[caldav.root_discovery, _make_redirect_middleware(prefix), page_not_found])
     outer[CONTEXT] = context
     outer.add_subapp(prefix, inner)
 
