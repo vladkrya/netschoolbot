@@ -32,6 +32,7 @@ from ..db.repositories import SessionRepository, UserRepository
 from ..domain.models import ApiMode, LoginType, User
 from ..settings import NetSchoolSettings
 from .errors import CREDENTIALS_MESSAGE, NetSchoolError, Reason, classify, wrap
+from .login_audit import LoginMethod, audit_login
 
 logger = logging.getLogger("netschoolbot.netschool")
 
@@ -499,11 +500,12 @@ class SessionPool:
                 if rejected is None:
                     raise NetSchoolError(Reason.UNKNOWN, "Данные входа изменились. Обновите дневник.")
             try:
-                await client.login(
-                    user.credentials.login,
-                    user.credentials.password,
-                    user.school.name,
-                )
+                with audit_login(user.telegram_id, LoginMethod.PASSWORD, user.effective_api_mode, automatic=True):
+                    await client.login(
+                        user.credentials.login,
+                        user.credentials.password,
+                        user.school.name,
+                    )
             except Exception as exc:
                 error = wrap(exc, context=f"вход {user.telegram_id}",
                              myschool=user.api_mode is ApiMode.MYSCHOOL)

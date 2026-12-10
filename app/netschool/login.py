@@ -16,6 +16,7 @@ from ..domain.models import ApiMode, LoginType, School, User
 from . import ownership
 from .myschool import MYSCHOOL_URL
 from .errors import NetSchoolError, Reason, wrap
+from .login_audit import LoginMethod, audit_login
 
 if TYPE_CHECKING:
     from ..context import AppContext
@@ -47,20 +48,22 @@ async def password_login(app: AppContext, user: User, otp_callback: OtpCallback 
     """Вход по паролю «Сетевого города» или логину Госуслуг. Возвращает сессию."""
     client = _client(app, user.school.url)
     try:
-        if user.credentials.login_type is LoginType.ESIA:
-            await client.login_via_gosuslugi(
-                esia_login=user.credentials.login,
-                esia_password=user.credentials.password,
-                school=user.school.name or None,
-                timeout=60,
-                otp_callback=otp_callback,
-            )
-        else:
-            await client.login(
-                user_name=user.credentials.login,
-                password=user.credentials.password,
-                school=user.school.name,
-            )
+        method = LoginMethod.ESIA if user.credentials.login_type is LoginType.ESIA else LoginMethod.PASSWORD
+        with audit_login(user.telegram_id, method, ApiMode.WEB):
+            if user.credentials.login_type is LoginType.ESIA:
+                await client.login_via_gosuslugi(
+                    esia_login=user.credentials.login,
+                    esia_password=user.credentials.password,
+                    school=user.school.name or None,
+                    timeout=60,
+                    otp_callback=otp_callback,
+                )
+            else:
+                await client.login(
+                    user_name=user.credentials.login,
+                    password=user.credentials.password,
+                    school=user.school.name,
+                )
         await ownership.claim(app, user.telegram_id, user.school.url, await ownership.account_id(client))
         return client.export_session()
     except NetSchoolError:
@@ -94,12 +97,13 @@ async def qr_login(app: AppContext, url: str, school: str, show_qr: QrCallback, 
     ttl = app.settings.netschool.qr_login_ttl
     client = _client(app, url)
     try:
-        await asyncio.wait_for(
-            client.login_via_gosuslugi_qr(qr_callback=show_qr, qr_timeout=ttl + 30, school=school, timeout=30),
-            # Чуть больше, чем живёт код: иначе сканирование на последней
-            # секунде пропадало впустую.
-            timeout=ttl + 45,
-        )
+        with audit_login(telegram_id, LoginMethod.QR, ApiMode.WEB):
+            await asyncio.wait_for(
+                client.login_via_gosuslugi_qr(qr_callback=show_qr, qr_timeout=ttl + 30, school=school, timeout=30),
+                # Чуть больше, чем живёт код: иначе сканирование на последней
+                # секунде пропадало впустую.
+                timeout=ttl + 45,
+            )
         await ownership.claim(app, telegram_id, url, await ownership.account_id(client))
         return client.export_session()
     except asyncio.TimeoutError:
@@ -139,8 +143,9 @@ async def mobile_code_login(app: AppContext, telegram_id: int, user_code: str, s
     secret = settings.mobile_client_secret or None
     client = MobileNetSchool(region.url, proxy=proxy, client_secret=secret)
     try:
-        token = await exchange_code(user_code, client_secret=secret, proxy=proxy, timeout=settings.http_timeout)
-        await client.login_with_token(token)
+        with audit_login(telegram_id, LoginMethod.APP_CODE, ApiMode.MOBILE):
+            token = await exchange_code(user_code, client_secret=secret, proxy=proxy, timeout=settings.http_timeout)
+            await client.login_with_token(token)
         await ownership.claim(app, telegram_id, region.url, await ownership.account_id(client))
         return School(url=region.url, name=_school_name(client) or region.name), client.export_session()
     except NetSchoolError:

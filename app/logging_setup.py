@@ -20,6 +20,7 @@ from pathlib import Path
 
 from aiogram.exceptions import TelegramNetworkError, TelegramServerError
 
+from .netschool.login_audit import LoginAudit
 from .settings import Settings
 
 LOG_FORMAT = "%(asctime)s %(levelname)-7s %(name)s: %(message)s"
@@ -58,6 +59,9 @@ def _error_label(error: BaseException) -> str:
 def _safe_message(record: logging.LogRecord) -> str:
     if not record.name.startswith("netschoolbot"):
         return "Событие внешней библиотеки"
+    audit = getattr(record, "sgo_login", None)
+    if isinstance(audit, LoginAudit):
+        return audit.format()
     template = str(record.msg)
     if getattr(record, "public", False) and record.args:
         # Аргументы заведомо без личных данных (адрес сервера школы, версия):

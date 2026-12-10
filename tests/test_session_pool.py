@@ -637,18 +637,21 @@ async def test_expired_mobile_token_is_dropped_and_password_login_follows(pool, 
     assert await sessions.load(1) == '{"cookies": "abc"}'
 
 
-async def test_rejected_password_is_blocked_across_clients_and_restarts(users, sessions):
+async def test_rejected_password_is_blocked_across_clients_and_restarts(users, sessions, caplog):
     from dataclasses import replace
 
     from netschoolpy.exceptions import InvalidCredentials
 
+    from app.logging_setup import SafeFormatter
+
+    caplog.set_level("INFO", logger="netschoolbot.netschool.login")
     attempted_passwords = []
 
     class PasswordClient(FakeClient):
         async def login(self, login, password, school):
             attempted_passwords.append(password)
             if password == "secret":
-                raise InvalidCredentials("Неверный пароль")
+                raise InvalidCredentials(f"Неверный пароль: {password}")
             await super().login(login, password, school)
 
     def new_pool():
@@ -675,3 +678,9 @@ async def test_rejected_password_is_blocked_across_clients_and_restarts(users, s
     async with restarted.acquire(saved):
         pass
     assert attempted_passwords == ["secret", "new password"]
+    formatter = SafeFormatter()
+    events = [formatter.format(record) for record in caplog.records if hasattr(record, "sgo_login")]
+    assert events == [
+        "sgo_login user_id=1 source=automatic method=password api=web result=credentials",
+        "sgo_login user_id=1 source=automatic method=password api=web result=success",
+    ]
