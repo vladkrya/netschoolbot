@@ -96,6 +96,17 @@ def test_homework_text_is_flattened_and_due_date_is_day():
         ("§12, упр. 3", dt.date(2026, 10, 29), "")]
 
 
+def test_library_parses_numeric_lesson_type_and_ignores_null_fields():
+    # Живой ответ «Моей школы» иногда приходит с lesson_type=0 (числом) и
+    # is_distant=null. Старая версия myschoolpy на этом падала целиком, и
+    # человек видел общее «Не удалось получить данные».
+    lesson = ms.Lesson.model_validate({
+        "lesson_id": "l1", "lesson_type": 0, "is_distant": None,
+    })
+    assert lesson.lesson_type == "0"
+    assert lesson.is_distant is False
+
+
 def test_classifies_myschool_errors():
     assert classify(ms_errors.SessionExpired("x")) is Reason.AUTH
     assert classify(ms_errors.InvalidCredentials("x")) is Reason.CREDENTIALS

@@ -140,17 +140,59 @@ install_nginx() {
   systemctl reload nginx
 }
 
+deps_intact() {
+  # Файлы пакета могли заменить отдельно от pip (например, вручную): версия
+  # в метаданных тогда верная, а код старый. Сверяем содержимое с RECORD.
+  "$PY" - <<'PY'
+import base64
+import hashlib
+import importlib.metadata
+import pathlib
+import sys
+
+broken = []
+for dist in importlib.metadata.distributions():
+    for item in dist.files or []:
+        expected = item.hash
+        if expected is None:
+            continue
+        try:
+            path = pathlib.Path(dist.locate_file(item))
+            if not path.is_file():
+                continue
+            digest = hashlib.new(expected.mode)
+            digest.update(path.read_bytes())
+        except (OSError, ValueError):
+            continue
+        actual = base64.urlsafe_b64encode(digest.digest()).rstrip(b"=").decode()
+        if actual != expected.value:
+            broken.append(f"{dist.metadata.get('Name', '?')}: {item}")
+            break
+if broken:
+    print("Содержимое установленных пакетов не совпадает с их RECORD:")
+    print("\n".join(broken))
+    sys.exit(1)
+PY
+}
+
 reuse_deps() {
   git diff --quiet "$PREV" "$TARGET" -- requirements.txt constraints.txt &&
     "$PY" -m pip check &&
-    "$PY" -c 'import app.main, app.web.server, app.bot.app'
+    "$PY" -c 'import app.main, app.web.server, app.bot.app' &&
+    deps_intact
 }
 
 install_deps() {
+  local extra=()
+  if [ "${1:-}" = "--force" ]; then
+    # Версию pip считает установленной, поэтому обычная установка
+    # подменённые файлы не вернёт. Нужно именно переустановить.
+    extra=(--force-reinstall --no-deps --no-cache-dir)
+  fi
   if [ -f constraints.txt ]; then
-    "$APP/venv/bin/pip" install -q -r requirements.txt -c constraints.txt
+    "$APP/venv/bin/pip" install -q "${extra[@]}" -r requirements.txt -c constraints.txt
   else
-    "$APP/venv/bin/pip" install -q -r requirements.txt
+    "$APP/venv/bin/pip" install -q "${extra[@]}" -r requirements.txt
   fi
 }
 
@@ -224,6 +266,11 @@ if reuse_deps; then
 else
   DEPS_TOUCHED=1
   install_deps
+  if ! deps_intact; then
+    echo "Файлы установленных пакетов не совпадают с их метаданными — переустанавливаю зависимости"
+    install_deps --force
+    deps_intact || { echo "Установленные пакеты не соответствуют своим метаданным"; false; }
+  fi
 fi
 
 step "Юниты systemd"
