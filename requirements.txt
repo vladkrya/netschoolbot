@@ -9,8 +9,9 @@ jinja2>=3.1.0
 # Хранилище
 aiosqlite>=0.20.0
 
-# «Сетевой город»
-netschoolpy==10.0.0
+# «Сетевой город»: 10.0.1 без встроенного myschoolpy — его старые файлы
+# перезаписывали отдельный пакет при установке netschoolpy
+netschoolpy @ git+https://github.com/vladkrya/netschoolpy.git@6343b658d80fefd1231929d8ca1ec8308f111d01
 # «Госуслуги Моя школа»: приватный репозиторий, на сервере https→ssh через deploy key
 myschoolpy @ git+https://github.com/vladkrya/myschoolpy.git@v0.2.3
 httpx[socks]

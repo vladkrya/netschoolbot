@@ -107,6 +107,15 @@ def test_library_parses_numeric_lesson_type_and_ignores_null_fields():
     assert lesson.is_distant is False
 
 
+def test_netschoolpy_does_not_ship_its_own_myschoolpy():
+    # Оба пакета лежали в одном каталоге: установка netschoolpy 10.0.0
+    # перезаписывала файлы myschoolpy старыми моделями.
+    import importlib.metadata
+
+    files = {str(item) for item in (importlib.metadata.distribution("netschoolpy").files or [])}
+    assert not any(name.startswith("myschoolpy/") for name in files)
+
+
 def test_classifies_myschool_errors():
     assert classify(ms_errors.SessionExpired("x")) is Reason.AUTH
     assert classify(ms_errors.InvalidCredentials("x")) is Reason.CREDENTIALS

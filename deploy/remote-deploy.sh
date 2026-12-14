@@ -9,6 +9,10 @@
 # код с новой схемой не стартует.
 set -Eeuo pipefail
 
+# systemd запускает деплой без HOME, а git ищет в нём .gitconfig с
+# https→ssh для приватного myschoolpy. Без HOME pip не сможет его скачать.
+export HOME="${HOME:-/root}"
+
 TARGET="${1:?нужен коммит}"
 APP=/opt/netschoolbot
 PY="$APP/venv/bin/python"
@@ -159,7 +163,8 @@ for dist in importlib.metadata.distributions():
         try:
             path = pathlib.Path(dist.locate_file(item))
             if not path.is_file():
-                continue
+                broken.append(f"{dist.metadata.get('Name', '?')}: {item} (нет файла)")
+                break
             digest = hashlib.new(expected.mode)
             digest.update(path.read_bytes())
         except (OSError, ValueError):
