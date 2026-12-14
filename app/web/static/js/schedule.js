@@ -9,11 +9,15 @@ import {
   $, addDays, api, dayMonth, errorCard, esc, isoToday, lessonNo, mondayOf, plural, showFailure, showLoading, skeleton, state,
   WEEKDAYS, WEEKDAYS_FULL, weekOffsetOf, stillMotion,
 } from './core.js';
-import { dayData, ensureWeek, goToDay, isHiddenWeekend, openCalendar } from './day.js';
-import { isNewDesign, showBells } from './appearance.js';
+import { dayData, displayedWinterVacation, ensureWeek, goToDay, isHiddenWeekend, openCalendar } from './day.js';
+import { isNewDesign, isWinter, showBells } from './appearance.js';
 import { select, tap } from './haptics.js';
 import { importScheduleButton, bindImportSchedule } from './schedule-import.js';
 import { bindShareWeek, shareWeekButton } from './schedimage.js';
+
+import { loadCountdown } from './countdown.js';
+import { scheduleVacationKind, vacationRangeCaption } from './winter-vacation.js';
+import { winterEmpty } from './winter-empty.js';
 
 const expanded = new Set();
 const expansionAnimations = new WeakMap();
@@ -42,13 +46,14 @@ function bellsOnly() {
 /* Звонки школы: null — ещё не знаем, [] — школа их не дала. */
 let schoolBells = null;
 let bellsRequest = null;
+let bellsConfirmed = false;
 
 export function loadSchoolBells() {
   bellsRequest ||= api('/api/bells', {
-    onFresh: ({ data }) => { schoolBells = usedBells(data.items); rerenderBells(); },
+    onFresh: ({ data }) => { schoolBells = usedBells(data.items); bellsConfirmed = true; rerenderBells(); },
   })
-    .then(({ data }) => { schoolBells = usedBells(data.items); })
-    .catch(() => { schoolBells = []; bellsRequest = null; });
+    .then(({ data, offline }) => { schoolBells = usedBells(data.items); bellsConfirmed = !offline; })
+    .catch(() => { schoolBells = []; bellsConfirmed = false; bellsRequest = null; });
   return bellsRequest;
 }
 
@@ -62,8 +67,8 @@ function hasSchoolBells() {
 }
 
 /** Пометка над звонками: только когда они собраны из уроков. */
-export function bellsNoteHtml() {
-  return hasSchoolBells() ? ''
+export function bellsNoteHtml(monday) {
+  return hasSchoolBells() || (isWinter() && !bellGroups(monday).length) ? ''
     : '<div class="bells-note">Звонки собраны из расписания уроков и могут быть неточными.</div>';
 }
 
@@ -83,7 +88,7 @@ export async function loadSchedule(force = false) {
   $('schedSub').textContent = `${dayMonth(monday)} – ${dayMonth(addDays(monday, 6))}`;
 
   const container = $('scheduleContent');
-  if (force || !dayData(monday)) showLoading(container, skeleton());
+  if (force || !dayData(monday)) showLoading(container, skeleton(5, 'schedule'));
   try {
     await ensureWeek(monday, force);
   } catch (error) {
@@ -102,6 +107,10 @@ export async function loadSchedule(force = false) {
     }
   }
   render(monday);
+  const loadedWeek = state.scheduleWeek;
+  if (isWinter() && !showBells()) loadCountdown(() => {
+    if (state.tab === 'schedule' && !showBells() && state.scheduleWeek === loadedWeek && displayedWinterVacation()) render(monday);
+  });
 }
 
 function render(monday) {
@@ -110,6 +119,7 @@ function render(monday) {
     return;
   }
   const today = isoToday();
+  const vacation = displayedWinterVacation();
   const cards = [];
   for (let index = 0; index < 7; index += 1) {
     const iso = addDays(monday, index);
@@ -122,7 +132,7 @@ function render(monday) {
     const last = lessons[lessons.length - 1];
     const range = first && last && first.start && last.end ? `${first.start} — ${last.end}` : '';
     if (isNewDesign()) {
-      cards.push(weekCard(iso, index, lessons, range, iso === today));
+      cards.push(weekCard(iso, index, lessons, range, iso === today, vacation));
       continue;
     }
     const open = expanded.has(iso);
@@ -133,7 +143,7 @@ function render(monday) {
         </div>
         ${lessons.length
           ? `<button class="sched-toggle" data-toggle="${iso}" aria-expanded="${open}" aria-controls="sched-${iso}">${lessons.length} ${lessonsWord(lessons.length)} <span class="sched-chevron" aria-hidden="true">▾</span></button>`
-          : '<div class="muted small sched-toggle">Уроков нет</div>'}
+          : emptyScheduleDay(iso, index, 'sched-toggle', vacation)}
         ${lessons.length ? `<div id="sched-${iso}" class="sched-collapse${open ? ' open' : ''}"${open ? '' : ' inert'}><div class="sched-collapse-inner"><div class="sched-list">
             ${lessons.map((l) => `<div class="sched-lesson"><span class="lc-num">${esc(lessonNo(l))}</span><span>${esc(l.subject)}${l.moderation_cancelled ? ' · Отменён' : ''}${l.is_elective ? '<span class="elective-badge">Внеурочка</span>' : ''}</span></div>`).join('')}
             <button class="btn outline" data-goto="${iso}">Перейти ко дню</button>
@@ -142,7 +152,7 @@ function render(monday) {
   }
 
   const container = $('scheduleContent');
-  container.innerHTML = cards.join('') + shareWeekButton(monday) + importScheduleButton();
+  container.innerHTML = weekVacationHeader(monday, vacation) + cards.join('') + shareWeekButton(monday) + importScheduleButton();
   bindShareWeek(container);
   bindImportSchedule(container, monday);
   container.querySelectorAll('[data-toggle]').forEach((button) =>
@@ -181,6 +191,7 @@ function render(monday) {
  *  «Дне». Нажатие на день (data-goto) открывает его. */
 export function weekCardsHtml(monday) {
   const today = isoToday();
+  const vacation = displayedWinterVacation();
   const cards = [];
   for (let index = 0; index < 7; index += 1) {
     const iso = addDays(monday, index);
@@ -189,14 +200,39 @@ export function weekCardsHtml(monday) {
     const first = lessons[0];
     const last = lessons[lessons.length - 1];
     const range = first && last && first.start && last.end ? `${first.start} — ${last.end}` : '';
-    cards.push(weekCard(iso, index, lessons, range, iso === today));
+    cards.push(weekCard(iso, index, lessons, range, iso === today, vacation));
   }
-  return cards.join('');
+  return weekVacationHeader(monday, vacation) + cards.join('');
+}
+
+function weekVacationHeader(monday, vacation) {
+  if (!vacation) return '';
+  const shown = Array.from({ length: 7 }, (_, index) => addDays(monday, index))
+    .some((iso) => !isHiddenWeekend(iso) && scheduleVacationKind(iso, vacation, dayData(iso)));
+  if (!shown) return '';
+  const note = vacation.exact ? '' : ' · даты примерные';
+  return `<div class="winter-week-vacation" data-confidence="${vacation.exact ? 'exact' : 'approximate'}">
+    <span class="winter-week-vacation-icon" aria-hidden="true"></span>
+    <div><strong>Зимние каникулы</strong><span>${esc(vacationRangeCaption(vacation))}${note}</span></div>
+  </div>`;
+}
+
+function emptyScheduleDay(iso, index, layout, vacation) {
+  const kind = scheduleVacationKind(iso, vacation, dayData(iso));
+  if (kind) {
+    return `<div class="winter-sched-vacation" data-confidence="${kind}">
+      <span>${kind === 'exact' ? 'Зимние каникулы' : 'Уроков нет'}</span>
+      ${kind === 'approximate' ? '<small>Примерные даты каникул</small>' : ''}
+    </div>`;
+  }
+  const known = isWinter() && dayData(iso);
+  const title = known && index >= 5 ? 'Выходной' : 'Уроков нет';
+  return `<div class="muted small ${layout}${known ? ' winter-sched-empty' : ''}">${title}</div>`;
 }
 
 /** Новый дизайн: день недели целиком, без раскрытия — уроки со временем.
  *  Нажатие на день открывает его во вкладке «День». */
-function weekCard(iso, index, lessons, range, isToday) {
+function weekCard(iso, index, lessons, range, isToday, vacation) {
   return `<button class="card sched-card week-card ${isToday ? 'current' : ''}" data-goto="${iso}">
       <div class="sched-top">
         <div><div class="sched-day">${WEEKDAYS_FULL[index]}</div><div class="muted small">${esc(dayMonth(iso))}${isToday ? ' · сегодня' : ''}</div></div>
@@ -206,7 +242,7 @@ function weekCard(iso, index, lessons, range, isToday) {
           <span class="lc-num">${esc(lessonNo(l))}</span>
           <span class="sl-subject">${esc(l.subject)}${l.is_elective ? '<span class="elective-badge">Внеурочка</span>' : ''}</span>
           <span class="sl-time">${esc(l.start || '')}</span>
-        </div>`).join('')}</div>` : '<div class="muted small sched-empty">Уроков нет</div>'}
+        </div>`).join('')}</div>` : emptyScheduleDay(iso, index, 'sched-empty', vacation)}
     </button>`;
 }
 
@@ -362,6 +398,7 @@ function daysTitle(days) {
 
 function renderBells(monday) {
   $('scheduleContent').innerHTML = bellsHtml(monday) + importScheduleButton();
+  if (isWinter()) $('bellsNote').hidden = !bellsOnly() || !bellsNoteHtml(monday);
   bindImportSchedule($('scheduleContent'), monday);
 }
 
@@ -375,6 +412,11 @@ export function bellsHtml(monday) {
   const shifts = !moderated && hasSchoolBells() ? shiftsOf(monday) : null;
   const groups = shifts ? schoolGroups(monday, shifts.shown) : bellGroups(monday);
   if (!groups.length) {
+    if (isWinter()) {
+      if (schoolBells == null) return skeleton(3);
+      if (bellsConfirmed && dayData(monday)) return winterEmpty('bells', 'Звонков пока нет');
+      return '<div class="card bells-card"><div class="muted">Расписание звонков сейчас недоступно.</div></div>';
+    }
     return `<div class="card bells-card"><div class="muted">На этой неделе уроков нет — звонки появятся вместе с расписанием.</div></div>`;
   }
   return shiftSwitchHtml(monday, shifts || { shifts: [] }) + groups.map((group) => {
@@ -384,14 +426,14 @@ export function bellsHtml(monday) {
       const current = isToday && minute >= row.start && minute < row.end;
       items.push(`<div class="bell-row${current ? ' now' : ''}">
           <span class="lc-num">${esc(row.number)}</span>
-          <span class="bell-time">${esc(row.text)}</span>
+          <span class="bell-time">${esc(row.text)}${current ? '<small class="winter-bell-live">Сейчас идёт урок</small>' : ''}</span>
           <span class="bell-len muted small">${row.end - row.start} мин</span>
         </div>`);
       const next = group.rows[index + 1];
       const gap = next ? next.start - row.end : 0;
       if (gap > 0) {
         const breakNow = isToday && minute >= row.end && minute < next.start;
-        items.push(`<div class="bell-break${breakNow ? ' now' : ''}">перемена ${gap} ${plural(gap, 'минута', 'минуты', 'минут')}</div>`);
+        items.push(`<div class="bell-break${breakNow ? ' now' : ''}">${breakNow ? '<span class="winter-bell-live winter-bell-break-prefix">Сейчас </span>' : ''}перемена ${gap} ${plural(gap, 'минута', 'минуты', 'минут')}</div>`);
       }
     });
     return `<div class="card bells-card${isToday ? ' current' : ''}">
@@ -404,7 +446,7 @@ export function bellsHtml(monday) {
           const current = days.some((day) => day.iso === today) && minute >= row.start && minute < row.end;
           return `<div class="bell-row${current ? ' now' : ''}">
               <span class="lc-num">${esc(row.number)}</span>
-              <span class="bell-time">${esc(row.text)}</span>
+              <span class="bell-time">${esc(row.text)}${current ? '<small class="winter-bell-live">Сейчас идёт урок</small>' : ''}</span>
               <span class="bell-len muted small">только ${esc(daysTitle(days))}</span>
             </div>`;
         }).join('')}</div>` : ''}

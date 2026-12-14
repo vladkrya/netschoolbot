@@ -1,0 +1,2747 @@
+/* Зимняя ночь. Общая палитра для классической, новой и компактной раскладки. */
+:root[data-holiday="winter"]:not(#_),
+.winter-preview-stage {
+  color-scheme: dark;
+  --winter-head: #286653;
+  --winter-glow: #23474e;
+  --winter-highlight: #9cdbcb;
+  --bg: #091920;
+  --card: #102930;
+  --card-2: #17363e;
+  --text: #f0f7f6;
+  --text2: #adc9ca;
+  --border: #34535a;
+  --primary: #ffd88f;
+  --mark-bg: var(--card-2);
+  --g2: #ff9f9f;
+  --g3: #ffd88f;
+  --g4: #d8e391;
+  --g5: #9cdbcb;
+  --soft: color-mix(in srgb, var(--winter-highlight) 12%, transparent);
+  --soft-2: color-mix(in srgb, var(--winter-highlight) 21%, transparent);
+  --glass: color-mix(in srgb, var(--card) 92%, transparent);
+  --glass-2: color-mix(in srgb, var(--card-2) 83%, transparent);
+  --glass-edge: color-mix(in srgb, var(--winter-highlight) 22%, transparent);
+  --glass-shine: color-mix(in srgb, var(--primary) 16%, transparent);
+  --glass-shadow: 0 12px 30px #030c12a0;
+  --lens: color-mix(in srgb, var(--card-2) 84%, var(--winter-highlight));
+  --lens-shine: color-mix(in srgb, var(--card-2) 57%, var(--winter-highlight));
+  --lift: 0 0 0 1px var(--border);
+  --lift-2: 0 12px 30px #030c12a0, 0 0 0 1px var(--border);
+  --sync-color: var(--primary);
+  --boot-bg: var(--bg);
+}
+
+:root[data-holiday="winter"]:not(#_) {
+  background:
+    radial-gradient(ellipse at 82% 0, var(--winter-glow), transparent 70%),
+    radial-gradient(1.5px 1.5px at 37px 43px, #d6efeb75, transparent),
+    radial-gradient(1.5px 1.5px at 158px 116px, #ffd88f75, transparent),
+    radial-gradient(1px 1px at 64px 206px, #d6efeb75, transparent),
+    radial-gradient(1px 1px at 229px 183px, #d6efeb65, transparent),
+    var(--bg, #091920);
+  background-size: 100% 100%, 267px 247px, 267px 247px, 267px 247px, 267px 247px, auto;
+  background-attachment: fixed;
+}
+
+:root[data-holiday="winter"][data-winter-palette="polar"]:not(#_),
+.winter-preview-stage[data-winter-palette="polar"] {
+  --winter-head: #315889;
+  --winter-glow: #334976;
+  --winter-highlight: #d3befc;
+  --bg: #101a2c;
+  --card: #18283f;
+  --card-2: #223653;
+  --border: #3c536e;
+  --text: #f1f6ff;
+  --text2: #bacce3;
+  --primary: #bde6ff;
+  --g2: #ffa9ab;
+}
+
+:root[data-holiday="winter"][data-winter-palette="amber"]:not(#_),
+.winter-preview-stage[data-winter-palette="amber"] {
+  --winter-head: #854b34;
+  --winter-glow: #633c38;
+  --winter-highlight: #e0d59c;
+  --bg: #231719;
+  --card: #342426;
+  --card-2: #483132;
+  --border: #674849;
+  --text: #fff3e9;
+  --text2: #e2c1b4;
+  --primary: #ffd19c;
+  --g2: #ffa5a4;
+}
+
+:root[data-holiday="winter"][data-winter-palette="morning"]:not(#_),
+.winter-preview-stage[data-winter-palette="morning"] {
+  color-scheme: light;
+  --bg: #f2f7fc;
+  --card: #ffffff;
+  --card-2: #e5eef7;
+  --text: #192f46;
+  --text2: #465f78;
+  --border: #8a9eb3;
+  --primary: #225987;
+  --winter-highlight: #64517d;
+  --winter-on-primary: #ffffff;
+  --winter-head: #294f75;
+  --winter-glow: #d6e8f7;
+  --g2: #982e45;
+  --g3: #805013;
+  --g4: #4e591c;
+  --g5: #22614c;
+  --glass-shadow: 0 12px 30px #25476326;
+  --lift-2: 0 12px 30px #25476326, 0 0 0 1px var(--border);
+}
+
+:root[data-holiday="winter"][data-winter-palette="morning"]:not(#_) .app-header {
+  box-shadow: inset 0 -1px 0 var(--border), 0 5px 20px #25476324;
+}
+
+:root[data-holiday="winter"]:not(#_) body {
+  background: transparent;
+}
+
+:root[data-holiday="winter"]:not(#_) .app-header {
+  color: var(--text);
+  background: linear-gradient(110deg, var(--card), var(--winter-glow) 66%, var(--card));
+  box-shadow: inset 0 -1px 0 var(--border), 0 5px 20px #030c1250;
+}
+
+:root[data-holiday="winter"]:not(#_) .bottom-nav {
+  border-color: var(--border);
+}
+
+:root[data-holiday="winter"]:not(#_) .topbar {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-holiday="winter"] .ai-fab .icon {
+  fill: none;
+}
+
+.winter-header-decor {
+  position: absolute;
+  inset: var(--bar-top, 0px) 0 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, #000 0 23%, transparent 42% 58%, #000 77% 100%);
+}
+
+.winter-header-decor > span {
+  position: absolute;
+  inset: 0;
+}
+
+.winter-header-decor .winter-wire {
+  opacity: .48;
+  background: url('./winter-wire.svg') repeat-x 0 1px / 168px 21px;
+}
+
+.winter-header-decor .winter-lights {
+  background: var(--winter-lamp-art, url('./winter-lights.svg')) repeat-x 0 1px / 168px var(--winter-lamp-height, 21px);
+  opacity: .8;
+  animation: winter-lights 6s ease-in-out infinite alternate;
+}
+
+:root[data-holiday="winter"][data-winter-palette="polar"] {
+  --winter-lamp-art: url('./winter-lights-polar.svg');
+  --winter-lamp-height: 27px;
+}
+
+:root[data-holiday="winter"][data-winter-palette="amber"] {
+  --winter-lamp-art: url('./winter-lights-amber.svg');
+  --winter-lamp-height: 27px;
+}
+
+:root[data-winter-no-snow] .winter-snow {
+  display: none;
+}
+
+.winter-snow {
+  background-repeat: repeat;
+}
+
+.winter-snow-near {
+  background-image:
+    radial-gradient(1.5px 1.5px at 16px 8px, #e1f4f3bc, transparent),
+    radial-gradient(1px 1px at 56px 27px, #e1f4f3a5, transparent),
+    radial-gradient(1.5px 1.5px at 89px 19px, #e1f4f39c, transparent);
+  background-size: 108px 44px;
+  animation: winter-snow-near 10s linear infinite;
+}
+
+.winter-snow-far {
+  background-image:
+    radial-gradient(1px 1px at 10px 24px, #e1f4f38b, transparent),
+    radial-gradient(1px 1px at 52px 7px, #e1f4f378, transparent),
+    radial-gradient(1px 1px at 84px 40px, #e1f4f362, transparent);
+  background-size: 94px 48px;
+  animation: winter-snow-far 16s linear infinite;
+}
+
+@keyframes winter-lights {
+  from { opacity: .68; }
+  to { opacity: 1; }
+}
+
+@keyframes winter-snow-near {
+  to { background-position: 108px 44px; }
+}
+
+@keyframes winter-snow-far {
+  to { background-position: -94px 48px; }
+}
+
+:root:is(.motion-calm, [data-winter-paused]) .winter-header-decor > :is(.winter-lights, .winter-snow) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-header-decor > :is(.winter-lights, .winter-snow) { animation: none; }
+}
+
+.winter-greeting {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-height: 116px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background:
+    linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 95%, transparent) 46%, color-mix(in srgb, var(--bg) 24%, transparent) 80%, transparent),
+    url('./winter-school.webp') right center / cover no-repeat,
+    var(--bg, #091920);
+  color: var(--text);
+}
+
+.day-side > .winter-greeting {
+  margin-bottom: 0;
+}
+
+.winter-greeting-copy {
+  position: relative;
+  box-sizing: border-box;
+  width: 77%;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.winter-greeting-copy .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--primary);
+}
+
+.winter-greeting-title {
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+}
+
+.winter-greeting-detail {
+  font-size: 14px;
+  line-height: 1.42;
+  color: var(--text2);
+}
+
+:root[data-holiday="winter"] {
+  --winter-setting-panel: var(--card);
+  --winter-setting-raised: var(--card-2);
+  --winter-setting-edge: var(--border);
+  --winter-setting-text: var(--text);
+  --winter-setting-note: var(--text2);
+  --winter-setting-accent: var(--primary);
+}
+
+.switch-row.winter-setting {
+  display: flex;
+  gap: 10px;
+  min-height: 56px;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 4px 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--winter-setting-edge, #34535a);
+  border-radius: 16px;
+  color: var(--winter-setting-text, #f0f7f6);
+  background: var(--winter-setting-panel, #102930);
+}
+
+.winter-setting-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--winter-setting-accent, #ffd88f);
+  background: var(--winter-setting-raised, #17363e);
+}
+
+.winter-setting-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.winter-setting-copy {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.winter-setting-note {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--winter-setting-note, #adc9ca);
+}
+
+.winter-setting .switch {
+  --switch-on: var(--winter-setting-accent, #ffd88f);
+  --switch-off: var(--winter-setting-edge, #34535a);
+  flex: 0 0 auto;
+}
+
+.winter-setting .switch:focus-visible {
+  outline: 2px solid var(--winter-setting-accent, #ffd88f);
+  outline-offset: 3px;
+}
+
+.winter-section {
+  display: none;
+}
+
+:root[data-holiday="winter"] .winter-section {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 88px;
+  margin: 0 0 10px;
+  padding: 14px min(38%, 220px) 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    linear-gradient(90deg, var(--card) 0 40%, color-mix(in srgb, var(--card) 14%, transparent) 76%, transparent),
+    var(--winter-section-art) right center / auto 100% no-repeat,
+    var(--card);
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.winter-section-homework {
+  --winter-section-art: url('./winter-scene-homework.svg');
+}
+
+.winter-section-marks {
+  --winter-section-art: url('./winter-scene-marks.svg');
+}
+
+.winter-section-mail {
+  --winter-section-art: url('./winter-scene-mail.svg');
+}
+
+.winter-palettes {
+  display: grid;
+  gap: 5px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.winter-palettes legend {
+  margin-bottom: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.winter-palette {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.winter-palette:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--card-2);
+}
+
+.winter-palette:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.winter-palette-sample {
+  display: grid;
+  width: 36px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--sample-accent) 24%, var(--sample-bg));
+  border-radius: 7px;
+  background: var(--sample-bg);
+}
+
+.winter-palette-sample::after {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--sample-accent);
+  content: '';
+}
+
+.winter-palette input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.winter-decoration-options {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+}
+
+.winter-decoration-options legend {
+  margin-bottom: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.switch-row.winter-decoration-option {
+  min-height: 52px;
+  gap: 9px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card-2) 53%, transparent);
+}
+
+.winter-decoration-option-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.winter-decoration-option-note {
+  display: block;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.winter-decoration-option-icon {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.winter-decoration-option-icon .icon {
+  width: 19px;
+  height: 19px;
+}
+
+.winter-decoration-option-icon[data-decoration-icon="landscape"] {
+  background: currentColor;
+  mask: url('./winter-calendar-eve.svg') center / 16px no-repeat;
+}
+
+.winter-decoration-option .switch {
+  --switch-on: var(--primary);
+  flex: none;
+}
+
+:where(.winter-empty-art, .winter-empty-hint) {
+  display: none;
+}
+
+.winter-empty[data-winter-empty="bells"] {
+  --winter-empty-art: url('./winter-empty-bells.svg');
+}
+
+:root[data-holiday="winter"] .winter-sched-empty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  color: var(--text2);
+  text-align: start;
+}
+
+:root[data-holiday="winter"] .winter-sched-empty::before {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--winter-highlight);
+  mask: url('./winter-calendar-new-year.svg') center / contain no-repeat;
+  content: '';
+}
+
+.winter-empty[data-winter-empty="day"] {
+  --winter-empty-art: url('./winter-empty-day.svg');
+}
+
+.winter-empty:is([data-winter-empty="search"], [data-winter-empty="year-no-results"]) {
+  --winter-empty-art: url('./winter-empty-search.svg');
+}
+
+.winter-empty:is([data-winter-empty="history"], [data-winter-empty="history-filter"]) {
+  --winter-empty-art: url('./winter-empty-history.svg');
+}
+
+.winter-empty[data-winter-empty="year"] {
+  --winter-empty-art: url('./winter-empty-year.svg');
+}
+
+:root:not([data-holiday="winter"]) .winter-empty[data-winter-empty="year"] {
+  display: none;
+}
+
+.winter-empty[data-winter-empty="homework"] {
+  --winter-empty-art: url('./winter-empty-homework.svg');
+}
+
+.winter-empty[data-winter-empty="homework-done"] {
+  --winter-empty-art: url('./winter-empty-homework-done.svg');
+}
+
+.winter-empty[data-winter-empty="homework-past"] {
+  --winter-empty-art: url('./winter-empty-homework-past.svg');
+}
+
+.winter-empty:is([data-winter-empty="mail"], [data-winter-empty="mail-unread"]) {
+  --winter-empty-art: url('./winter-empty-mail.svg');
+}
+
+.winter-empty[data-winter-empty="mail-sent"] {
+  --winter-empty-art: url('./winter-empty-mail-sent.svg');
+}
+
+.winter-empty[data-winter-empty="mail-deleted"] {
+  --winter-empty-art: url('./winter-empty-mail-deleted.svg');
+}
+
+.winter-empty[data-winter-empty="announcements"] {
+  --winter-empty-art: url('./winter-empty-announcements.svg');
+}
+
+.winter-empty[data-winter-empty="marks"] {
+  --winter-empty-art: url('./winter-scene-marks.svg');
+}
+
+.winter-empty[data-winter-empty="due"] {
+  --winter-empty-art: url('./winter-empty-due.svg');
+}
+
+:root[data-holiday="winter"] .due-button {
+  background: var(--card);
+  border-color: var(--border);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+:root[data-holiday="winter"] .due-button .db-main b {
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .due-button .db-arrow {
+  color: var(--primary);
+}
+
+:root[data-holiday="winter"] .due-button .db-ico,
+:root[data-holiday="winter"] .winter-due-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: var(--winter-due-tone, var(--g2));
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+:root[data-holiday="winter"] :is(.due-button .db-ico, .winter-due-icon) svg {
+  width: 19px;
+  height: 19px;
+}
+
+:root[data-holiday="winter"] .due-card [data-due-group="grades"] {
+  --winter-due-tone: var(--primary);
+}
+
+:root[data-holiday="winter"] .due-card [data-due-group="homework"] {
+  --winter-due-tone: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .due-card .due-title {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .due-card .due-count {
+  color: var(--winter-due-tone, var(--g2));
+}
+
+.winter-empty[data-winter-empty="marks-period"] {
+  --winter-empty-art: url('./winter-empty-marks-period.svg');
+}
+
+.winter-empty[data-winter-empty="marks-year"] {
+  --winter-empty-art: url('./winter-empty-marks-year.svg');
+}
+
+:root[data-holiday="winter"] .winter-empty {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-block: 0 10px;
+  padding: 14px 16px 22px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .winter-empty-art {
+  display: block;
+  width: min(100%, 240px);
+  aspect-ratio: 240 / 104;
+  background:
+    var(--winter-empty-art) center / contain no-repeat,
+    radial-gradient(ellipse at center, var(--winter-glow), transparent 70%);
+}
+
+:root[data-holiday="winter"] .winter-empty.winter-empty-compact {
+  margin-block: 4px 8px;
+  padding: 8px 12px 14px;
+}
+
+:root[data-holiday="winter"] .winter-empty-compact .winter-empty-art {
+  width: min(100%, 172px);
+}
+
+:root[data-holiday="winter"] .winter-empty-title {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .winter-empty-hint {
+  display: block;
+  max-width: 32ch;
+  color: var(--text2);
+  font-size: 14px;
+}
+
+:root[data-holiday="winter"] {
+  --winter-scenery-range: url('./winter-landscape-range.svg');
+  --winter-scenery-hills: url('./winter-landscape-hills.svg');
+  --winter-scenery-forest: url('./winter-landscape-forest.svg');
+  --winter-scenery-windows: url('./winter-landscape-windows.svg');
+  --winter-scenery-sky-color: color-mix(in srgb, var(--winter-glow) 52%, var(--bg));
+  --winter-scenery-window-opacity: .37;
+}
+
+:root[data-holiday="winter"][data-winter-palette="polar"] {
+  --winter-scenery-range: url('./winter-landscape-polar-range.svg');
+  --winter-scenery-hills: url('./winter-landscape-polar-hills.svg');
+  --winter-scenery-forest: url('./winter-landscape-polar-forest.svg');
+  --winter-scenery-windows: url('./winter-landscape-polar-windows.svg');
+  --winter-scenery-sky-color: color-mix(in srgb, var(--winter-highlight) 29%, var(--bg));
+}
+
+:root[data-holiday="winter"][data-winter-palette="amber"] {
+  --winter-scenery-range: url('./winter-landscape-amber-range.svg');
+  --winter-scenery-hills: url('./winter-landscape-amber-hills.svg');
+  --winter-scenery-forest: url('./winter-landscape-amber-forest.svg');
+  --winter-scenery-windows: url('./winter-landscape-amber-windows.svg');
+  --winter-scenery-window-opacity: .58;
+}
+
+:root[data-holiday="winter"][data-winter-palette="morning"] {
+  --winter-scenery-range: url('./winter-landscape-polar-range.svg');
+  --winter-scenery-hills: url('./winter-landscape-polar-hills.svg');
+  --winter-scenery-forest: url('./winter-landscape-polar-forest.svg');
+  --winter-scenery-windows: url('./winter-landscape-polar-windows.svg');
+  --winter-scenery-sky-color: #e2edf7;
+  --winter-scenery-hills-color: #d3e1ef;
+  --winter-scenery-forest-color: #c1d3e6;
+  --winter-scenery-window-color: #b3803d;
+  --winter-scenery-window-opacity: .68;
+}
+
+.winter-landscape {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: -1;
+  height: clamp(152px, 24vw, 280px);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.winter-landscape > span,
+.winter-landscape::after {
+  position: absolute;
+  inset: 0;
+}
+
+.winter-landscape > span {
+  mask-position: center bottom;
+  mask-repeat: no-repeat;
+  mask-size: cover;
+}
+
+.winter-landscape-range {
+  background: var(--winter-scenery-sky-color);
+  mask-image: var(--winter-scenery-range);
+}
+
+.winter-landscape-hills {
+  background: var(--winter-scenery-hills-color, color-mix(in srgb, var(--card-2) 72%, var(--bg)));
+  mask-image: var(--winter-scenery-hills);
+}
+
+.winter-landscape-forest {
+  background: var(--winter-scenery-forest-color, color-mix(in srgb, var(--card) 42%, var(--bg)));
+  mask-image: var(--winter-scenery-forest);
+}
+
+.winter-landscape-windows {
+  background: var(--winter-scenery-window-color, var(--primary));
+  opacity: var(--winter-scenery-window-opacity);
+  mask-image: var(--winter-scenery-windows);
+}
+
+.winter-landscape::after {
+  background: linear-gradient(transparent 61%, color-mix(in srgb, var(--bg) 48%, transparent));
+  opacity: .65;
+  content: '';
+}
+
+:root[data-holiday="winter"]:not(#_) .screen-head {
+  color: var(--text);
+  background:
+    linear-gradient(90deg, transparent, var(--card) 34% 66%, transparent),
+    var(--winter-subheader-wire, url('./winter-wire.svg')) repeat-x center 1px / 168px 21px,
+    linear-gradient(110deg, var(--card), var(--winter-glow));
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+:root[data-holiday="winter"]:not(#_) .screen-head .screen-back {
+  color: var(--text);
+}
+
+.winter-detail-lesson {
+  --winter-detail-ornament: url('./winter-detail-lesson.svg');
+}
+
+.winter-detail-subject {
+  --winter-detail-ornament: url('./winter-detail-subject.svg');
+}
+
+.winter-detail-letter {
+  --winter-detail-ornament: url('./winter-detail-letter.svg');
+}
+
+:root[data-holiday="winter"] .winter-detail {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--card);
+  border: 1px solid var(--border);
+}
+
+:root[data-holiday="winter"] .winter-detail::before {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: -1;
+  width: min(55%, 220px);
+  aspect-ratio: 220 / 96;
+  background: var(--primary);
+  opacity: .22;
+  mask-image: var(--winter-detail-ornament), linear-gradient(90deg, transparent, #000);
+  mask-position: right top, right top;
+  mask-size: contain, cover;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+  pointer-events: none;
+  content: '';
+}
+
+.winter-greeting[data-postcard="countdown"] {
+  --winter-postcard-art: url('./winter-postcard-countdown.svg');
+}
+
+.winter-greeting[data-postcard="festival"] {
+  --winter-postcard-art: url('./winter-postcard-festival.svg');
+}
+
+.winter-greeting[data-postcard="winter"] {
+  --winter-postcard-art: url('./winter-postcard-winter.svg');
+}
+
+.winter-postcard-art {
+  position: absolute;
+  inset: 5px 6px auto auto;
+  width: min(30%, 98px);
+  aspect-ratio: 112 / 76;
+  background: var(--winter-postcard-art) center / contain no-repeat;
+  pointer-events: none;
+}
+
+.winter-postcard-icon {
+  display: inline-flex;
+  width: max-content;
+}
+
+.winter-postcard-progress {
+  display: block;
+  width: min(104px, 100%);
+  height: 3px;
+  margin-top: 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text2) 23%, transparent);
+  overflow: hidden;
+}
+
+.winter-postcard-progress[hidden] {
+  display: none;
+}
+
+.winter-postcard-progress-bar {
+  display: block;
+  width: var(--winter-postcard-progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.winter-preview {
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.winter-preview-summary {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  line-height: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.winter-preview-summary:focus-visible {
+  outline: 2px solid var(--head);
+  outline-offset: 2px;
+}
+
+.winter-preview-content {
+  display: grid;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.winter-preview-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+
+.winter-preview-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.winter-preview-controls select {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  background: var(--card-2);
+  font: inherit;
+  font-size: 14px;
+}
+
+.winter-preview-controls select:focus-visible {
+  outline: 2px solid var(--head);
+  outline-offset: 1px;
+}
+
+.winter-preview-stage .winter-greeting {
+  margin-bottom: 0;
+}
+
+:root[data-holiday="winter"] .lt-card {
+  --winter-timer-tone: var(--primary);
+  --winter-timer-art: url('./winter-time-lesson.svg');
+}
+
+:root[data-holiday="winter"] .lt-card.break {
+  --winter-timer-tone: var(--winter-highlight);
+  --winter-timer-art: url('./winter-time-break.svg');
+}
+
+:root[data-holiday="winter"] .countdown-card {
+  overflow: clip;
+  --winter-timer-tone: var(--winter-highlight);
+  --winter-timer-art: url('./winter-time-vacation.svg');
+}
+
+:root[data-holiday="winter"]:not(#_) :is(.lt-card, .countdown-card) {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--winter-timer-tone) 24%, var(--border));
+  border-radius: 17px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--winter-timer-tone) 10%, var(--card)), var(--card));
+}
+
+:root[data-holiday="winter"] :is(.lt-card, .countdown-card)::before {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: -1;
+  width: min(42%, 158px);
+  aspect-ratio: 176 / 84;
+  background: var(--winter-timer-tone);
+  opacity: .14;
+  mask: var(--winter-timer-art) top right / contain no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .lt-card :is(.lt-dot, .lt-bar > span) {
+  background: var(--winter-timer-tone);
+}
+
+:root[data-holiday="winter"] .lt-card:not(.urgent) .lt-clock {
+  color: var(--winter-timer-tone);
+}
+
+:root[data-holiday="winter"] .lt-card.urgent.break .lt-clock {
+  color: var(--g2);
+}
+
+:root[data-holiday="winter"] .lt-card.urgent:not(.break) .lt-clock {
+  color: var(--g5);
+}
+
+:root[data-holiday="winter"] .lt-bar {
+  background: color-mix(in srgb, var(--winter-timer-tone) 18%, var(--card));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .lt-card :is(.lt-dot, .lt-clock, .lt-digit, .lt-colon, .lt-check) {
+    animation: none;
+  }
+}
+
+:root[data-holiday="winter"] {
+  --winter-on-primary: #3b290b;
+}
+
+:root[data-holiday="winter"][data-winter-palette="polar"] {
+  --winter-on-primary: #122c44;
+}
+
+:root[data-holiday="winter"][data-winter-palette="amber"] {
+  --winter-on-primary: #402313;
+}
+
+:root[data-holiday="winter"] :is(.boot-splash, .app-lock.pin-screen) {
+  background:
+    radial-gradient(ellipse at 50% 12%, var(--winter-glow), transparent 67%),
+    var(--bg);
+  color: var(--text2);
+}
+
+:root[data-holiday="winter"] .boot-spinner {
+  border-color: color-mix(in srgb, var(--primary) 23%, transparent);
+  border-top-color: var(--primary);
+}
+
+:root[data-holiday="winter"] .app-lock.pin-screen {
+  --accent: var(--primary);
+  --key: var(--card-2);
+  --key-press: color-mix(in srgb, var(--primary) 16%, var(--card-2));
+  isolation: isolate;
+}
+
+:root[data-holiday="winter"] :is(.app-lock.pin-screen, .account-screen.landing)::before {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: -1;
+  height: clamp(146px, 24vw, 280px);
+  background: var(--winter-scenery-sky-color);
+  mask: var(--winter-scenery-range) center bottom / cover no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] :is(.app-lock.pin-screen, .account-screen.landing)::after {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: -1;
+  height: clamp(146px, 24vw, 280px);
+  background: color-mix(in srgb, var(--card) 58%, var(--bg));
+  mask: var(--winter-scenery-forest) center bottom / cover no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .pin-emblem {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-holiday="winter"] .pin-emblem::before {
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  background: currentColor;
+  opacity: .56;
+  mask: url('./winter-access-crest.svg') center / contain no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .pin-key:not(.pin-aux) {
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+:root[data-holiday="winter"] .pin-screen .lock-error {
+  color: var(--g2);
+}
+
+:root[data-holiday="winter"] .landing .ld-bg i {
+  display: none;
+}
+
+:root[data-holiday="winter"] .landing .ld-bg {
+  background: radial-gradient(ellipse at 23% 0, var(--winter-glow), transparent 60%);
+}
+
+:root[data-holiday="winter"] .landing .ld-brand::after {
+  width: 76px;
+  aspect-ratio: 132 / 58;
+  margin-inline-start: auto;
+  background: var(--primary);
+  opacity: .48;
+  mask: url('./winter-access-branch.svg') center / contain no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .landing .ld-actions .btn.ld-demo {
+  color: var(--winter-on-primary);
+  background: linear-gradient(120deg, var(--primary), var(--winter-highlight));
+}
+
+:root[data-holiday="winter"] .landing :is(.account-card, .ld-phone) {
+  border-color: var(--border);
+}
+
+:root[data-holiday="winter"] .landing .ld-grad:not(.ld-phrases) {
+  --ld-title-gradient: linear-gradient(90deg, var(--primary), var(--winter-highlight), var(--text), var(--primary));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .landing :is(.ld-grad, .ld-hero > *, .ld-auth, .ld-preview, .ld-feature) {
+    animation: none;
+  }
+}
+
+.switch-row.winter-auto-setting {
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding-inline: 10px;
+  gap: 10px;
+}
+
+.winter-auto-setting .switch {
+  flex: 0 0 auto;
+}
+
+.winter-date-marker {
+  display: none;
+}
+
+:root[data-holiday="winter"] .week-day:has(> .winter-date-marker) {
+  position: relative;
+  opacity: 1;
+}
+
+:root[data-holiday="winter"] .winter-date-marker {
+  position: absolute;
+  inset: 3px 4px auto auto;
+  display: block;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+.winter-date-marker::before {
+  position: absolute;
+  inset: 0;
+  background: var(--winter-marker-color);
+  mask: var(--winter-marker-art) center / contain no-repeat;
+  content: '';
+}
+
+.winter-date-marker[data-occasion="eve"] {
+  --winter-marker-art: url('./winter-calendar-eve.svg');
+  --winter-marker-color: var(--primary);
+}
+
+.winter-date-marker[data-occasion="new-year"] {
+  --winter-marker-art: url('./winter-calendar-new-year.svg');
+  --winter-marker-color: var(--winter-highlight);
+}
+
+.week-day.on > .winter-date-marker {
+  --winter-marker-color: #fff;
+}
+
+.winter-date-marker-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.winter-bell-live {
+  display: none;
+}
+
+:root[data-holiday="winter"] .bells-card {
+  --winter-bells-edge: var(--border);
+  --winter-bells-tone: var(--text2);
+  border: 1px solid var(--winter-bells-edge);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+:root[data-holiday="winter"] .bells-card.current {
+  --winter-bells-edge: color-mix(in srgb, var(--primary) 30%, var(--border));
+  --winter-bells-tone: var(--primary);
+}
+
+:root[data-holiday="winter"] .bells-card .sched-top {
+  position: relative;
+  min-height: 34px;
+  padding: 6px 8px 6px 29px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--winter-bells-tone) 12%, var(--card-2)), var(--card));
+}
+
+:root[data-holiday="winter"] .bells-card .sched-top::before {
+  position: absolute;
+  inset: auto auto auto 7px;
+  width: 15px;
+  height: 15px;
+  align-self: center;
+  background: var(--winter-bells-tone);
+  mask: url('./winter-time-break.svg') center / 25px auto no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .bells-card .sched-range {
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-holiday="winter"] .bells-card .bell-row {
+  margin-inline: 0;
+}
+
+:root[data-holiday="winter"] .bells-card .bell-row.now {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+}
+
+:root[data-holiday="winter"] .bell-row.now .winter-bell-live {
+  display: block;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: normal;
+}
+
+:root[data-holiday="winter"] .bells-card .bell-break {
+  position: relative;
+}
+
+:root[data-holiday="winter"] .bells-card .bell-break::before {
+  position: absolute;
+  inset: 9px auto auto 17px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+:root[data-holiday="winter"] .bells-card .bell-break.now {
+  padding-block: 5px;
+  background: color-mix(in srgb, var(--winter-highlight) 11%, var(--card));
+  color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .bells-card .bell-break.now::before {
+  inset-block-start: 10px;
+  width: 6px;
+  height: 6px;
+}
+
+:root[data-holiday="winter"] .bell-break.now .winter-bell-break-prefix {
+  display: inline;
+}
+
+.winter-chart-field,
+.winter-chart-guide {
+  display: none;
+  pointer-events: none;
+}
+
+.winter-chart-reading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ac-wrap:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+:root[data-holiday="winter"] .ac-wrap .winter-chart-field {
+  display: block;
+  fill: color-mix(in srgb, var(--winter-highlight) 5%, var(--card));
+  stroke: var(--border);
+  stroke-width: .5;
+}
+
+:root[data-holiday="winter"] .ac-wrap .ac-thr {
+  stroke: color-mix(in srgb, var(--text2) 32%, var(--card));
+  stroke-dasharray: 4 4;
+}
+
+:root[data-holiday="winter"] .ac-wrap .ac-area {
+  fill: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+:root[data-holiday="winter"] .ac-wrap .ac-line {
+  stroke-width: 2.3;
+}
+
+:root[data-holiday="winter"] .ac-wrap .winter-chart-guide {
+  display: block;
+  stroke: color-mix(in srgb, var(--primary) 64%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+:root[data-holiday="winter"] .ac-wrap .ac-dot.on {
+  stroke: var(--primary);
+}
+
+:root[data-holiday="winter"] .ac-wrap .ac-tip {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--text);
+  box-shadow: var(--lift-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .ac-wrap :is(.ac-line, .ac-dot) {
+    animation: none;
+    transition: none;
+  }
+}
+
+:root[data-winter-no-garland] {
+  --winter-subheader-wire: none;
+}
+
+:root[data-winter-no-garland] .winter-header-decor > :is(.winter-wire, .winter-lights),
+:root[data-winter-no-landscape] .winter-landscape,
+:root[data-winter-no-landscape] :is(.app-lock.pin-screen, .account-screen.landing)::before,
+:root[data-winter-no-landscape] :is(.app-lock.pin-screen, .account-screen.landing)::after {
+  display: none;
+}
+
+:root[data-holiday="winter"] .error-card {
+  --winter-notice-tone: var(--g2);
+  --winter-notice-art: url('./winter-status-problem.svg');
+  position: relative;
+  min-height: 52px;
+  padding-inline-start: 58px;
+  border: 1px solid color-mix(in srgb, var(--winter-notice-tone) 28%, var(--border));
+  background: color-mix(in srgb, var(--winter-notice-tone) 7%, var(--card));
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .offline-card {
+  --winter-notice-tone: var(--winter-highlight);
+  --winter-notice-art: url('./winter-status-offline.svg');
+}
+
+:root[data-holiday="winter"] .error-card::before,
+:root[data-holiday="winter"] .error-card::after {
+  position: absolute;
+  inset: 12px auto auto 12px;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .error-card::before {
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--winter-notice-tone) 9%, transparent);
+}
+
+:root[data-holiday="winter"] .error-card::after {
+  background: var(--winter-notice-tone);
+  mask: var(--winter-notice-art) center / 27px no-repeat;
+}
+
+:root[data-holiday="winter"] .error-card .btn {
+  max-width: 100%;
+  margin-top: 6px;
+  white-space: normal;
+}
+
+:root[data-holiday="winter"] .loading-card {
+  border: 1px solid var(--border);
+}
+
+:root[data-holiday="winter"] .loading-card .skeleton {
+  background: color-mix(in srgb, var(--card-2) 85%, var(--winter-glow));
+}
+
+:root[data-holiday="winter"] .loading-card .skeleton:last-child:not(:only-child) {
+  width: 66%;
+}
+
+:root[data-holiday="winter"] .skeleton::after {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--winter-highlight) 22%, transparent), transparent);
+}
+
+:root[data-holiday="winter"]:is(.no-motion, .motion-min) .skeleton::after {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .skeleton::after {
+    animation: none;
+  }
+}
+
+:root[data-holiday="winter"] .net-pill {
+  --winter-network-tone: var(--winter-highlight);
+  --winter-network-art: url('./winter-status-offline.svg');
+}
+
+:root[data-holiday="winter"] .net-pill[data-waiting-for-server] {
+  --winter-network-tone: var(--primary);
+  --winter-network-art: url('./winter-status-refresh.svg');
+}
+
+:root[data-holiday="winter"] .net-pill .net-pill-icon {
+  position: relative;
+}
+
+:root[data-holiday="winter"] .net-pill .net-pill-icon > svg {
+  visibility: hidden;
+}
+
+:root[data-holiday="winter"] .net-pill .net-pill-icon::after {
+  position: absolute;
+  inset: 7px;
+  background: var(--winter-network-tone);
+  mask: var(--winter-network-art) center / contain no-repeat;
+  pointer-events: none;
+  content: '';
+}
+
+.winter-export-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-inline-size: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.winter-export-styles legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.winter-export-styles label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: pointer;
+}
+
+.winter-export-styles label:has(input:checked) {
+  border-color: var(--primary);
+  color: var(--text);
+  background: var(--card-2);
+}
+
+.winter-export-styles input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.schedule-share :is(.share-preview, .share-actions > *)[hidden] {
+  display: none;
+}
+
+.schedule-share .share-status {
+  min-height: 1.1em;
+}
+
+:root[data-holiday="winter"] :is(.games-hero, .games-balance) .games-chips {
+  border: 1px solid var(--border);
+  background: var(--primary);
+  color: var(--winter-on-primary);
+  box-shadow: none;
+}
+
+:root[data-holiday="winter"] .games-grid .game-tile {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: none;
+}
+
+:root[data-holiday="winter"] .game-tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+:root[data-holiday="winter"] .games-grid .game-art {
+  --winter-game-art: url('./winter-game-arcade.svg');
+  --winter-game-tone: var(--winter-highlight);
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--winter-game-tone) 33%, var(--border));
+  background:
+    radial-gradient(ellipse at 70% 17%, color-mix(in srgb, var(--winter-game-tone) 19%, transparent), transparent 62%),
+    var(--card-2);
+  box-shadow: none;
+}
+
+:root[data-holiday="winter"] .game-tile:is([data-game="solitaire"], [data-game="durak"], [data-game="blackjack"], [data-game="poker"]) .game-art {
+  --winter-game-art: url('./winter-game-cards.svg');
+  --winter-game-tone: var(--primary);
+}
+
+:root[data-holiday="winter"] .game-tile:is([data-game="sudoku"], [data-game="tetris"], [data-game="blockblast"]) .game-art {
+  --winter-game-art: url('./winter-game-logic.svg');
+  --winter-game-tone: var(--text2);
+}
+
+:root[data-holiday="winter"] .games-grid .game-art::after {
+  inset: auto -7% -17% auto;
+  width: 79%;
+  height: 118%;
+  z-index: -1;
+  background: var(--winter-game-tone);
+  opacity: .43;
+  mask: var(--winter-game-art) right bottom / contain no-repeat;
+  pointer-events: none;
+}
+
+:root[data-holiday="winter"] .games-grid .game-art span {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-holiday="winter"] .games-grid .game-name {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .games-grid :is(.game-tile, .game-art span) {
+    animation: none;
+    transition: none;
+  }
+}
+
+:root[data-holiday="winter"] {
+  --winter-snake-board-a: #142f38;
+  --winter-snake-board-b: #1b3d43;
+  --winter-snake-frost: #a9ddd3;
+  --winter-sudoku-given: #f0f7f6;
+  --winter-sudoku-entry: #a8e4d6;
+  --winter-sudoku-selected-ink: #0c202a;
+  --winter-sudoku-error: #ffb1b1;
+}
+
+:root[data-holiday="winter"][data-winter-palette="polar"] {
+  --winter-snake-board-a: #1b2b48;
+  --winter-snake-board-b: #24395a;
+  --winter-snake-frost: #b7d7fa;
+  --winter-sudoku-given: #f1f6ff;
+  --winter-sudoku-entry: #c4e6ff;
+  --winter-sudoku-selected-ink: #14243c;
+  --winter-sudoku-error: #ffb7bd;
+}
+
+:root[data-holiday="winter"][data-winter-palette="amber"] {
+  --winter-snake-board-a: #332528;
+  --winter-snake-board-b: #413032;
+  --winter-snake-frost: #e9c8ac;
+  --winter-sudoku-given: #fff3e9;
+  --winter-sudoku-entry: #f9d5a5;
+  --winter-sudoku-selected-ink: #33201e;
+  --winter-sudoku-error: #ffb3af;
+}
+
+:root[data-holiday="winter"][data-winter-palette="morning"] {
+  --winter-snake-board-a: #172f49;
+  --winter-snake-board-b: #254763;
+  --winter-snake-frost: #c4e7fb;
+  --winter-sudoku-given: var(--text);
+  --winter-sudoku-entry: var(--primary);
+  --winter-sudoku-selected-ink: var(--text);
+  --winter-sudoku-error: #982e45;
+}
+
+:root[data-holiday="winter"] .game-screen:is([data-game="sudoku"], [data-game="snake"]) {
+  --g-bg: radial-gradient(ellipse at 74% 0, color-mix(in srgb, var(--winter-highlight) 17%, var(--bg)), var(--bg) 67%);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .game-screen:is([data-game="sudoku"], [data-game="snake"]) > .screen-head {
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .sudoku .sudoku-grid {
+  background: var(--card);
+  border: 1px solid var(--winter-highlight);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--border), 0 16px 38px #0005;
+}
+
+:root[data-holiday="winter"] .sudoku .sk {
+  border-color: color-mix(in srgb, var(--text2) 28%, var(--card));
+  background: var(--card);
+  color: var(--winter-sudoku-entry);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-holiday="winter"] .sudoku .sk.br {
+  border-right-color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.bb {
+  border-bottom-color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.given {
+  color: var(--winter-sudoku-given);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.peer {
+  background: var(--card-2);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.same {
+  background: color-mix(in srgb, var(--winter-highlight) 27%, var(--card));
+}
+
+:root[data-holiday="winter"] .sudoku .sk.sel {
+  background: var(--winter-highlight);
+  color: var(--winter-sudoku-selected-ink);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.wrong {
+  background: color-mix(in srgb, var(--winter-sudoku-error) 21%, var(--card));
+  color: var(--winter-sudoku-error);
+  box-shadow: inset 0 0 0 1px var(--winter-sudoku-error);
+}
+
+:root[data-holiday="winter"] .sudoku .sk:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+:root[data-holiday="winter"] .sudoku .sk-notes i {
+  color: var(--text2);
+}
+
+:root[data-holiday="winter"] .sudoku .sk.sel:not(.wrong) .sk-notes i {
+  color: var(--winter-sudoku-selected-ink);
+}
+
+:root[data-holiday="winter"] .sudoku .sudoku-pad button {
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--primary);
+  box-shadow: 0 4px 0 var(--card);
+}
+
+:root[data-holiday="winter"] .sudoku .sudoku-pad button small,
+:root[data-holiday="winter"] .sudoku .sudoku-keys {
+  color: var(--text2);
+}
+
+:root[data-holiday="winter"] .sudoku .sudoku-pad button:active {
+  background: var(--card);
+  box-shadow: 0 1px 0 var(--card);
+}
+
+:root[data-holiday="winter"] .snake-stage .game-canvas {
+  outline: 1px solid var(--winter-highlight);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px var(--card-2), 0 16px 38px #0005;
+}
+
+:root[data-holiday="winter"] .game-screen[data-game="snake"] .joy-hint {
+  color: var(--text2);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday="winter"] .sudoku :is(.sk, .sudoku-pad button) {
+    transition: none;
+  }
+}
+
+.winter-form-compose {
+  --winter-form-art: url('./winter-form-compose.svg');
+}
+
+.winter-form-task {
+  --winter-form-art: url('./winter-form-task.svg');
+}
+
+:root[data-holiday="winter"] .winter-form {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: var(--card);
+}
+
+:root[data-holiday="winter"] .winter-form-task {
+  padding: 12px;
+}
+
+:root[data-holiday="winter"] .winter-form::before {
+  position: absolute;
+  inset: 3px 4px auto auto;
+  z-index: -1;
+  width: min(45%, 176px);
+  aspect-ratio: 220 / 96;
+  background: var(--primary);
+  opacity: .21;
+  mask-image: var(--winter-form-art), linear-gradient(90deg, transparent, #000);
+  mask-position: right center;
+  mask-size: contain, cover;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .winter-form :is(.field, .to-field) {
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--card-2) 85%, transparent);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .winter-form :is(.field, .to-field):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:root[data-holiday="winter"] .winter-form .field::placeholder {
+  color: var(--text2);
+  opacity: .88;
+}
+
+:root[data-holiday="winter"] .winter-form select:disabled {
+  color: var(--text2);
+  opacity: .65;
+}
+
+:root[data-holiday="winter"] .winter-form .detail-label {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+}
+
+:root[data-holiday="winter"] .winter-form .edit-times > label {
+  min-width: 0;
+}
+
+:root[data-holiday="winter"] .winter-form .mail-file-drop {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--winter-highlight) 7%, var(--card));
+}
+
+:root[data-holiday="winter"] .cal-head {
+  color: var(--text);
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--card), var(--card-2), var(--card));
+}
+
+:root[data-holiday="winter"] .cal-arrow:focus-visible,
+:root[data-holiday="winter"] .cal-day:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+:root[data-holiday="winter"] .cal-grid:not(.cal-week) .cal-day {
+  width: min(100%, 42px);
+  height: 42px;
+  border-radius: 9px;
+}
+
+:root[data-holiday="winter"] .cal-grid .cal-day.today {
+  background: var(--card-2);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--text);
+  font-weight: 700;
+}
+
+:root[data-holiday="winter"] .cal-grid .cal-day:is(.selected, .week-selected) {
+  background: var(--head);
+  color: #fff;
+  opacity: 1;
+}
+
+:root[data-holiday="winter"] .cal-grid .cal-day.week-current {
+  background: color-mix(in srgb, var(--winter-highlight) 17%, var(--card));
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .cal-grid .cal-day:has(> .winter-date-marker):not(.selected, .week-selected) {
+  color: var(--primary);
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .cal-grid .winter-date-marker {
+  inset: 3px 4px auto auto;
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+.cal-day:is(.selected, .week-selected) > .winter-date-marker {
+  --winter-marker-color: #fff;
+}
+
+:root[data-holiday="winter"] .winter-loading {
+  display: grid;
+  gap: 9px;
+}
+
+.winter-loading[data-winter-loading="diary"] {
+  --winter-loading-art: url('./winter-empty-day.svg');
+}
+
+.winter-loading[data-winter-loading="homework"] {
+  --winter-loading-art: url('./winter-scene-homework.svg');
+}
+
+.winter-loading[data-winter-loading="marks"] {
+  --winter-loading-art: url('./winter-scene-marks.svg');
+}
+
+.winter-loading[data-winter-loading="mail"] {
+  --winter-loading-art: url('./winter-scene-mail.svg');
+}
+
+.winter-loading[data-winter-loading="announcements"] {
+  --winter-loading-art: url('./winter-empty-announcements.svg');
+}
+
+.winter-loading[data-winter-loading="schedule"] {
+  --winter-loading-art: url('./winter-empty-bells.svg');
+}
+
+:root[data-holiday="winter"] .winter-loading :is(.winter-loading-caption, .winter-loading-row) {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .winter-loading .winter-loading-caption {
+  min-height: 60px;
+  padding-block: 7px;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .winter-loading-art {
+  flex: 0 1 84px;
+  min-width: 35px;
+  height: 45px;
+  background: var(--winter-loading-art) center / contain no-repeat;
+}
+
+:root[data-holiday="winter"] .winter-loading-list {
+  display: grid;
+  gap: 9px;
+}
+
+:root[data-holiday="winter"] .winter-loading-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--card-2), var(--winter-glow));
+}
+
+:root[data-holiday="winter"] .winter-loading-lines {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+:root[data-holiday="winter"] .winter-loading .skeleton {
+  display: block;
+  margin: 0;
+  background: var(--card-2);
+}
+
+:root[data-holiday="winter"] .winter-loading-badge .skeleton {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+:root[data-holiday="winter"] .winter-loading-lines .skeleton:first-child {
+  width: var(--loading-title);
+  height: 12px;
+  border-radius: 5px;
+}
+
+:root[data-holiday="winter"] .winter-loading-lines .skeleton:last-child {
+  width: var(--loading-detail);
+  height: 8px;
+  border-radius: 4px;
+}
+
+.winter-loading[data-winter-loading="journal"],
+.winter-empty[data-winter-empty="journal"] {
+  --winter-loading-art: url('./winter-scene-journal.svg');
+  --winter-empty-art: url('./winter-scene-journal.svg');
+}
+
+:root[data-holiday="winter"] .teacher-journal {
+  min-width: 0;
+}
+
+:root[data-holiday="winter"] .teacher-journal .teacher-title {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-height: 84px;
+  margin-bottom: 12px;
+  padding: 14px min(38%, 184px) 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background:
+    linear-gradient(90deg, var(--card) 27%, color-mix(in srgb, var(--card) 90%, transparent) 55%, transparent 76%),
+    url('./winter-scene-journal.svg') right center / auto 100% no-repeat,
+    var(--card);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .teacher-journal .teacher-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+:root[data-holiday="winter"] .teacher-filters label {
+  min-width: 0;
+  color: var(--text2);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+:root[data-holiday="winter"] .teacher-filters select {
+  width: 100%;
+  min-height: 38px;
+  background: var(--card-2);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .teacher-journal :is(select, button):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:root[data-holiday="winter"] .teacher-journal .primary-btn {
+  background: var(--primary);
+  color: var(--winter-on-primary);
+}
+
+:root[data-holiday="winter"] #teacherJournalResult {
+  margin-top: 12px;
+}
+
+:root[data-holiday="winter"] .teacher-caption-row {
+  align-items: baseline;
+  flex-wrap: wrap;
+  row-gap: 5px;
+  margin: 0 0 8px;
+}
+
+:root[data-holiday="winter"] .teacher-caption {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .teacher-caption > span:first-child:not(:only-child) {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--primary);
+}
+
+:root[data-holiday="winter"] .teacher-caption-separator {
+  display: none;
+}
+
+:root[data-holiday="winter"] .teacher-table-wrap {
+  border-radius: 13px;
+  scrollbar-color: var(--border) var(--card);
+}
+
+:root[data-holiday="winter"] .teacher-table thead th {
+  color: var(--text);
+  background: var(--card-2);
+}
+
+:root[data-holiday="winter"] .teacher-table tr:nth-child(even):not(.row-selected) :is(.teacher-student, .teacher-cell) {
+  background: color-mix(in srgb, var(--card-2) 32%, var(--card));
+}
+
+:root[data-holiday="winter"] .teacher-table .teacher-attendance {
+  color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .teacher-table .row-selected .teacher-student,
+:root[data-holiday="winter"] .teacher-table thead .col-selected {
+  color: var(--text) !important;
+}
+
+@media (max-width: 480px) {
+  :root[data-holiday="winter"] .teacher-journal .teacher-filters {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+}
+
+:root[data-holiday="winter"] .winter-vacation-open {
+  min-height: 36px;
+  max-width: 100%;
+  margin: 4px 0 0 35px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--primary);
+  text-align: start;
+  font-size: 13px;
+  white-space: normal;
+}
+
+:root[data-holiday="winter"] .winter-vacation-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:root[data-holiday="winter"] .cal-day.winter-vacation-day:not(.today, .selected, .week-selected) {
+  background: color-mix(in srgb, var(--winter-highlight) 18%, var(--card));
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .cal-day.winter-vacation-day[data-confidence="approximate"]:not(.today, .selected, .week-selected) {
+  background: color-mix(in srgb, var(--winter-highlight) 9%, var(--card));
+}
+
+:root[data-holiday="winter"] .winter-vacation-day::after {
+  position: absolute;
+  inset: auto calc(50% - 6px) 2px;
+  border-bottom: 2px solid var(--winter-highlight);
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .winter-vacation-day:is(.selected, .week-selected)::after {
+  border-color: #fff;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day[data-confidence="approximate"]::after {
+  border-bottom-style: dashed;
+}
+
+:root[data-holiday="winter"] .winter-vacation-legend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .winter-vacation-legend span:not(.winter-vacation-key) {
+  display: block;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-key {
+  flex: none;
+  width: 14px;
+  border-bottom: 2px solid var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .winter-vacation-legend[data-confidence="approximate"] .winter-vacation-key {
+  border-bottom-style: dashed;
+}
+
+@media (max-width: 340px) {
+  :root[data-holiday="winter"] .winter-vacation-open {
+    margin-inline-start: 0;
+  }
+}
+
+:root[data-holiday="winter"] .winter-vacation-card.countdown-card {
+  --winter-vacation-tone: var(--primary);
+  padding: 10px 12px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-card.countdown-card::before {
+  content: none;
+}
+
+:root[data-holiday="winter"] .winter-vacation-card[data-vacation-phase="active"] {
+  --winter-vacation-tone: var(--winter-highlight);
+  --winter-vacation-scene: url('./winter-vacation-active.svg');
+}
+
+:root[data-holiday="winter"] .winter-vacation-card[data-vacation-phase="last"] {
+  --winter-vacation-scene: url('./winter-vacation-last.svg');
+}
+
+:root[data-holiday="winter"] .winter-vacation-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-card:has(.cd-close) .winter-vacation-summary {
+  padding-inline-end: 32px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-title {
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .winter-vacation-title strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--winter-vacation-tone);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-holiday="winter"] [data-vacation-phase="upcoming"] .winter-vacation-title strong {
+  font-size: 22px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-scene {
+  display: block;
+  flex: 0 1 80px;
+  min-width: 35px;
+  height: 43px;
+  background: var(--winter-vacation-scene) center / contain no-repeat;
+}
+
+:root[data-holiday="winter"] [data-vacation-phase="upcoming"] .winter-vacation-scene {
+  background: var(--winter-vacation-tone);
+  mask: url('./winter-time-vacation.svg') center / contain no-repeat;
+}
+
+:root[data-holiday="winter"] .winter-vacation-progress {
+  overflow: hidden;
+  height: 5px;
+  margin-block: 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--winter-vacation-tone) 18%, transparent);
+}
+
+:root[data-holiday="winter"] .winter-vacation-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--winter-vacation-tone);
+}
+
+:root[data-holiday="winter"] .winter-vacation-dates {
+  margin-top: 4px;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-card .winter-vacation-open {
+  margin-inline-start: 0;
+  margin-block-start: 7px;
+}
+
+:root[data-holiday="winter"] .week-day[data-vacation-confidence] {
+  position: relative;
+}
+
+:root[data-holiday="winter"] .week-day[data-vacation-confidence]::after {
+  position: absolute;
+  inset: auto calc(50% - 6px) 2px;
+  border-bottom: 2px solid var(--winter-highlight);
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .week-day.on[data-vacation-confidence]::after {
+  border-color: #fff;
+}
+
+:root[data-holiday="winter"] .week-day[data-vacation-confidence="approximate"]::after {
+  border-bottom-style: dashed;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-card {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin-block: 0 10px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-art {
+  width: min(100%, 240px);
+  aspect-ratio: 240 / 104;
+  background:
+    url('./winter-empty-vacation-day.svg') center / contain no-repeat,
+    radial-gradient(ellipse at center, var(--winter-glow), transparent 70%);
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-subtitle {
+  color: var(--text2);
+  font-size: 14px;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-range {
+  margin-block: 3px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  background: var(--card-2);
+  color: var(--winter-highlight);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+:root[data-holiday="winter"] .winter-vacation-day-actions .btn {
+  min-height: 38px;
+  max-width: 100%;
+  white-space: normal;
+  font-size: 13px;
+}
+
+:root[data-holiday="winter"] .winter-week-vacation {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-block: 0 9px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .winter-week-vacation[data-confidence="approximate"] {
+  border-style: dashed;
+}
+
+:root[data-holiday="winter"] .winter-week-vacation-icon {
+  flex: none;
+  width: 23px;
+  height: 23px;
+  background: var(--winter-highlight);
+  mask: url('./winter-calendar-new-year.svg') center / contain no-repeat;
+}
+
+:root[data-holiday="winter"] .winter-week-vacation strong {
+  display: block;
+  font-size: 15px;
+}
+
+:root[data-holiday="winter"] .winter-week-vacation strong + span {
+  display: block;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+:root[data-holiday="winter"] .winter-sched-vacation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 6px 9px;
+  margin-top: 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--winter-highlight) 12%, var(--card));
+  color: var(--winter-highlight);
+  text-align: start;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+:root[data-holiday="winter"] .winter-sched-vacation[data-confidence="approximate"] {
+  border: 1px dashed var(--border);
+  background: var(--card);
+  color: var(--text2);
+  font-weight: 500;
+}
+
+:root[data-holiday="winter"] .winter-sched-vacation small {
+  color: var(--text2);
+  font-size: 12px;
+}
+
+:root[data-holiday="winter"][data-design="new"] .week-card:has(.winter-sched-vacation) {
+  opacity: 1;
+}
+
+:root[data-holiday="winter"] .import-flow {
+  --winter-import-tone: var(--primary);
+}
+
+:root[data-holiday="winter"] .import-flow.import-preview {
+  --winter-import-tone: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .import-flow .import-steps {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+:root[data-holiday="winter"] .import-flow .import-steps li.active,
+:root[data-holiday="winter"] .import-flow .import-steps li.done {
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .import-flow .import-steps :is(.active, .done) span {
+  background: var(--primary);
+  color: var(--winter-on-primary);
+}
+
+:root[data-holiday="winter"] .import-flow .import-hero {
+  isolation: isolate;
+  position: relative;
+  min-height: 84px;
+  align-items: flex-start;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .import-flow .import-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0 auto;
+  width: min(52%, 180px);
+  aspect-ratio: 240 / 104;
+  background: url('./winter-scene-schedule-import.svg') bottom right / contain no-repeat;
+  mask-image: linear-gradient(90deg, transparent, #000 68%);
+  opacity: .32;
+  pointer-events: none;
+  content: '';
+}
+
+:root[data-holiday="winter"] .import-flow .import-hero p {
+  color: var(--text2);
+  max-width: 34ch;
+}
+
+:root[data-holiday="winter"] .import-flow :is(.import-hero-icon, .import-file-icon) {
+  background: color-mix(in srgb, var(--winter-import-tone) 15%, var(--card));
+  color: var(--winter-import-tone);
+}
+
+:root[data-holiday="winter"] .import-flow :is(.import-controls, [data-import-day], .import-existing) {
+  min-width: 0;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--card);
+}
+
+:root[data-holiday="winter"] .import-flow .field {
+  color: var(--text);
+  background: var(--card-2);
+  border-color: var(--border);
+}
+
+:root[data-holiday="winter"] .import-flow .field:focus-visible {
+  outline: 2px solid var(--winter-import-tone);
+  outline-offset: 1px;
+}
+
+:root[data-holiday="winter"] .import-flow .import-file-card[data-selected] {
+  border-color: var(--winter-highlight);
+  background: color-mix(in srgb, var(--winter-highlight) 10%, var(--card));
+}
+
+:root[data-holiday="winter"] .import-flow .import-file-card[data-selected] .import-file-icon {
+  color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .import-file-card :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root[data-holiday="winter"] .import-flow .import-analysis {
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text);
+}
+
+:root[data-holiday="winter"] .import-flow .import-status:empty,
+:root[data-holiday="winter"] .import-flow .import-existing:empty {
+  display: none;
+}
+
+:root[data-holiday="winter"] .import-flow :is(.import-read, [data-import-save]) {
+  background: var(--primary);
+  color: var(--winter-on-primary);
+}
+
+:root[data-holiday="winter"] .import-flow .import-lesson {
+  border: 1px solid var(--border);
+  background: var(--card-2);
+}
+
+:root[data-holiday="winter"] .import-flow .import-lesson[open] {
+  border-color: var(--winter-highlight);
+}
+
+:root[data-holiday="winter"] .import-flow :is(.import-lesson, .import-day-head) :is(small, em) {
+  color: var(--text2);
+}
+
+:root[data-holiday="winter"] .import-flow :is(.import-remove, [data-remove-day]) {
+  color: var(--g2);
+}
+
+:root[data-holiday="winter"] .import-flow .import-day-head h3 {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+  :root[data-holiday="winter"] .import-flow .import-file-card {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  :root[data-holiday="winter"] .import-flow .import-hero::before {
+    opacity: .25;
+  }
+}
+
+.winter-preview-controls [hidden] {
+  display: none;
+}
+
+.winter-preview-controls [data-preview-date-field] {
+  grid-column: 1 / -1;
+}
+
+.winter-preview-stage .winter-sample {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.winter-sample-heading {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 60px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--card-2), var(--card));
+}
+
+.winter-sample-heading div {
+  min-width: 0;
+}
+
+.winter-sample-heading div > span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--text2);
+  font-size: 11px;
+}
+
+.winter-sample-heading strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.winter-sample-heading[data-sample-art="journal"] {
+  --winter-sample-art: url('./winter-scene-journal.svg');
+}
+
+.winter-sample-heading[data-sample-art="marks"] {
+  --winter-sample-art: url('./winter-scene-marks.svg');
+}
+
+.winter-sample-heading[data-sample-art="homework"] {
+  --winter-sample-art: url('./winter-scene-homework.svg');
+}
+
+.winter-sample-art {
+  flex: 0 1 78px;
+  min-width: 36px;
+  height: 44px;
+  background: var(--winter-sample-art) center / contain no-repeat;
+}
+
+.winter-sample-list {
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.winter-sample-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.winter-sample-list > li {
+  min-width: 0;
+  padding: 8px 0;
+}
+
+.winter-sample-lesson,
+.winter-sample-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.winter-sample-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.winter-sample-copy small {
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.winter-sample-number,
+.winter-sample-grade {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 26px;
+  height: 26px;
+  padding-inline: 3px;
+  border-radius: 7px;
+  box-sizing: border-box;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.winter-sample-number {
+  background: var(--card-2);
+  color: var(--primary);
+}
+
+.winter-sample [data-grade="2"] {
+  --sample-grade: var(--g2);
+}
+
+.winter-sample [data-grade="3"] {
+  --sample-grade: var(--g3);
+}
+
+.winter-sample [data-grade="4"] {
+  --sample-grade: var(--g4);
+}
+
+.winter-sample [data-grade="5"] {
+  --sample-grade: var(--g5);
+}
+
+.winter-sample-grade {
+  background: color-mix(in srgb, var(--sample-grade) 13%, var(--card));
+  color: var(--sample-grade);
+}
+
+.winter-sample-grades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.winter-sample-summary {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.winter-sample-distribution {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.winter-sample-distribution span {
+  background: var(--sample-grade);
+}
+
+.winter-sample-distribution-key {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.winter-sample-distribution-key span {
+  font-size: 12px;
+  color: var(--sample-grade);
+}
+
+.winter-sample-task {
+  --sample-task-tone: var(--primary);
+}
+
+.winter-sample-task[data-sample-done="true"] {
+  --sample-task-tone: var(--winter-highlight);
+}
+
+.winter-sample-task-status {
+  margin-top: 2px;
+  color: var(--sample-task-tone);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.winter-sample-task-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sample-task-tone) 14%, var(--card));
+  color: var(--sample-task-tone);
+}
+
+.winter-sample-task-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+
+@media (max-width: 350px) {
+  .winter-preview-stage .winter-sample {
+    padding: 6px;
+  }
+
+  .winter-sample-heading {
+    padding-inline: 8px;
+  }
+
+  .winter-sample-list {
+    padding-inline: 6px;
+  }
+
+  .winter-sample-lesson,
+  .winter-sample-task {
+    gap: 5px;
+  }
+}
+
+.winter-sample-day-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.winter-sample-day-caption .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--primary);
+}
+
+.winter-sample-day-caption b {
+  flex: 1;
+}
+
+.winter-sample-day-caption small {
+  color: var(--text2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (forced-colors: active) {
+  .winter-sample-distribution span {
+    border: 1px solid CanvasText;
+  }
+
+  .winter-sample-grade,
+  .winter-sample-task-icon,
+  .winter-sample-number {
+    border: 1px solid CanvasText;
+  }
+}

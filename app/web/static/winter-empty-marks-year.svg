@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 104">
+  <path fill="#2f5566" d="M12 92Q43 24 110 21Q188 16 229 94Z"/>
+  <path fill="#447080" d="M0 94Q59 74 119 92Q182 75 240 94V104H0Z"/>
+  <path fill="#7f9fab" d="M0 100Q54 87 118 100Q187 87 240 99V104H0Z"/>
+  <path fill="#254651" d="M68 45H174V83Q174 89 168 89H74Q68 89 68 83Z"/>
+  <path fill="#719da8" d="M70 52H173V83H70Z"/>
+  <path fill="#a7c3c4" d="M73 40H168V58H73Z"/>
+  <path fill="#e7e8d4" d="M75 41H166V49H75Z"/>
+  <path fill="#5c7680" d="M66 38L116 23L176 35L177 42L127 57L65 45Z"/>
+  <path fill="#94b7ba" d="M66 37L116 22L176 34L127 49Z"/>
+  <path fill="#eaf1eb" d="M73 37L117 25L170 35L127 46Z"/>
+  <path fill="#56818c" d="M78 61H165V64H78ZM78 71H165V74H78Z"/>
+  <path fill="#e6c68b" d="M113 53L121 57L129 55V76L121 72L113 77Z"/>
+  <path fill="#f3ddb0" d="M48 33H60V35H48ZM53 28H55V40H53ZM188 25H201V27H188ZM193 20H195V33H193Z"/>
+  <path fill="#cce2e6" d="M52 72A2 2 0 1 0 52 76A2 2 0 1 0 52 72ZM193 65A2 2 0 1 0 193 69A2 2 0 1 0 193 65Z"/>
+</svg>

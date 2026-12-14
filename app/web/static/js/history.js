@@ -2,6 +2,8 @@
 'use strict';
 
 import { api, banner, demo, errorCard, esc } from './core.js';
+import { isWinter } from './appearance.js';
+import { winterEmpty } from './winter-empty.js';
 import { ICONS } from './icons.js';
 import { markBox, openLesson } from './details.js';
 import { pushScreen, reopenOnRefresh } from './screens.js';
@@ -125,7 +127,9 @@ export async function openHistory() {
     screen.innerHTML = `
       <div class="chips history-filters">${HISTORY_FILTERS.map(([key, label]) =>
         `<button class="chip ${key === filter ? 'active' : ''}" data-filter="${key}">${label}<span class="hi-count">${count(key)}</span></button>`).join('')}</div>
-      <div class="history-list">${list || '<div class="empty muted">Таких изменений пока нет.</div>'}</div>
+      <div class="history-list">${list || (isWinter() && !more
+        ? winterEmpty('history-filter', 'Таких изменений пока нет')
+        : '<div class="empty muted">Таких изменений пока нет.</div>')}</div>
       ${more ? '<button class="btn outline hi-more" id="historyMore">Показать раньше</button>' : ''}`;
     screen.querySelectorAll('[data-filter]').forEach((chip) => chip.addEventListener('click', () => {
       if (chip.dataset.filter === filter) return;
@@ -148,8 +152,9 @@ export async function openHistory() {
     try {
       const before = items.length ? `?before=${items[items.length - 1].id}` : '';
       let data;
+      let offline = false;
       try {
-        ({ data } = await api(`/api/history${before}`));
+        ({ data, offline = false } = await api(`/api/history${before}`));
         if (!before) {
           try { localStorage.setItem(HISTORY_KEY, JSON.stringify(data)); } catch { /* хранилище недоступно */ }
         }
@@ -157,6 +162,7 @@ export async function openHistory() {
         const saved = !before && error.source === 'app' && savedHistory();
         if (!saved) throw error;
         data = saved;
+        offline = true;
       }
       items.push(...data.items);
       if (!demo && !before && data.items.length) {
@@ -166,7 +172,9 @@ export async function openHistory() {
       // Сервер отдаёт по 50: меньше — значит, старше ничего нет.
       more = data.items.length >= 50;
       if (!items.length) {
-        screen.innerHTML = `<div class="empty history-empty">${ICONS.clock}<div>Пока пусто: изменения появятся после следующих проверок.</div></div>`;
+        screen.innerHTML = isWinter() && !offline
+          ? winterEmpty('history', 'История оценок пока пуста')
+          : `<div class="empty history-empty">${ICONS.clock}<div>Пока пусто: изменения появятся после следующих проверок.</div></div>`;
         return;
       }
       draw();

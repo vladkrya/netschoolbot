@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="21" viewBox="0 0 168 21">
+  <defs>
+    <radialGradient id="gold">
+      <stop stop-color="#ffd88f" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#ffd88f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mint">
+      <stop stop-color="#9cdbcb" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#9cdbcb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="berry">
+      <stop stop-color="#ff9f9f" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ff9f9f" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#gold)">
+    <circle cx="14" cy="8" r="7"/>
+    <circle cx="98" cy="8" r="7"/>
+  </g>
+  <g fill="url(#mint)">
+    <circle cx="42" cy="11" r="7"/>
+    <circle cx="126" cy="11" r="7"/>
+  </g>
+  <g fill="url(#berry)">
+    <circle cx="70" cy="8" r="7"/>
+    <circle cx="154" cy="8" r="7"/>
+  </g>
+  <g fill="#ffd88f">
+    <circle cx="14" cy="8" r="1.7"/>
+    <circle cx="98" cy="8" r="1.7"/>
+  </g>
+  <g fill="#9cdbcb">
+    <circle cx="42" cy="11" r="1.7"/>
+    <circle cx="126" cy="11" r="1.7"/>
+  </g>
+  <g fill="#ff9f9f">
+    <circle cx="70" cy="8" r="1.7"/>
+    <circle cx="154" cy="8" r="1.7"/>
+  </g>
+</svg>

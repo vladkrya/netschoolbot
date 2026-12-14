@@ -142,6 +142,8 @@ async def profile(request: web.Request) -> web.Response:
                 # Строка «Android-приложение» внизу настроек — только владельцу (admin.py).
                 "android_apk": android_apk_info(app) if solver.is_owner(app, viewer or user) else None,
                 "halloween": is_admin,
+                # Новогодняя тема пока доступна только владельцу.
+                "winter": is_admin,
                 "unity": await feature(app, (viewer or user).telegram_id, "unity", unity_season(user.today()) or solver.is_owner(app, viewer or user)),
                 # Без капчи отчёт об ошибке не отправить — пункт меню прячется.
                 "bug_report": bool(app.settings.web.captcha_url),

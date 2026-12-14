@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="27" viewBox="0 0 168 27">
+  <defs>
+    <radialGradient id="amber-glow">
+      <stop stop-color="#ffd19c" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffd19c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rose-glow">
+      <stop stop-color="#ffa5a4" stop-opacity=".49"/>
+      <stop offset="1" stop-color="#ffa5a4" stop-opacity="0"/>
+    </radialGradient>
+    <g id="lantern-warm">
+      <path d="M0-5.8V-2.2" fill="none" stroke="#ffd19c" stroke-opacity=".68" stroke-width=".8"/>
+      <circle r="6.8" fill="url(#amber-glow)"/>
+      <rect x="-2.1" y="-2.8" width="4.2" height="5.6" rx="1.1" fill="#ffd19c"/>
+      <path d="M-1.2-.45H1.2" stroke="#fff3e9" stroke-width=".65" stroke-linecap="round"/>
+    </g>
+    <g id="lantern-rose">
+      <path d="M0-6.4V-2.6" fill="none" stroke="#ffa5a4" stroke-opacity=".63" stroke-width=".8"/>
+      <circle r="6.6" fill="url(#rose-glow)"/>
+      <rect x="-2.1" y="-2.9" width="4.2" height="5.8" rx="1.1" fill="#ffa5a4"/>
+      <path d="M-1.2-.45H1.2" stroke="#fff3e9" stroke-width=".65" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <use href="#lantern-warm" x="14" y="13"/>
+  <use href="#lantern-rose" x="42" y="17"/>
+  <use href="#lantern-warm" x="70" y="13"/>
+  <use href="#lantern-warm" x="98" y="13"/>
+  <use href="#lantern-rose" x="126" y="17"/>
+  <use href="#lantern-warm" x="154" y="13"/>
+</svg>

@@ -5,9 +5,11 @@
 
 import { $, ONLINE_ONLY, androidApkUrl, api, banner, demo, esc, initData, motionAtLeast, openDownload, state } from './core.js';
 import {
-  isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess,
-  ACCENTS, applyMotion, currentAccent, forgetAccent, HALLOWEEN_ACCENTS, halloweenAccent, isHalloween, isNewDesign, motionChosen, motionLevel, rememberAccent, saveAccent, saveAnswers, saveBells, saveConfetti, savedAccents, saveDesign, saveHalloween, saveHalloweenAccent, saveHomeworkStatus, saveMotion, saveWeekends, showAnswers, showBells, showConfetti, showHomeworkStatus, showWeekends, syncChromeColor, weakDevice,
+  isWinter, saveWinter, saveWinterAuto, isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess, setWinterAccess,
+  ACCENTS, applyAccent, applyMotion, currentAccent, forgetAccent, HALLOWEEN_ACCENTS, halloweenAccent, isHalloween, isNewDesign, motionChosen, motionLevel, rememberAccent, saveAccent, saveAnswers, saveBells, saveConfetti, savedAccents, saveDesign, saveHalloween, saveHalloweenAccent, saveHomeworkStatus, saveMotion, saveWeekends, showAnswers, showBells, showConfetti, showHomeworkStatus, showWeekends, syncChromeColor, weakDevice,
 } from './appearance.js';
+import { setWinterDecoration, setWinterPalette, winterSettings } from './winter.js';
+import { bindWinterPreview } from './winter-preview.js';
 import { ICONS } from './icons.js';
 import { smoothRepaint } from './motion.js';
 import { loadCalc } from './calc.js';
@@ -47,6 +49,7 @@ export async function loadProfile(force = false) {
   state.profile = data;
   setViceCityAccess(data.vice_city);
   setHalloweenAccess(data.vice_city && data.halloween);
+  setWinterAccess(data.winter);
   window.dispatchEvent(new CustomEvent('netschool:profile', { detail: data }));
   return data;
 }
@@ -104,6 +107,11 @@ export function applyStoredTheme() {
 
 /** Куда рисовать настройки: вкладка в новом дизайне, меню ☰ в классическом. */
 const settingsRoot = () => $(isNewDesign() ? 'settingsContent' : 'drawerBody');
+
+window.addEventListener('netschool:winter-season', () => {
+  if (state.profile && settingsRoot().querySelector('#winterAuto')
+      && (isDrawerOpen() || document.querySelector('#panel-settings.active'))) render();
+});
 
 export function isDrawerOpen() {
   return $('drawer').classList.contains('open');
@@ -415,6 +423,7 @@ function render() {
   const studentClass = classLabels.get(currentStudent) || '';
   const theme = currentTheme();
   // В Хеллоуин — свои цвета и свой выбранный: отмеченный кружок совпадает с экраном.
+  const winter = isWinter();
   const spooky = isHalloween();
   const unity = isUnity();
   const vice = selectedViceCity();
@@ -491,11 +500,12 @@ function render() {
     </section>
     <section class="drawer-section">
       <div class="drawer-heading">Оформление</div>
-      ${isGtaViEventActive() ? `<label class="switch-row"><span>GTA VI — временная тема</span>
+      ${data.winter ? winterSettings(winter, data.managed_prefs?.halloween === 'on' || data.managed_prefs?.unity === 'on') : ''}
+      ${!winter && isGtaViEventActive() ? `<label class="switch-row"><span>GTA VI — временная тема</span>
         <input type="checkbox" switch class="switch" id="gtaEventOn" ${isGtaViEventTheme() ? 'checked' : ''}></label>` : ''}
-      ${data.unity ? `<label class="switch-row unity-row"><span>День народного единства<span class="muted small switch-note">4 ноября · праздничная тема</span></span>
+      ${!winter && data.unity ? `<label class="switch-row unity-row"><span>День народного единства<span class="muted small switch-note">4 ноября · праздничная тема</span></span>
         <input type="checkbox" switch class="switch" id="unityOn" ${unity ? 'checked' : ''}></label>` : ''}
-      ${data.vice_city ? more('private-themes', 'Темы владельца', `
+      ${!winter && data.vice_city ? more('private-themes', 'Темы владельца', `
         <label class="switch-row"><span>Вайс-Сити</span>
           <input type="checkbox" switch class="switch" id="viceCityOn" ${vice === 1 ? 'checked' : ''}
             ${data.managed_prefs?.halloween === 'on' ? 'disabled title="Хеллоуин задан администратором"' : ''}></label>
@@ -511,7 +521,7 @@ function render() {
         ${data.halloween ? `<label class="switch-row halloween-row"><span>Хеллоуин</span>
           <input type="checkbox" switch class="switch" id="halloweenOn" ${spooky ? 'checked' : ''}></label>` : ''}
       `) : ''}
-      ${vice ? '' : `${spooky ? '<div class="muted small halloween-note">В Хеллоуин тема всегда ночная. Светлая и свой цвет вернутся, когда выключите праздник.</div>'
+      ${winter || vice ? '' : `${spooky ? '<div class="muted small halloween-note">В Хеллоуин тема всегда ночная. Светлая и свой цвет вернутся, когда выключите праздник.</div>'
         : isNewDesign() ? themeSegment : `${radio('light', 'Светлая тема')}
       ${radio('auto', 'Как в системе')}
       ${radio('dark', 'Тёмная тема')}`}
@@ -806,6 +816,37 @@ function bindDrawer() {
   $('bellsTab')?.addEventListener('change', (event) => {
     select();
     smoothRepaint(() => saveBells(event.target.checked));
+  });
+  bindWinterPreview(settingsRoot());
+  $('winterOn')?.addEventListener('change', ({ target }) => {
+    select();
+    smoothRepaint(() => {
+      saveWinter(target.checked);
+      render();
+      $('winterOn')?.focus({ preventScroll: true });
+    });
+  });
+  $('winterAuto')?.addEventListener('change', ({ target }) => {
+    select();
+    smoothRepaint(() => {
+      saveWinterAuto(target.checked);
+      render();
+      $('winterAuto')?.focus({ preventScroll: true });
+    });
+  });
+  settingsRoot().querySelectorAll('input[name="winterPalette"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      select();
+      setWinterPalette(radio.value);
+      applyAccent();
+    });
+  });
+  settingsRoot().querySelectorAll('[data-winter-decoration]').forEach(input => {
+    input.addEventListener('change', () => {
+      select();
+      setWinterDecoration(input.dataset.winterDecoration, input.checked);
+    });
   });
   $('gtaEventOn')?.addEventListener('change', ({ target }) => {
     setPref('gtaViEvent', target.checked ? 'on' : 'off');

@@ -3,6 +3,8 @@
 // Отметка «выполнено» хранится на сервере и общая с /dz в боте.
 'use strict';
 
+import { isWinter } from './appearance.js';
+import { winterEmpty } from './winter-empty.js';
 import {
   $, addDays, api, dayMonth, errorCard, esc, escRich, isoToday, observedTime, showFailure, showLoading, skeleton, state,
   WEEKDAYS_FULL, weekdayIndex,
@@ -27,7 +29,7 @@ export async function loadHomework(force = false) {
   const past = filter === 'past';
   const slot = past ? 'homeworkPast' : 'homework';
   if (!state[slot] || force) {
-    showLoading(container, skeleton());
+    showLoading(container, skeleton(5, 'homework'));
     try {
       const params = [past ? 'past=1' : '', force ? 'refresh=1' : ''].filter(Boolean).join('&');
       const [{ data }] = await Promise.all([
@@ -49,7 +51,7 @@ export async function loadHomework(force = false) {
   render();
 }
 
-function visibleItems() {
+function visibleItems({ includeCompleted = false } = {}) {
   const today = isoToday();
   const needle = query.trim().toLowerCase();
   const done = state.hwDone || new Set();
@@ -62,7 +64,7 @@ function visibleItems() {
   } else {
     // Прошедшее здесь не показываем: домашка нужна на «сейчас и вперёд».
     items = items.filter((item) => item.date >= today);
-    if (filter === 'todo') items = items.filter((item) => !itemDone(item, done));
+    if (filter === 'todo' && !includeCompleted) items = items.filter((item) => !itemDone(item, done));
   }
   return items.filter((item) => !needle || `${item.subject} ${item.text}`.toLowerCase().includes(needle));
 }
@@ -91,6 +93,16 @@ function subjectNames() {
   return [...new Set((state.homework?.items || []).map((item) => item.subject))].sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
+function emptyHomework() {
+  if (query.trim()) return winterEmpty('search', 'Ничего не найдено');
+  if (!isWinter()) return winterEmpty('homework', filter === 'todo' ? 'Всё сделано 🎉' : 'Заданий нет 🎉');
+  if (filter === 'past') return winterEmpty('homework-past', 'Прошедших заданий нет');
+  if (filter === 'todo' && visibleItems({ includeCompleted: true }).length) {
+    return winterEmpty('homework-done', 'Текущие задания выполнены');
+  }
+  return winterEmpty('homework', 'Новых заданий пока нет');
+}
+
 function render(quiet = false) {
   const items = visibleItems();
   renderedItems = items;
@@ -110,8 +122,7 @@ function render(quiet = false) {
   const yearSearch = query.trim().length >= 2
     ? `<button class="btn outline hw-year-search" data-year-search>${ICONS.search} Искать «${esc(query.trim())}» за весь год</button>` : '';
   if (!items.length) {
-    const empty = query.trim() ? 'Ничего не найдено' : filter === 'todo' ? 'Всё сделано 🎉' : 'Заданий нет 🎉';
-    container.innerHTML = `${due}${top}<div class="empty big">${empty}</div>${yearSearch}`;
+    container.innerHTML = `${due}${top}${emptyHomework()}${yearSearch}`;
     bindTop(container);
     return;
   }

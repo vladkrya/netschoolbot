@@ -5,6 +5,47 @@ import { initData, motionAtLeast, tg } from './core.js';
 import { getPref, setPref, prefManaged } from './prefs.js';
 import { flyBats, landBats, swoopOnce } from './bats.js';
 import { HALLOWEEN_ICONS, ICONS } from './icons.js';
+import { applyWinterDecor, setWinterAuto, setWinterChoice, winterEnabled } from './winter.js';
+import { WINTER_ICONS } from './winter-icons.js';
+
+// Новогодняя тема пока доступна только владельцу. Начальное значение — из
+// кэша прошлого профиля, чтобы владелец не видел смену темы после загрузки.
+const WINTER_ACCESS_KEY = 'ns-winter-access';
+let winterAllowed = false;
+try {
+  winterAllowed = localStorage.getItem(WINTER_ACCESS_KEY) === 'on';
+} catch { /* хранилище недоступно */ }
+
+export function isWinter() {
+  return winterAllowed && winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
+    && !(prefManaged('unity') && getPref('unity') === 'on');
+}
+
+function refreshWinter() {
+  applyGtaViEvent();
+  applyHalloween();
+}
+
+/** Профиль сказал, можно ли этому человеку новогоднее оформление. */
+export function setWinterAccess(allowed) {
+  winterAllowed = allowed === true;
+  try { localStorage.setItem(WINTER_ACCESS_KEY, winterAllowed ? 'on' : 'off'); } catch { /* приватный режим */ }
+  applyHalloween();
+}
+
+export function saveWinter(on) {
+  if (!winterAllowed) return;
+  setWinterChoice(on);
+  refreshWinter();
+}
+
+export function saveWinterAuto(on) {
+  if (!winterAllowed) return;
+  setWinterAuto(on);
+  refreshWinter();
+}
+
+window.addEventListener('netschool:winter-season', refreshWinter);
 
 export const ACCENTS = [
   ['#4a6fae', 'Синий'],
@@ -38,13 +79,13 @@ let privateViceCity = 0;
 let gtaViEventActive = false;
 
 export function isGtaViEventActive() { return gtaViEventActive; }
-export function isGtaViEventTheme() { return gtaViEventActive && getPref('gtaViEvent') !== 'off'; }
+export function isGtaViEventTheme() { return !isWinter() && gtaViEventActive && getPref('gtaViEvent') !== 'off'; }
 export function selectedViceCity() { return viceCityAllowed ? privateViceCity : 0; }
 
 export function applyGtaViEvent(active = gtaViEventActive) {
   const wasActive = gtaViEventActive;
   gtaViEventActive = active;
-  const version = isGtaViEventTheme() ? 1 : selectedViceCity();
+  const version = isWinter() ? 0 : isGtaViEventTheme() ? 1 : selectedViceCity();
   const changed = version !== viceCityVersion();
   if (changed) applyViceCity(version);
   if (wasActive !== active || (active && changed)) window.dispatchEvent(new Event('netschool:gta-event'));
@@ -129,6 +170,9 @@ export function applyAccent(color = currentAccent()) {
   if (viceCityVersion() >= 2) {
     color = document.documentElement.getAttribute('data-vice-phase') === 'morning' ? '#a23d4e' : '#8f435d';
   }
+  if (isWinter()) {
+    color = getComputedStyle(document.documentElement).getPropertyValue('--winter-head').trim() || '#286653';
+  }
   const root = document.documentElement.style;
   const dark = shade(color, -0.18);
   root.setProperty('--head', color);
@@ -139,7 +183,7 @@ export function applyAccent(color = currentAccent()) {
   if (initData && tg) {
     try {
       // Панель вкладок теперь стеклянная и парит над фоном — низ Telegram в цвет фона.
-      tg.setBottomBarColor?.(isViceCity() ? getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() : 'bg_color');
+      tg.setBottomBarColor?.((isViceCity() || isWinter()) ? getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() : 'bg_color');
     } catch {
       /* старый клиент Telegram — просто без покраски */
     }
@@ -160,7 +204,7 @@ export function syncChromeColor() {
     return Math.round(glass ? foreground * 0.8 + background * 0.2 : foreground);
   });
   // В новом дизайне шапка в тон фону — и системная область тоже.
-  const color = (isNewDesign() || isViceCity()) ? bg
+  const color = (isNewDesign() || isViceCity() || isWinter()) ? bg
     : `#${channels.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
   document.documentElement.style.setProperty('--chrome-head', color);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
@@ -234,7 +278,7 @@ export function saveHalloweenAccent(color) {
 
 /** Иконка вкладки нижней панели и кнопки помощника: в Хеллоуин — праздничная, если такая есть. */
 export function navIcon(name) {
-  return (isHalloween() && HALLOWEEN_ICONS[name]) || ICONS[name] || '';
+  return (isWinter() && WINTER_ICONS[name]) || (isHalloween() && HALLOWEEN_ICONS[name]) || ICONS[name] || '';
 }
 
 export function halloweenAvailable() {
@@ -245,7 +289,7 @@ export function halloweenAvailable() {
 let unityAllowed = false;
 
 export function isUnity() {
-  return unityAllowed && getPref('unity') !== 'off';
+  return !isWinter() && unityAllowed && getPref('unity') !== 'off';
 }
 
 export function setUnityAccess(allowed) {
@@ -261,16 +305,17 @@ export function saveUnity(on) {
 }
 
 export function isHalloween() {
-  return halloweenAllowed && !isViceCity() && !isUnity() && getPref('halloween') === 'on';
+  return !isWinter() && halloweenAllowed && !isViceCity() && !isUnity() && getPref('halloween') === 'on';
 }
 
 export function applyHalloween() {
   const on = isHalloween();
   const root = document.documentElement;
   const previous = root.getAttribute('data-holiday');
-  const holiday = on ? 'halloween' : !isViceCity() && isUnity() ? 'unity' : null;
+  const holiday = isWinter() ? 'winter' : on ? 'halloween' : !isViceCity() && isUnity() ? 'unity' : null;
   if (holiday) root.setAttribute('data-holiday', holiday);
   else root.removeAttribute('data-holiday');
+  applyWinterDecor(holiday === 'winter');
   // Луна, паутина, мыши и паук — слой внутри шапки, под её кнопками и
   // именем: мышь пролетает за заголовком, паук не закрывает стрелки.
   // Мерцающие звёзды — за всем экраном, туман — над панелью вкладок
@@ -297,7 +342,7 @@ export function applyHalloween() {
   } else if (!on) {
     document.querySelectorAll('.hw-decor, .hw-stars, .hw-fog, .hw-swoop').forEach((el) => el.remove());
   }
-  if (holiday === previous) return;
+  if (holiday === previous && previous !== 'winter') return;
   // Фон, который скрипт в <head> записал в style до загрузки стилей, —
   // по прошлому запуску. Если Хеллоуин включился (или выключился) позже,
   // он перебивал ночное небо: под прозрачным body светлел весь экран.

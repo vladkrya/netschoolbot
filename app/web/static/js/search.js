@@ -7,6 +7,7 @@ import { api, dayMonth, esc, errorCard, observedTime, shortDate, skeleton } from
 import { openHomework } from './details.js';
 import { openMessage } from './mail.js';
 import { markScreen, pushScreen, reopenOnRefresh } from './screens.js';
+import { winterEmpty } from './winter-empty.js';
 import { tap } from './haptics.js';
 
 export function openSearch(initial = '') {
@@ -23,6 +24,8 @@ export function openSearch(initial = '') {
   let timer = null;
   let version = 0;
   let retry = null;
+  const intro = winterEmpty('year', 'Поиск по заданиям и письмам');
+  results.innerHTML = intro;
 
   // again — повтор, пока сервер собирает год: поле и прежние находки не трогаем.
   const run = async (again = false) => {
@@ -30,13 +33,14 @@ export function openSearch(initial = '') {
     const mine = again ? version : ++version;
     clearTimeout(retry);
     if (query.length < 2) {
-      results.innerHTML = '';
+      results.innerHTML = intro;
       return;
     }
     if (!again) results.innerHTML = skeleton(3);
     let data;
+    let offline;
     try {
-      ({ data } = await api(`/api/search?q=${encodeURIComponent(query)}`));
+      ({ data, offline } = await api(`/api/search?q=${encodeURIComponent(query)}`));
     } catch (error) {
       if (mine === version) results.innerHTML = errorCard(error);
       return;
@@ -60,7 +64,10 @@ export function openSearch(initial = '') {
           <div class="sh-text muted small">${esc(message.author)}</div></button>`).join('')}` : ''}
       ${pending.size ? `<div class="card search-pending"><span class="spinner" aria-hidden="true"></span>
         Собираю ${pending.has('homework') ? 'задания' : 'письма'} за год — это один раз, до минуты. Результаты появятся сами.</div>` : ''}
-      ${!homework.length && !mail.length && !pending.size ? '<div class="empty big">Ничего не нашлось</div>' : ''}
+      ${!homework.length && !mail.length && !pending.size && !failed.size
+        ? offline ? '<div class="empty big">В сохранённых данных ничего не нашлось</div>'
+          : winterEmpty('year-no-results', 'Ничего не нашлось')
+        : ''}
       ${failed.size ? `<div class="muted small search-note">${failed.has('mail') ? 'Почта' : 'Задания'} сейчас не загрузились — «Сетевой город» не ответил.</div>` : ''}`;
     results.querySelectorAll('[data-hw]').forEach((card) => card.addEventListener('click', () => {
       tap();
@@ -73,6 +80,8 @@ export function openSearch(initial = '') {
   };
 
   input.addEventListener('input', () => {
+    version++;
+    clearTimeout(retry);
     clearTimeout(timer);
     timer = setTimeout(run, 450);
   });

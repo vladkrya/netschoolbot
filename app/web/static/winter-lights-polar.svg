@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="27" viewBox="0 0 168 27">
+  <defs>
+    <radialGradient id="ice-glow">
+      <stop stop-color="#bde6ff" stop-opacity=".58"/>
+      <stop offset="1" stop-color="#bde6ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet-glow">
+      <stop stop-color="#d3befc" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#d3befc" stop-opacity="0"/>
+    </radialGradient>
+    <g id="ice-pendant">
+      <path d="M0-6V-1.6" fill="none" stroke="#bce8ff" stroke-opacity=".65" stroke-width=".75"/>
+      <circle r="6" fill="url(#ice-glow)"/>
+      <path d="M0-2.4L2.1 0 0 3.2-2.1 0Z" fill="#bde6ff"/>
+      <path d="M0-1.1V1.6" stroke="#f1f6ff" stroke-width=".65"/>
+    </g>
+    <g id="ice-violet">
+      <path d="M0-7V-2.5" fill="none" stroke="#d3befc" stroke-opacity=".65" stroke-width=".75"/>
+      <circle r="6" fill="url(#violet-glow)"/>
+      <path d="M0-2.6L2.15 0 0 3.6-2.15 0Z" fill="#d3befc"/>
+      <path d="M0-1.2V1.4" stroke="#f1f6ff" stroke-width=".65"/>
+    </g>
+  </defs>
+  <use href="#ice-pendant" x="14" y="13"/>
+  <use href="#ice-violet" x="42" y="18"/>
+  <use href="#ice-pendant" x="70" y="13"/>
+  <use href="#ice-pendant" x="98" y="13"/>
+  <use href="#ice-violet" x="126" y="18"/>
+  <use href="#ice-pendant" x="154" y="13"/>
+</svg>

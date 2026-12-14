@@ -1,7 +1,7 @@
 // Распознанное расписание сначала проверяет человек; публикация — отдельное действие.
 'use strict';
 import { api, esc, isoToday, mondayOf, addDays, fullDate, refuseReadOnly } from './core.js';
-import { openSheet, closeSheet } from './sheet.js';
+import { openSheet, closeSheet, sheetOpen } from './sheet.js';
 
 export const importScheduleButton = () => '<button class="btn outline" data-import-schedule>Расписание по фото · расписания класса</button>';
 import { photoData } from './schedule-photo.js';
@@ -17,7 +17,7 @@ function changed() {
 function importSteps(current) {
   const labels = ['Фото', 'Проверка', 'Готово'];
   return `<ol class="import-steps" aria-label="Этапы добавления расписания">${labels.map((label, index) =>
-    `<li class="${index === current ? 'active' : index < current ? 'done' : ''}"><span>${index < current ? '✓' : index + 1}</span>${label}</li>`).join('')}</ol>`;
+    `<li class="${index === current ? 'active' : index < current ? 'done' : ''}"${index === current ? ' aria-current="step"' : ''}><span aria-hidden="true">${index < current ? '✓' : index + 1}</span>${label}</li>`).join('')}</ol>`;
 }
 
 function fileDescription(files, fallback) {
@@ -55,46 +55,56 @@ export async function openScheduleImport(date = isoToday()) {
       <div class="muted small import-status" role="status"></div>
       <div class="import-existing"></div>
     </div>`);
-  const status = body.querySelector('.import-status');
-  const button = body.querySelector('.import-read');
+  const form = body.querySelector('.import-flow');
+  const analysis = form.querySelector('.import-analysis');
+  const status = form.querySelector('.import-status');
+  const button = form.querySelector('.import-read');
   const photoInput = body.querySelector('.import-photo');
   const bellInput = body.querySelector('.import-bells');
   photoInput.addEventListener('change', () => {
-    body.querySelector('.import-photo-copy').textContent = fileDescription(photoInput.files, 'Выберите фото из галереи или камеры');
+    photoInput.closest('.import-file-card').toggleAttribute('data-selected', photoInput.files.length > 0);
+    form.querySelector('.import-photo-copy').textContent = fileDescription(photoInput.files, 'Выберите фото из галереи или камеры');
   });
   bellInput.addEventListener('change', () => {
-    body.querySelector('.import-bells-copy').textContent = fileDescription(bellInput.files, 'Необязательно — время возьмём из дневника');
+    bellInput.closest('.import-file-card').toggleAttribute('data-selected', bellInput.files.length > 0);
+    form.querySelector('.import-bells-copy').textContent = fileDescription(bellInput.files, 'Необязательно — время возьмём из дневника');
   });
   button.addEventListener('click', async () => {
     button.disabled = true;
     button.classList.add('loading');
-    body.classList.add('analyzing');
-    body.querySelector('.import-analysis').hidden = false;
+    form.classList.add('analyzing');
+    form.setAttribute('aria-busy', 'true');
+    analysis.hidden = false;
     status.textContent = '';
     try {
-      const mode = body.querySelector('.import-mode').value;
-      const files = [...body.querySelector('.import-photo').files];
-      const bellFile = body.querySelector('.import-bells').files[0];
+      const mode = form.querySelector('.import-mode').value;
+      const date = form.querySelector('.import-date').value;
+      const hint = form.querySelector('.import-context').value.trim();
+      const files = [...photoInput.files];
+      const bellFile = bellInput.files[0];
       if (!files.length && !bellFile) throw new Error('Выберите расписание уроков или звонков');
       if (mode === 'day' && files.length > 1) throw new Error('Для одного дня выберите одно фото расписания');
       if (files.length > 7) throw new Error('Для недели можно выбрать до семи фото');
       const images = await Promise.all(files.map(photoData));
       const bellsImage = bellFile ? await photoData(bellFile) : '';
-      const hint = body.querySelector('.import-context').value.trim();
       const { data } = await api('/api/schedule/recognize', { method: 'POST', body: JSON.stringify({ images, bellsImage,
-        hint, date: body.querySelector('.import-date').value, mode }) });
-      preview(data.days);
+        hint, date, mode }) });
+      if (form.isConnected && sheetOpen()) {
+        if (!data.days?.length) throw new Error('На фото не нашли уроков.');
+        preview(data.days);
+      }
     } catch (error) { status.textContent = error.message; }
     finally {
       button.disabled = false;
       button.classList.remove('loading');
-      body.classList.remove('analyzing');
-      body.querySelector('.import-analysis').hidden = true;
+      form.classList.remove('analyzing');
+      form.removeAttribute('aria-busy');
+      analysis.hidden = true;
     }
   });
   try {
     const { data } = await api('/api/schedule/imports');
-    if (!body.isConnected || body.querySelector('.import-read') !== button) return;
+    if (!form.isConnected || !sheetOpen()) return;
     if (!data.recognition) { button.disabled = true; status.textContent = 'Распознавание Gemini пока не настроено'; }
     const list = body.querySelector('.import-existing');
     const draw = () => {
@@ -153,28 +163,38 @@ function preview(days, saved = false) {
     <p class="muted small import-share-note">Его увидят только ученики той же школы и класса. Каждый сам решит, добавлять ли расписание.</p>
     ${saved ? '<button class="btn outline" data-import-delete>Убрать эти замены и вернуть дневник</button>' : ''}
   </div>`);
-  const status = body.querySelector('.import-status');
-  body.addEventListener('click', event => {
+  const form = body.querySelector('.import-preview');
+  const status = form.querySelector('.import-status');
+  form.addEventListener('click', event => {
     if (event.target.closest('[data-remove-lesson]')) event.target.closest('.import-lesson').remove();
     if (event.target.closest('[data-remove-day]')) event.target.closest('[data-import-day]').remove();
     const add = event.target.closest('[data-add-import-lesson]');
-    if (add) add.closest('section').querySelector('[data-import-lessons]').insertAdjacentHTML('beforeend', lessonRow());
+    if (add) {
+      const lessons = add.closest('section').querySelector('[data-import-lessons]');
+      lessons.insertAdjacentHTML('beforeend', lessonRow());
+      const added = lessons.lastElementChild;
+      added.open = true;
+      added.querySelector('[data-key="subject"]').focus();
+    }
   });
-  const read = () => [...body.querySelectorAll('[data-import-day]')].map(section => ({
+  const read = () => [...form.querySelectorAll('[data-import-day]')].map(section => ({
     date: section.querySelector('[data-day-date]').value,
     lessons: [...section.querySelectorAll('.import-lesson')].map(row => Object.fromEntries(
       [...row.querySelectorAll('[data-key]')].map(input => [input.dataset.key,
         input.dataset.key === 'number' ? (input.value === '' ? null : Number(input.value)) : input.value.trim()]))),
   }));
   const run = async (action) => {
-    const buttons = body.querySelectorAll('[data-import-save], [data-import-share], [data-import-delete]');
+    const buttons = form.querySelectorAll('[data-import-save], [data-import-share], [data-import-delete]');
     buttons.forEach(button => { button.disabled = true; });
     status.textContent = 'Сохраняем…';
     try {
       await post({ action, days: action === 'delete' ? days : read() });
       if (action === 'share') {
         status.textContent = 'Предложено классу: одноклассники смогут проверить и добавить это расписание себе';
-      } else { changed(); closeSheet(); }
+      } else {
+        changed();
+        if (form.isConnected && sheetOpen()) closeSheet();
+      }
     } catch (error) { status.textContent = error.message; }
     finally { buttons.forEach(button => { button.disabled = false; }); }
   };

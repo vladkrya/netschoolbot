@@ -3,6 +3,9 @@
 
 import { $, api, avgClass, demo, esc, formatAverage, isReadOnly, showFailure, showLoading, skeleton } from './core.js';
 
+import { isWinter } from './appearance.js';
+import { winterEmpty } from './winter-empty.js';
+
 let filters;
 let lastPayload;
 let lastUpdated;
@@ -98,7 +101,7 @@ function renderFilter() {
   }
 
   $('teacherJournalContent').innerHTML =
-    '<section class="teacher-journal"><h2>Классный журнал</h2>' +
+    '<section class="teacher-journal"><h2 class="teacher-title">Классный журнал</h2>' +
     '<div class="teacher-filters">' +
     '<label>Класс<select id="teacherClass">' + options(choices.classes, ['id', 'classId'], ['name', 'className', 'title'], prefClass) + '</select></label>' +
     '<label>Предмет<select id="teacherSubject"></select></label>' +
@@ -128,7 +131,12 @@ function renderJournal(payload) {
   const journal = payload && payload.journals && payload.journals[0];
   const box = $('teacherJournalResult');
   if (!box) return;
-  if (!journal) { box.innerHTML = '<p class="empty">В выбранном периоде оценок пока нет.</p>'; return; }
+  if (!journal) {
+    box.innerHTML = isWinter()
+      ? winterEmpty('journal', 'В выбранном периоде оценок пока нет', { compact: true })
+      : '<p class="empty">В выбранном периоде оценок пока нет.</p>';
+    return;
+  }
   const meetings = journal.classMeeting || [];
   const dates = new Map(meetings.map((item) => [item.id, item.date]));
   const attendance = new Map();
@@ -165,7 +173,7 @@ function renderJournal(payload) {
     const avgVal = averages.get(student.id);
     const avgCls = avgVal != null ? avgClass(avgVal) : '';
     const fullName = student.fullName || student.name || '';
-    return '<tr data-row="' + rowIndex + '"><th class="teacher-student" title="' + esc(fullName) + '">' + (rowIndex + 1) + '. ' +
+    return '<tr data-row="' + rowIndex + '"><th scope="row" class="teacher-student" title="' + esc(fullName) + '">' + (rowIndex + 1) + '. ' +
       esc(fullName) + '</th>' + columns.map((item, colIdx) => {
         if (item.attendance) {
           const reason = attendance.get(student.id + ':' + item.classMeetingId);
@@ -182,15 +190,16 @@ function renderJournal(payload) {
       '<td class="teacher-average ' + avgCls + '">' + (formatAverage(avgVal) || '—') + '</td></tr>';
   }).join('');
   const updatedText = formatUpdated(lastUpdated || Date.now());
-  box.innerHTML = '<div class="teacher-caption-row"><p class="teacher-caption">' + esc(journal.className || '') + ' · ' +
-    esc(journal.subjectGroupName || '') + '</p>' + (updatedText ? '<span class="teacher-updated">' + esc(updatedText) + '</span>' : '') +
+  const caption = [journal.className, journal.subjectGroupName].filter(Boolean).map(esc);
+  box.innerHTML = '<div class="teacher-caption-row"><p class="teacher-caption">' +
+    caption.map((part) => '<span>' + part + '</span>').join('<span class="teacher-caption-separator"> · </span>') + '</p>'  + (updatedText ? '<span class="teacher-updated">' + esc(updatedText) + '</span>' : '') +
     '</div>' + (editable && meetings.length
       ? '<button type="button" class="primary-btn" id="teacherAddColumn">Добавить контрольную</button>'
       : '') +
     '<p class="teacher-hint" role="status" id="teacherSaveStatus"></p>' +
     '<div id="teacherMarkEditor"></div>' +
-    '<div class="teacher-table-wrap" data-own-gesture="true"><table class="teacher-table"><thead><tr><th>Ученик</th>' +
-    head + '<th>Средний</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    '<div class="teacher-table-wrap" data-own-gesture="true"><table class="teacher-table"><thead><tr><th scope="col">Ученик</th>' +
+    head + '<th scope="col">Средний</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   const add = $('teacherAddColumn');
   if (add) add.onclick = () => editColumn(meetings);
   for (const button of box.querySelectorAll('[data-weight-column]')) {
@@ -359,7 +368,7 @@ async function loadJournal(refresh = false) {
     ...(isIup ? { iup: '1' } : {}),
   });
   if (refresh === true) params.set('refresh', '1');
-  showLoading(box, skeleton(5));
+  showLoading(box, skeleton(5, 'journal'));
   try {
     const res = await api('/api/teacher/journal?' + params);
     if (currentLoad !== loadId) return;
@@ -384,14 +393,14 @@ export async function loadTeacherJournal() {
     renderJournal(lastPayload);
     return;
   }
-  showLoading(container, skeleton(6));
+  showLoading(container, skeleton(6, 'journal'));
   try {
     if (!filters) {
       filters = (await api('/api/teacher/journal/filter')).data;
     }
     const choices = data();
     if (!choices.classes.length || !choices.subjects.length || !choices.terms.length) {
-      container.innerHTML = '<section class="teacher-journal"><h2>Классный журнал</h2><p class="empty">Учительский журнал для этого аккаунта недоступен.</p></section>';
+      container.innerHTML = '<section class="teacher-journal"><h2 class="teacher-title">Классный журнал</h2><p class="empty">Учительский журнал для этого аккаунта недоступен.</p></section>';
       return;
     }
     renderFilter();

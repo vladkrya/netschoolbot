@@ -6,6 +6,7 @@
 
 import { isoToday, motionAtLeast, stillMotion } from './core.js';
 import { showConfetti } from './appearance.js';
+import { paintWinterConfetti, winterConfettiPart } from './winter-confetti.js';
 
 export const reducedMotion = stillMotion;
 
@@ -108,6 +109,8 @@ let parts = [];
 let frame = 0;
 
 function confetti(origin) {
+  // A delayed burst can outlive the card or a change to the motion preferences.
+  if (!origin.isConnected || document.hidden || !motionAtLeast(75) || !showConfetti()) return;
   const rect = origin.getBoundingClientRect();
   if (!rect.width) return;
   if (!canvas) {
@@ -124,9 +127,11 @@ function confetti(origin) {
   const styles = getComputedStyle(document.documentElement);
   const colors = ['--g5', '--g4', '--primary', '--g3'].map((name) => styles.getPropertyValue(name).trim() || '#22a04b');
   // В Хеллоуин вместо бумажек летят тыквы, мыши и привидения — их меньше и они крупнее.
-  const spooky = document.documentElement.dataset.holiday === 'halloween';
+  const holiday = document.documentElement.dataset.holiday;
+  const spooky = holiday === 'halloween';
+  const winter = holiday === 'winter';
   const emoji = ['🎃', '🦇', '👻', '🍬'];
-  for (let i = 0; i < (spooky ? 14 : 30); i += 1) {
+  for (let i = 0; i < (spooky ? 14 : winter ? 24 : 30); i += 1) {
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
     const speed = 3 + Math.random() * 4;
     parts.push({
@@ -135,6 +140,7 @@ function confetti(origin) {
       turn: Math.random() * 6, spin: (Math.random() - 0.5) * 0.4,
       w: 4 + Math.random() * 4, h: 2 + Math.random() * 3, color: colors[i % colors.length], life: 1,
       emoji: spooky ? emoji[i % emoji.length] : '', size: 14 + Math.random() * 8,
+      ...(winter ? winterConfettiPart(i, styles) : {}),
     });
   }
   if (!frame) frame = requestAnimationFrame(drawConfetti);
@@ -144,14 +150,14 @@ function drawConfetti() {
   const ctx = canvas.getContext('2d');
   const ratio = Math.min(devicePixelRatio || 1, 1.5);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  parts = parts.filter((p) => p.life > 0);
+  parts = document.hidden ? [] : parts.filter((p) => p.life > 0);
   for (const p of parts) {
-    p.vy += 0.18;
-    p.vx *= 0.98;
+    p.vy += p.winter ? 0.10 : 0.18;
+    p.vx *= p.winter ? 0.985 : 0.98;
     p.x += p.vx;
     p.y += p.vy;
-    p.turn += p.spin;
-    p.life -= 0.014;
+    p.turn += p.spin * (p.winter ? 0.4 : 1);
+    p.life -= p.winter ? 0.0105 : 0.014;
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.5));
     ctx.translate(p.x * ratio, p.y * ratio);
@@ -162,6 +168,8 @@ function drawConfetti() {
       ctx.textBaseline = 'middle';
       ctx.rotate(-p.turn * 0.8);  // крутятся слегка, чтобы оставались узнаваемыми
       ctx.fillText(p.emoji, 0, 0);
+    } else if (p.winter) {
+      paintWinterConfetti(ctx, p, p.size * ratio);
     } else {
       ctx.fillStyle = p.color;
       ctx.fillRect((-p.w * ratio) / 2, (-p.h * ratio) / 2, p.w * ratio, p.h * ratio);
@@ -169,7 +177,10 @@ function drawConfetti() {
     ctx.restore();
   }
   frame = parts.length ? requestAnimationFrame(drawConfetti) : 0;
-  if (!frame) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!frame) {
+    canvas.remove();
+    canvas = null;
+  }
 }
 
 /* ─────────────────────────── Одометр ─────────────────────────── */

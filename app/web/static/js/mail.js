@@ -1,6 +1,7 @@
 // «Сообщения»: школьная почта карточками и объявления под колокольчиком.
 'use strict';
 
+import { winterEmpty } from './winter-empty.js';
 import {
   $, api, attachmentsHtml, banner, errorCard, esc, escRich, observedTime, shortDate, showFailure, showLoading, skeleton, state, stillMotion,
 } from './core.js';
@@ -79,7 +80,7 @@ export async function loadMail(force = false) {
   }
   if (!current() || force) {
     const wanted = folder;
-    showLoading(container, skeleton());
+    showLoading(container, skeleton(5, 'mail'));
     try {
       const { data } = await api(folderUrl(1, force), {
         onFresh: (fresh) => { if (wanted === 'Inbox') state.mail = { ...fresh.data, page: 1 }; },
@@ -158,6 +159,14 @@ function syncFolderControls() {
   if (title) title.textContent = folderTitles[folder];
 }
 
+function emptyMail(title, searching = false, unread = false) {
+  const kind = searching ? 'search'
+    : folder === 'Sent' ? 'mail-sent'
+    : folder === 'Deleted' ? 'mail-deleted'
+    : unread ? 'mail-unread' : 'mail';
+  return winterEmpty(kind, title);
+}
+
 function render() {
   const list = current();
   const messages = list.messages || [];
@@ -172,7 +181,7 @@ function render() {
   moreObserver?.disconnect();
   const hasMore = (list.page || 1) < (list.pages || 1);
   if (!messages.length && !hasMore) {
-    container.innerHTML = `<div class="empty big">${emptyFolder[folder]}</div>`;
+    container.innerHTML = emptyMail(emptyFolder[folder]);
     return;
   }
   const visible = visibleMessages(messages);
@@ -182,7 +191,7 @@ function render() {
       : !inbox ? emptyFolder[folder]
       : filter === 'unread' ? 'Непрочитанных писем нет' : 'Прочитанных писем нет';
     // Ещё не всё загружено — ищем дальше по старым письмам.
-    container.innerHTML = hasMore ? more : `<div class="empty big">${empty}</div>`;
+    container.innerHTML = hasMore ? more : emptyMail(empty, Boolean(query.trim()), inbox && filter === 'unread');
     watchMore();
     return;
   }
@@ -331,7 +340,7 @@ export async function openMessage(id) {
     const { data } = await api(`/api/mail/${encodeURIComponent(id)}`);
     body.innerHTML = `
       <div class="detail mail-detail">
-        <div class="mail-envelope">
+        <div class="mail-envelope winter-detail winter-detail-letter">
           <div class="detail-label">Тема:</div><h2>${esc(data.subject || 'Без темы')}</h2>
           <dl class="mail-meta"><dt>От кого</dt><dd>${esc(data.author || 'Без отправителя')}</dd>
           ${data.sent ? `<dt>Дата</dt><dd>${esc(observedTime(data.sent) || shortDate(data.sent.slice(0, 10)))}</dd>` : ''}</dl>
@@ -357,13 +366,13 @@ export async function openAnnouncements() {
 }
 
 async function renderAnnouncements(body, force = false) {
-  body.innerHTML = skeleton(4);
+  body.innerHTML = skeleton(4, 'announcements');
   try {
     const { data } = await api(`/api/announcements${force ? '?refresh=1' : ''}`);
     if (body.id === 'mailContent' && mode !== 'ann') return;
     const items = data.items || [];
     if (!items.length) {
-      body.innerHTML = '<div class="empty big">Объявлений нет</div>';
+      body.innerHTML = winterEmpty('announcements', 'Объявлений нет');
       return;
     }
     body.innerHTML = items
@@ -494,12 +503,12 @@ export async function openCompose(draft = {}) {
     text: body.querySelector('#composeText')?.value || '',
   }]);
   body.innerHTML = `
-    <div class="card compose">
+    <div class="card compose winter-form winter-form-compose">
       <div class="detail-label">Кому</div>
       <button class="to-field" id="composeTo"><span class="muted">Выбрать получателя</span></button>
-      <div class="detail-label">Тема</div>
+      <label class="detail-label" for="composeSubject">Тема</label>
       <input class="field" id="composeSubject" maxlength="200" placeholder="Тема письма" value="${esc(draft.subject || '')}">
-      <div class="detail-label">Сообщение</div>
+      <label class="detail-label" for="composeText">Сообщение</label>
       <textarea class="field" id="composeText" rows="8" maxlength="10000" placeholder="Текст письма">${esc(draft.text || '')}</textarea>
       <label class="switch-row compose-notify"><span>Уведомить о прочтении</span><input type="checkbox" class="switch" id="composeNotify"></label>
       ${attach ? `<div class="detail-label">Вложения</div>

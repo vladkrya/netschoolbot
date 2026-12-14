@@ -7,6 +7,7 @@
 
 import { addDays, api, banner, dayMonth, esc, isoToday, isReadOnly, parseIso, plural, state } from './core.js';
 import { tap } from './haptics.js';
+import { winterVacation, winterVacationCard } from './winter-vacation.js';
 import { getPref, setPref } from './prefs.js';
 
 const ICON = { 'Осенние каникулы': '🍂', 'Зимние каникулы': '❄️', 'Весенние каникулы': '🌷', 'Летние каникулы': '☀️' };
@@ -36,7 +37,7 @@ export function loadCountdown(onReady) {
       .catch(() => { state.countdown = null; })
       .finally(() => { loading = null; });
   }
-  loading.then(() => onReady?.());
+  return onReady ? loading.then(onReady) : loading;
 }
 
 const daysBetween = (from, to) => Math.round((parseIso(to) - parseIso(from)) / 86400000);
@@ -47,6 +48,8 @@ export function countdownHtml() {
   const data = state.countdown;
   const today = isoToday();
   if (!data || state.date !== today || !countdownShown()) return '';
+  const range = document.documentElement.dataset.holiday === 'winter' ? winterVacation(data) : null;
+  if (range) return winterVacationCard(range, today, { canHide: !isReadOnly() });
   const rows = [];
   const vacation = data.vacation;
   if (vacation) {
@@ -71,7 +74,9 @@ export function countdownHtml() {
     ${isReadOnly() ? '' : '<button class="cd-close" data-countdown-hide aria-label="Скрыть отсчёт">×</button>'}</div>`;
 }
 
-export function bindCountdown(container, rerender) {
+export function bindCountdown(container, rerender, openCalendar) {
+  const calendar = container.querySelector('[data-vacation-calendar]');
+  calendar?.addEventListener('click', () => openCalendar?.(calendar.dataset.vacationCalendar));
   container.querySelector('[data-countdown-hide]')?.addEventListener('click', (event) => {
     event.stopPropagation();
     tap();

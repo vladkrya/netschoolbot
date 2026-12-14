@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="96" viewBox="0 0 220 96" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke-opacity="0.48" d="M35 79Q72 74 105 81Q144 71 181 78"/>
+  <path stroke-opacity="0.8" d="M56 77V55H77V77 M88 77V42H110V77 M121 76V31H145V76 M157 76V48H175V76"/>
+  <path stroke-opacity="0.6" d="M56 55L63 49H83L77 55 M88 42L95 36H117L110 42 M121 31L128 25H152L145 31 M157 48L164 42H182L175 48"/>
+  <path stroke-opacity="0.5" d="M83 49V74 M117 36V74 M152 25V73 M182 42V74"/>
+  <path stroke-opacity="0.95" d="M135 1L138 8L146 9L140 14L142 21L135 17L128 21L130 14L124 9L132 8Z"/>
+  <path stroke-opacity="0.73" d="M54 21V36 M47 28H61 M181 12V28 M173 20H189 M178 15L185 25 M178 25L185 15"/>
+  <path stroke-opacity="0.42" d="M24 89Q52 85 77 88 M150 88Q172 84 209 87"/>
+</svg>

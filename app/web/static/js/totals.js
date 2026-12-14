@@ -1,6 +1,7 @@
 // «Итоги»: таблица «предмет × четверть» и экран итогов по предмету.
 'use strict';
 
+import { winterEmpty } from './winter-empty.js';
 import {
   $, ABSENCES, api, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
   markValue, observedTime, plural, shortDate, showFailure, showLoading, skeleton, state, syncFinished, syncStarted, weightedAverage, motionAtLeast, demo,
@@ -11,7 +12,7 @@ import { ICONS } from './icons.js';
 import { openSheet, closeSheet } from './sheet.js';
 import { select, tap } from './haptics.js';
 import { getPref, setPref } from './prefs.js';
-import { isNewDesign } from './appearance.js';
+import { isNewDesign, isWinter } from './appearance.js';
 import { playAverages, tweenNumber } from './motion.js';
 import {
   defaultThresholds, formatThreshold, neededMarks, thresholdPrefs, thresholdsFor, typicalWeight, validThresholds,
@@ -50,7 +51,7 @@ export async function loadTotals(force = false) {
   if (behind) {
     render();
     syncStarted();
-  } else if (showLoading(container, (previous ? yearPicker(previous) : '') + skeleton(8))) bindYearPicker(previous);
+  } else if (showLoading(container, (previous ? yearPicker(previous) : '') + skeleton(8, 'marks'))) bindYearPicker(previous);
   const params = new URLSearchParams();
   if (selectedYear != null) params.set('year', selectedYear);
   if (force || behind) params.set('refresh', '1');
@@ -486,6 +487,12 @@ async function loadClassAverages(data, list, rows) {
 
 let lastEntrance = 0;
 
+function emptyYearHtml() {
+  return isWinter()
+    ? winterEmpty('marks-year', 'Итоги за учебный год пока не опубликованы', { compact: true })
+    : '<div class="empty">За этот учебный год итоги пока не опубликованы.</div>';
+}
+
 function renderCards(data, quarters) {
   period = pickPeriod(data, quarters);
   const index = Math.max(0, quarters.findIndex((q) => q.key === period));
@@ -505,7 +512,7 @@ function renderCards(data, quarters) {
         </div>
         <div data-list></div>
       </div>`
-    : '<div class="empty">За этот учебный год итоги пока не опубликованы.</div>');
+    : emptyYearHtml());
   bindYearPicker(data);
   if (!data.subjects.length) return;
 
@@ -630,7 +637,7 @@ function openGrade(data, quarter, value) {
   const draw = () => {
     body.innerHTML = rows.length
       ? `${byMarks ? gradeSummaryHtml(rows, value) : ''}<div class="totals-cards">${byMarks ? gradeCardsHtml(rows, value) : cardsHtml(rows)}</div>`
-      : '<div class="empty">Таких оценок за период нет.</div>';
+      : winterEmpty('marks', 'Таких оценок за период нет.');
   };
   draw();
   body.addEventListener('click', (event) => {
@@ -716,7 +723,7 @@ function render() {
     + (isNewDesign() ? `<div class="period-row table-tools">${showHero ? `<select class="field" id="tablePeriod" aria-label="Период сводки">${quarters.map((q) => `<option value="${q.key}" ${q.key === period ? 'selected' : ''}>${esc(q.label || segLabel(q))}</option>`).join('')}</select>` : ''}
         ${viewToggle('Карточки', 'cards')}</div>` : '') + (data.subjects.length
     ? `<div class="totals-table" style="--totals-columns:${quarters.length + Number(hasYear) + Number(hasFinal)}">${head}${rows.join('')}</div>`
-    : '<div class="empty">За этот учебный год итоги пока не опубликованы.</div>');
+    : emptyYearHtml());
   const hero = container.querySelector('[data-hero]');
   if (hero) {
     bindHero(hero, data, quarters);
@@ -838,17 +845,24 @@ function averageChart(marks, thresholds) {
   return `<details class="card avg-chart"${readLocal(CHART_KEY, '') === 'open' ? ' open' : ''}>
       <summary class="ac-head"><div class="card-title">Как менялся средний</div>
         <span class="ac-delta ${delta > 0.005 ? 'up' : delta < -0.005 ? 'down' : ''}">${Math.abs(delta) < 0.005 ? 'без изменений' : `${delta > 0 ? '↑' : '↓'} ${formatAverage(Math.abs(delta))} за период`}</span></summary>
-      <div class="ac-wrap">
+      <div class="ac-wrap" tabindex="0" role="group" aria-label="Точки графика. Для выбора используйте стрелки влево и вправо.">
         <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График среднего балла: от ${formatAverage(points[0].avg)} до ${formatAverage(last.avg)}">
+          <rect class="winter-chart-field" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" rx="5"/>
           ${lines}
           <path class="ac-area" d="${area}"/>
           <path class="ac-line" d="${path}" pathLength="1"/>
+          <line class="winter-chart-guide" x1="0" x2="0" y1="0" y2="${H - B}" visibility="hidden"/>
           ${points.map((p, i) => `<circle class="ac-dot d${p.mark}" style="--i:${i}" cx="${x(i).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="4"/>`).join('')}
-          ${points.map((p, i) => `<rect class="ac-hit" data-point="${i}" x="${(x(i) - (W - L - R) / points.length / 2).toFixed(1)}" y="0" width="${((W - L - R) / points.length).toFixed(1)}" height="${H}"/>`).join('')}
+          ${points.map((_, i) => {
+            const from = i === 0 ? L : (x(i - 1) + x(i)) / 2;
+            const to = i === points.length - 1 ? W : (x(i) + x(i + 1)) / 2;
+            return `<rect class="ac-hit" data-point="${i}" x="${from.toFixed(2)}" y="0" width="${(to - from).toFixed(2)}" height="${H}"/>`;
+          }).join('')}
           <text class="ac-axis" x="${L}" y="${H - 6}">${esc(shortDate(points[0].date))}</text>
           <text class="ac-axis" x="${W - R}" y="${H - 6}" text-anchor="end">${esc(shortDate(last.date))}</text>
         </svg>
         <div class="ac-tip" hidden></div>
+        <span class="winter-chart-reading" role="status"></span>
       </div>
     </details>`;
 }
@@ -873,26 +887,67 @@ function bindAverageChart(body, marks) {
   const points = averagePoints(marks);
   const tip = wrap.querySelector('.ac-tip');
   const dots = wrap.querySelectorAll('.ac-dot');
-  const show = (index) => {
+  const guide = wrap.querySelector('.winter-chart-guide');
+  const reading = wrap.querySelector('.winter-chart-reading');
+  let selected = null;
+  let keyboard = false;
+  const show = (index, announce = false) => {
     const point = points[index];
     if (!point) return;
+    selected = index;
+    keyboard = announce;
     dots.forEach((dot, i) => dot.classList.toggle('on', i === index));
+    const marker = dots[index];
+    const x = marker.getAttribute('cx');
+    guide.setAttribute('x1', x);
+    guide.setAttribute('x2', x);
+    guide.setAttribute('y1', marker.getAttribute('cy'));
+    guide.setAttribute('visibility', 'visible');
     const dot = dots[index].getBoundingClientRect();
     const box = wrap.getBoundingClientRect();
     tip.innerHTML = `<b>${point.mark}</b>${point.weight !== 1 ? ` ×${String(point.weight).replace('.', ',')}` : ''} · ${esc(shortDate(point.date))}<br>средний ${formatAverage(point.avg)}`;
     tip.hidden = false;
-    const left = Math.min(Math.max(dot.left - box.left, 50), box.width - 50);
+    if (announce) reading.textContent = `Оценка ${point.mark}, ${shortDate(point.date)}. Средний балл ${formatAverage(point.avg)}`;
+    const half = Math.min(tip.offsetWidth / 2, box.width / 2);
+    const left = Math.min(Math.max(dot.left + dot.width / 2 - box.left, half), box.width - half);
+    const top = dot.top + dot.height / 2 - box.top;
+    tip.classList.toggle('below', top < tip.offsetHeight + 10);
     tip.style.left = `${left}px`;
-    tip.style.top = `${dot.top - box.top}px`;
+    tip.style.top = `${top}px`;
   };
   wrap.querySelectorAll('[data-point]').forEach((hit) => {
     hit.addEventListener('pointerenter', () => show(Number(hit.dataset.point)));
     hit.addEventListener('click', () => { select(); show(Number(hit.dataset.point)); });
   });
-  wrap.addEventListener('pointerleave', (event) => {
-    if (event.pointerType !== 'mouse') return;
+  const clear = () => {
+    selected = null;
+    keyboard = false;
     tip.hidden = true;
+    reading.textContent = '';
+    guide.setAttribute('visibility', 'hidden');
     dots.forEach((dot) => dot.classList.remove('on'));
+  };
+  wrap.addEventListener('keydown', (event) => {
+    const index = {
+      ArrowLeft: Math.max(0, (selected ?? points.length) - 1),
+      ArrowRight: Math.min(points.length - 1, (selected ?? -1) + 1),
+      Home: 0,
+      End: points.length - 1,
+    }[event.key];
+    if (typeof index !== 'number') {
+      if (event.key === 'Escape' && selected !== null) {
+        clear();
+        event.stopPropagation();
+      }
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    show(index, true);
+  });
+  wrap.addEventListener('blur', () => { if (keyboard) clear(); });
+  wrap.addEventListener('pointerleave', (event) => {
+    if (event.pointerType === 'mouse' && !keyboard) clear();
   });
 }
 
@@ -989,7 +1044,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   const attendanceTiles = renderTiles(true);
 
   body.innerHTML = `
-    <div class="card">
+    <div class="card winter-detail winter-detail-subject">
       <div class="subject-title">${esc(subject.subject)}</div>
       ${segments}
       ${subject.teacher ? `<div class="muted small" style="margin-top:8px">Учитель: <span class="link">${esc(subject.teacher)}</span></div>` : ''}
@@ -1025,7 +1080,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
     <div class="card">
       <div class="mark-results-head"><div class="card-title">Результаты учебного периода</div>
         <button class="mark-filter-reset" data-mark-reset hidden>Все оценки</button></div>
-      ${tiles ? `<div class="tiles">${tiles}</div>` : '<div class="empty">Оценок пока нет</div>'}
+      ${tiles ? `<div class="tiles">${tiles}</div>` : isWinter() ? winterEmpty('marks-period', 'Оценок пока нет', { compact: true }) : '<div class="empty">Оценок пока нет</div>'}
       ${attendanceTiles ? `<div class="tiles attendance-tiles">${attendanceTiles}</div>` : ''}
     </div>
     <div class="card whatif"${data.archived ? ' hidden' : ''}>

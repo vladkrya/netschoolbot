@@ -46,6 +46,30 @@
     }).join('');
     // В новом дизайне шапка не цветная, а в тон фону.
     if (fresh) chrome = bg;
+    var winterDate = new Date();
+    var winterSeason = winterDate.getMonth() === 11 || (winterDate.getMonth() === 0 && winterDate.getDate() <= 14);
+    // До ответа профиля верим только кэшу прошлой проверки: тема — для владельца.
+    var winterOwner = localStorage.getItem('ns-winter-access') === 'on';
+    var useWinter = winterOwner && (localStorage.getItem('ns-winter-auto') === 'on'
+      ? winterSeason : localStorage.getItem('ns-winter-theme') === 'on');
+    if (useWinter) {
+      document.documentElement.setAttribute('data-holiday', 'winter');
+      var winterPalette = localStorage.getItem('ns-winter-palette');
+      var winterColors = new Map([
+        ['spruce', ['#091920', '#286653']],
+        ['polar', ['#101a2c', '#315889']],
+        ['amber', ['#231719', '#854b34']],
+        ['morning', ['#f2f7fc', '#294f75']]
+      ]);
+      if (!winterColors.has(winterPalette)) winterPalette = 'spruce';
+      document.documentElement.dataset.winterPalette = winterPalette;
+      var paletteColors = winterColors.get(winterPalette);
+      bg = chrome = paletteColors[0];
+      accent = paletteColors[1];
+      ['snow', 'garland', 'landscape'].forEach(function(decoration) {
+        document.documentElement.toggleAttribute('data-winter-no-' + decoration, localStorage.getItem('ns-winter-' + decoration) === 'off');
+      });
+    }
     // Фон темы — сразу, до стилей: пока они грузятся, экран не чёрный.
     document.documentElement.style.background = bg;
     document.documentElement.style.setProperty('--boot-bg', bg);
@@ -106,6 +130,7 @@
 <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/wide.css">
 <!-- Хеллоуин: правила под html[data-holiday="halloween"], включает appearance.js. -->
 <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/halloween.css">
+<link rel="stylesheet" href="{{ base }}/static/v{{ version }}/winter.css">
 <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/unity.css">
 <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/vice-city.css">
 <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/miami.css">
@@ -288,10 +313,17 @@
     <button class="fab ai-fab" id="aiFab" aria-label="ИИ-помощник" data-icon="sparkles" hidden></button>
   </section>
   <section class="panel" id="panel-schedule"><div class="list" id="scheduleContent"></div></section>
-  <section class="panel" id="panel-homework"><div class="list" id="homeworkContent"></div></section>
-  <section class="panel" id="panel-totals"><div id="totalsContent"></div></section>
+  <section class="panel" id="panel-homework">
+    <h2 class="winter-section winter-section-homework">Задания</h2>
+    <div class="list" id="homeworkContent"></div>
+  </section>
+  <section class="panel" id="panel-totals">
+    <h2 class="winter-section winter-section-marks">Оценки</h2>
+    <div id="totalsContent"></div>
+  </section>
   <section class="panel" id="panel-teacher"><div id="teacherJournalContent"></div></section>
   <section class="panel" id="panel-mail">
+    <h2 class="winter-section winter-section-mail">Сообщения</h2>
     <div class="list" id="mailContent"></div>
     <button class="fab" id="composeBtn" aria-label="Написать письмо" data-icon="plus"></button>
   </section>

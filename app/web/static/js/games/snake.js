@@ -5,6 +5,7 @@
 // боты; рекорд — свой у каждого режима и уровня.
 'use strict';
 
+import { paintSnakeBoard, winterBoardKey } from './winter-board.js';
 import {
   DIRS, angleToDir, askRestart, best, bindChips, bump, chipsRow, fitCanvas, frames, hud, intro, joystick, load, overlay, particles,
   popText, quake, rand, save, saveBest, sfx, shade, tap,
@@ -257,16 +258,12 @@ export function start(root, ctx) {
     }, 650);
   }
 
-  // Шахматное поле в двух оттенках зелёного, как в классической змейке.
   const board = document.createElement('canvas');
   const bg = fitCanvas(board, size, size);
-  function paintBoard() {
-    for (let y = 0; y < n; y += 1) {
-      for (let x = 0; x < n; x += 1) {
-        bg.fillStyle = (x + y) % 2 ? '#a2d149' : '#aad751';
-        bg.fillRect(x * cell, y * cell, cell + 0.5, cell + 0.5);
-      }
-    }
+  let boardStyle;
+  function paintBoard(key = winterBoardKey()) {
+    paintSnakeBoard(bg, n, cell, key);
+    boardStyle = key;
   }
 
   function drawSnake(snake, t) {
@@ -316,6 +313,8 @@ export function start(root, ctx) {
   }
 
   function draw(t, dt) {
+    const key = winterBoardKey();
+    if (key !== boardStyle) paintBoard(key);
     g.drawImage(board, 0, 0, size, size);
     apples.forEach(([x, y, born]) => {
       const age = Math.min(1, (performance.now() - born) / 250);

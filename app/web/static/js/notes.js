@@ -148,8 +148,8 @@ export function openNoteEditor(subjects, onSaved, { date = null, subject = '', n
   const names = chosen && !subjects.includes(chosen) ? [chosen, ...subjects] : subjects;
   const remindChosen = note ? note.remind : 15;
   const body = openSheet(note ? 'Своя задача' : 'Новая задача', `
-    <div class="note-form">
-      <textarea class="field note-text" maxlength="500" rows="3" placeholder="Например: принести циркуль">${esc(note?.text || '')}</textarea>
+    <div class="note-form winter-form winter-form-task">
+      <textarea class="field note-text" aria-label="Текст задачи" maxlength="500" rows="3" placeholder="Например: принести циркуль">${esc(note?.text || '')}</textarea>
       <div class="edit-times">
         <label class="field-label">День
           <input class="field note-date" type="date" value="${day}" min="${addDays(today, -7)}"></label>

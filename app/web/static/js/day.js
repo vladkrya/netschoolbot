@@ -9,6 +9,8 @@
 // ← → на клавиатуре.
 'use strict';
 
+import { winterCalendarMarker, winterCalendarOccasion } from './winter-calendar.js';
+import { winterEmpty } from './winter-empty.js';
 import {
   $, banner, addDays, api, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf, initData, tg, openExternal,
   parseIso, plural, showFailure, showLoading, skeleton, state, WEEKDAYS, WEEKDAYS_FULL, weekdayIndex, weekOffsetOf, stillMotion, escRich,
@@ -29,7 +31,8 @@ import { bindNotices, noticesHtml, visibleNotices } from './moderation.js';
 import { openScheduleImport } from './schedule-import.js';
 import { applyEdits, bindHidden, hiddenHtml, openAddLesson } from './edits.js';
 import { flyTo, markKey, playFresh, takeFresh } from './motion.js';
-import { bindCountdown, countdownHtml, loadCountdown } from './countdown.js';
+import { vacationDateLabel, winterVacation, winterVacationDay, winterVacationLegend } from './winter-vacation.js';
+import { bindCountdown, countdownHtml, countdownShown, loadCountdown } from './countdown.js';
 import { bindShareWeek, shareWeekButton } from './schedimage.js';
 
 /** Загруженные дни по ISO-дате и недели, которые уже спрашивали. */
@@ -151,7 +154,7 @@ export async function loadDay(force = false) {
   renderHeader();
   const container = $('dayContent');
   if (force || !loadedWeeks.has(weekOffsetOf(state.date))) {
-    showLoading(container, skeleton());
+    showLoading(container, skeleton(5, 'diary'));
     placeSide();
   }
   try {
@@ -163,7 +166,7 @@ export async function loadDay(force = false) {
       renderHeader();
       const other = weekOffsetOf(state.date) !== weekOffsetOf(isoToday());
       if (other && (force || !loadedWeeks.has(weekOffsetOf(state.date)))) {
-        showLoading(container, skeleton());
+        showLoading(container, skeleton(5, 'diary'));
         placeSide();
         await ensureWeek(state.date, force);
       }
@@ -259,12 +262,18 @@ function renderWeekStrip() {
   const today = isoToday();
   const dates = Array.from({ length: 7 }, (_, index) => addDays(monday, index))
     .filter((iso) => iso === state.date || !isHiddenWeekend(iso));
+  const vacation = displayedWinterVacation();
   const html = dates.map((iso) => {
+    const day = days.get(iso);
+    const breakLabel = day && !day.lessons?.length ? vacationDateLabel(iso, vacation) : '';
+    const breakAttrs = breakLabel ? ` data-vacation-confidence="${vacation.exact ? 'exact' : 'approximate'}"` : '';
+    const label = breakLabel ? ` aria-label="${esc(`${fullDate(iso)}, ${breakLabel}`)}"` : '';
     const classes = ['week-day', iso === state.date ? 'on' : '', iso === today ? 'today' : '',
       days.get(iso)?.lessons?.length ? '' : 'free'].filter(Boolean).join(' ');
-    return `<button class="${classes}" data-week-day="${iso}">
+    return `<button class="${classes}" data-week-day="${iso}"${breakAttrs}${label}>
         <span class="wd-name">${WEEKDAYS[weekdayIndex(iso)]}</span>
         <span class="wd-num">${parseIso(iso).getDate()}</span>
+        ${winterCalendarMarker(iso)}
       </button>`;
   }).join('');
   const strip = $('weekStrip');
@@ -355,6 +364,10 @@ function ogePromoHtml() {
   </button>`;
 }
 
+export function displayedWinterVacation() {
+  return document.documentElement.dataset.holiday === 'winter' && countdownShown() ? winterVacation(state.countdown) : null;
+}
+
 let renderedKey = '';
 let renderedDayDate = '';
 
@@ -374,11 +387,16 @@ function renderDay(quiet = false) {
   const promo = ogePromoHtml();
   if (!lessons.length) {
     renderedKey = '';
+    const vacation = day && state.date !== isoToday() ? winterVacationDay(displayedWinterVacation(), state.date) : '';
     container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdownHtml()
-      + `<div class="empty big">${weekdayIndex(state.date) >= 5 ? 'Выходной' : 'Уроков нет'}</div>`
+      + (vacation || winterEmpty('day', weekdayIndex(state.date) >= 5 ? 'Выходной' : 'Уроков нет'))
       + hiddenHtml(day) + addLessonButton();
     bindInstallCard(container);
-    bindCountdown(container, () => renderDay(true));
+    bindCountdown(container, () => renderDay(true), (date) => openCalendar(state.date, goToDay, { initialMonth: date }));
+    container.querySelector('[data-vacation-after]')?.addEventListener('click', (event) => {
+      tap();
+      goToDay(event.currentTarget.dataset.vacationAfter);
+    });
     bindDayEdits(container, day);
     bindNotices(container);
     placeSide();
@@ -406,7 +424,7 @@ function renderDay(quiet = false) {
     + notesBlock(notes) + hiddenHtml(day) + addLessonButton();
   if (route) bindRouteBoard(container, state.date, route);
   bindInstallCard(container);
-  bindCountdown(container, () => renderDay(true));
+  bindCountdown(container, () => renderDay(true), (date) => openCalendar(state.date, goToDay, { initialMonth: date }));
   bindDayEdits(container, day);
   bindNotices(container);
   playFresh(container);
@@ -587,7 +605,10 @@ function lessonCard(lesson, index, status) {
 function openWeekSheet() {
   tap();
   const monday = mondayOf(state.date);
-  const body = openSheet('Звонки и неделя', '');
+  let open = true;
+  let segment;
+  const body = openSheet('Звонки и неделя', '', { onClose: () => { open = false; } });
+  const isCurrent = () => open && segment?.isConnected;
   const draw = () => {
     const bells = showBells();
     body.innerHTML = `
@@ -596,9 +617,10 @@ function openWeekSheet() {
         <button class="${bells ? 'on' : ''}" data-mode="bells" role="tab" aria-selected="${bells}">Звонки</button>
         <button class="${bells ? '' : 'on'}" data-mode="week" role="tab" aria-selected="${!bells}">Неделя</button>
       </div>
-      ${bells ? `${bellsNoteHtml()}
+      ${bells ? `${bellsNoteHtml(monday)}
         <div class="week-sheet">${bellsHtml(monday)}</div>`
         : `<div class="week-sheet">${weekCardsHtml(monday)}</div>${shareWeekButton(monday)}`}`;
+    segment = body.querySelector('.week-seg');
     bindShareWeek(body);
     body.querySelectorAll('[data-mode]').forEach((button) => button.addEventListener('click', () => {
       if ((button.dataset.mode === 'bells') === showBells()) return;
@@ -614,7 +636,10 @@ function openWeekSheet() {
   };
   draw();
   // Звонки школы приходят позже уроков — перерисовываем открытую шторку.
-  loadSchoolBells().then(() => { if (body.isConnected && showBells()) draw(); });
+  if (document.documentElement.dataset.holiday === 'winter') {
+    loadCountdown(() => { if (isCurrent() && !showBells() && displayedWinterVacation()) draw(); });
+  }
+  loadSchoolBells().then(() => { if (isCurrent() && showBells()) draw(); });
 }
 
 /** День, на котором были до перезапуска на новую версию (update.js). */
@@ -658,12 +683,16 @@ function slideTo(iso, felt = false) {
 
 /* ─────────────────────────── Календарь ─────────────────────────── */
 
-export function openCalendar(selectedDate = state.date, onSelect = goToDay, { week = false } = {}) {
+export function openCalendar(selectedDate = state.date, onSelect = goToDay, { week = false, initialMonth = selectedDate } = {}) {
   tap();
-  const month = parseIso(selectedDate);
+  const month = parseIso(initialMonth);
   month.setDate(1);
 
-  const body = openSheet('', '');
+  let calendarOpen = true;
+  let calendarGrid;
+  const body = openSheet('', '', { onClose: () => { calendarOpen = false; } });
+  const calendarIsVisible = () => calendarOpen && calendarGrid?.isConnected;
+  const isWinter = () => document.documentElement.dataset.holiday === 'winter';
   let busy = false;
   // Месяц листается со сдвигом: старая сетка уезжает, новая въезжает.
   const shift = (step) => {
@@ -678,6 +707,7 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
       { duration: 140, easing: 'ease-in' });
     out.onfinish = out.oncancel = () => {
       busy = false;
+      if (!calendarIsVisible()) return;
       render();
       body.querySelector('.cal-grid')?.animate([{ transform: `translateX(${step * 40}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
         { duration: 240, easing: 'cubic-bezier(.2, .8, .3, 1)' });
@@ -704,16 +734,19 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
       background: getComputedStyle(old).backgroundColor });
     grid.append(dot);
     old.classList.remove('selected');
+    old.setAttribute('aria-pressed', 'false');
     const move = dot.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }],
       { duration: 260, easing: 'cubic-bezier(.34, 1.4, .64, 1)' });
     move.onfinish = move.oncancel = () => {
       button.classList.add('selected');
+      button.setAttribute('aria-pressed', 'true');
       dot.remove();
       setTimeout(done, 90);
     };
   };
   const render = () => {
     const today = isoToday();
+    const vacation = displayedWinterVacation();
     const selectedWeek = mondayOf(selectedDate);
     const currentWeek = mondayOf(today);
     const first = new Date(month);
@@ -724,8 +757,10 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
       const date = new Date(start);
       date.setDate(start.getDate() + i);
       const iso = isoOf(date);
+      const vacationLabel = vacationDateLabel(iso, vacation);
       const classes = [
         'cal-day',
+        vacationLabel && date.getMonth() === month.getMonth() ? 'winter-vacation-day' : '',
         date.getMonth() !== month.getMonth() ? 'other' : '',
         i % 7 >= 5 ? 'weekend' : '',
         !week && iso === today ? 'today' : '',
@@ -735,19 +770,25 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
         week && i % 7 === 0 ? 'week-start' : '',
         week && i % 7 === 6 ? 'week-end' : '',
       ].filter(Boolean).join(' ');
-      cells.push(`<button class="${classes}" data-date="${iso}">${date.getDate()}</button>`);
+      const occasion = isWinter() ? winterCalendarOccasion(iso) : null;
+      const label = `${fullDate(iso)}, ${date.getFullYear()}${occasion ? `, ${occasion.title}` : ''}${vacationLabel ? `, ${vacationLabel}` : ''}`;
+      const current = iso === today ? ' aria-current="date"' : '';
+      const pressed = (week ? mondayOf(iso) === selectedWeek : iso === selectedDate) ? 'true' : 'false';
+      cells.push(`<button class="${classes}" data-date="${iso}" aria-label="${esc(label)}" aria-pressed="${pressed}"${current}${vacationLabel ? ` data-confidence="${vacation.exact ? 'exact' : 'approximate'}"` : ''}>
+        ${date.getDate()}${winterCalendarMarker(iso)}</button>`);
     }
     const monthName = MONTHS_NOMINATIVE[month.getMonth()];
     body.innerHTML = `
       <div class="cal-head">
-        <button class="cal-arrow" data-shift="-1">‹</button>
+        <button class="cal-arrow" data-shift="-1" aria-label="Предыдущий месяц">‹</button>
         <div><div class="cal-month">${monthName}</div><div class="muted small">${month.getFullYear()}</div></div>
-        <button class="cal-arrow" data-shift="1">›</button>
+        <button class="cal-arrow" data-shift="1" aria-label="Следующий месяц">›</button>
       </div>
       <div class="cal-grid${week ? ' cal-week' : ''}">
         ${WEEKDAYS.map((d) => `<div class="cal-dow">${d}</div>`).join('')}
         ${cells.join('')}
-      </div>`;
+      </div>${winterVacationLegend(month, vacation)}`;
+    calendarGrid = body.querySelector('.cal-grid');
     body.querySelectorAll('[data-shift]').forEach((button) =>
       button.addEventListener('click', () => {
         select();
@@ -762,6 +803,14 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
     );
   };
   render();
+  if (isWinter()) loadCountdown(() => {
+    if (!calendarIsVisible() || !displayedWinterVacation()) return;
+    const focused = body.contains(document.activeElement) ? document.activeElement : null;
+    const selector = focused?.dataset.date ? `[data-date="${focused.dataset.date}"]`
+      : focused?.dataset.shift ? `[data-shift="${focused.dataset.shift}"]` : null;
+    render();
+    if (selector) body.querySelector(selector)?.focus({ preventScroll: true });
+  });
 }
 
 const MONTHS_NOMINATIVE = [

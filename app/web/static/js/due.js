@@ -10,6 +10,9 @@ import { addDays, api, DUTY_MARK, dayMonth, errorCard, esc, isoToday, markValue,
 import { isAutoDone, isDoneItem, loadDone, markBox, openHomework, openMark } from './details.js';
 import { markScreen, pushScreen, reopenOnRefresh } from './screens.js';
 import { tap } from './haptics.js';
+import { isWinter } from './appearance.js';
+import { WINTER_ICONS } from './winter-icons.js';
+import { winterEmpty } from './winter-empty.js';
 import { getPref, setPref } from './prefs.js';
 
 // Задания старше этого уже никто не сдаёт — в списке только свежие.
@@ -68,7 +71,7 @@ export async function loadDue() {
     state.homeworkPast ? { data: state.homeworkPast } : api('/api/homework?past=1'),
     loadDone(),
   ]);
-  const found = sections(marks.data, homework.data, state.hwDone);
+  const found = { ...sections(marks.data, homework.data, state.hwDone), offline: marks.offline || homework.offline };
   state.due = found;
   return found;
 }
@@ -83,9 +86,18 @@ export function dueButtonHtml(found = state.due) {
     found.twos.length && `${found.twos.length} ${plural(found.twos.length, 'двойка', 'двойки', 'двоек')}`,
     found.homework.length && `${found.homework.length} ${plural(found.homework.length, 'задание', 'задания', 'заданий')}`,
   ].filter(Boolean);
-  return `<button class="due-button" data-due><span class="db-ico">📌</span>
+  const icon = isWinter() ? WINTER_ICONS.clock : '📌';
+  return `<button class="due-button" data-due><span class="db-ico" aria-hidden="true">${icon}</span>
       <span class="db-main"><b>Должен сдать</b><span class="muted small">${esc(parts.join(', '))}</span></span>
       <span class="db-arrow" aria-hidden="true">›</span></button>`;
+}
+
+const groupIcons = { overdue: 'clock', grades: 'book', homework: 'checklist' };
+
+function dueHeading(kind, title, count) {
+  const icon = isWinter() ? `<span class="winter-due-icon" aria-hidden="true">${WINTER_ICONS[groupIcons[kind]]}</span>` : '';
+  return `<div class="card-title" data-due-group="${kind}">${icon}<span class="due-title">${title}</span>
+    <span class="due-count">${count}</span></div>`;
 }
 
 export async function openDue() {
@@ -104,20 +116,19 @@ export async function openDue() {
   const paint = (found) => {
     const total = dueTotal(found);
     if (!total) {
-      body.innerHTML = '<div class="empty big">Долгов нет 🎉</div>';
+      body.innerHTML = isWinter()
+        ? found.offline ? '<div class="empty big">В сохранённых данных долгов нет</div>' : winterEmpty('due', 'Долгов нет')
+        : '<div class="empty big">Долгов нет 🎉</div>';
       return;
     }
     body.innerHTML = `
-      ${found.debts.length ? `<div class="card due-card"><div class="card-title">Точки — не сдано в срок
-        <span class="due-count">${found.debts.length}</span></div>
+      ${found.debts.length ? `<div class="card due-card">${dueHeading('overdue', 'Точки — не сдано в срок', found.debts.length)}
         <div class="muted small due-hint">Пока работа не сдана, точка считается в среднем как «2».</div>
         ${found.debts.map((entry, i) => markRow(entry, i, 'debt')).join('')}</div>` : ''}
-      ${found.twos.length ? `<div class="card due-card"><div class="card-title">Двойки этой четверти
-        <span class="due-count">${found.twos.length}</span></div>
+      ${found.twos.length ? `<div class="card due-card">${dueHeading('grades', 'Двойки этой четверти', found.twos.length)}
         <div class="muted small due-hint">Их обычно можно исправить — спросите учителя.</div>
         ${found.twos.map((entry, i) => markRow(entry, i, 'two')).join('')}</div>` : ''}
-      ${found.homework.length ? `<div class="card due-card"><div class="card-title">Не отмечено сделанным
-        <span class="due-count">${found.homework.length}</span></div>
+      ${found.homework.length ? `<div class="card due-card">${dueHeading('homework', 'Не отмечено сделанным', found.homework.length)}
         <div class="muted small due-hint">Задания за ${HOMEWORK_DAYS} ${plural(HOMEWORK_DAYS, 'день', 'дня', 'дней')}${dueCutoff() ? `, не раньше ${esc(dayMonth(dueCutoff()))}` : ''}. Сделали — отметьте в задании.</div>
         ${found.homework.map(homeworkRow).join('')}
         <button class="btn outline due-clear" id="dueClear">Очистить список</button>

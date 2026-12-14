@@ -17,8 +17,10 @@ function setup(prefs = {}, holiday = null) {
   };
   const context = vm.createContext({
     prefManaged: () => false, getPref: (k) => prefs[k] ?? null, setPref: (k, v) => { prefs[k] = v; },
+    // Новогодняя тема проверяется отдельно; здесь её выключенное состояние.
+    winterEnabled: () => false, applyWinterDecor() {},
     initData: '', tg: null,
-    window: { matchMedia: () => ({ addEventListener() {} }) },
+    window: { matchMedia: () => ({ addEventListener() {} }), addEventListener() {} },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     document: {
       documentElement: root, querySelector: () => null,

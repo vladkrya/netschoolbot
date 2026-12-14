@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 104">
+  <path fill="#294e59" d="M11 91Q45 18 115 18Q182 15 230 92Z"/>
+  <path fill="#3f6875" d="M0 93Q54 79 105 91Q170 74 240 93V104H0Z"/>
+  <path fill="#7599a3" d="M0 100Q52 88 104 100Q174 84 240 99V104H0Z"/>
+  <path fill="#273e4a" d="M56 45H176V86Q176 93 169 93H64Q56 93 56 85Z"/>
+  <path fill="#a67752" d="M65 48H174V82Q174 89 167 89H72Q65 89 65 82Z"/>
+  <path fill="#d4ab72" d="M61 41H179V56H61Z"/>
+  <path fill="#f0d7a2" d="M65 37H175L179 45H61Z"/>
+  <path fill="#7e583d" d="M99 62H142V77H99Z"/>
+  <path fill="#eee4c9" d="M102 64H139V75H102Z"/>
+  <path fill="#906744" d="M110 68H132V71H110Z"/>
+  <path fill="#a7c7cf" d="M85 28L132 21L135 37H86Z"/>
+  <path fill="#ebf2ed" d="M93 23L141 25L140 37H92Z"/>
+  <path fill="#c3d6d3" d="M101 29L132 31V33L101 31Z"/>
+  <path fill="#ead4a6" d="M38 40H49V42H38ZM43 35H45V47H43ZM187 24H199V26H187ZM192 19H194V31H192Z"/>
+  <path fill="#c5e0e1" d="M42 70A2 2 0 1 0 42 74A2 2 0 1 0 42 70ZM207 61A2 2 0 1 0 207 65A2 2 0 1 0 207 61Z"/>
+</svg>

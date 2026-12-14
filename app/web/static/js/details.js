@@ -280,7 +280,7 @@ export function openLesson(lesson, iso) {
   ];
 
   body.innerHTML = `
-    <div class="card lesson-head">
+    <div class="card lesson-head winter-detail winter-detail-lesson">
       <div class="lesson-title"><span class="lc-num">${esc(lessonNo(lesson))}</span>
         <button class="link subject-link" data-subject-results>${esc(lesson.subject)}</button></div>
       ${lesson.is_elective ? '<div class="lc-badges"><span class="elective-badge">Внеурочка</span></div>' : ''}

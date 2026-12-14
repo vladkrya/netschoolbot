@@ -1,6 +1,7 @@
 // Общее для всех экранов: доступ к API, разметка, состояние.
 'use strict';
 
+import { winterLoading } from './winter-loading.js';
 import { ICONS } from './icons.js';
 
 export const { base, pushEnabled, student, school, demo } = window.NETSCHOOL;
@@ -196,8 +197,10 @@ export function showFailure(container, error, html) {
   container.innerHTML = html || `<p class="empty">${esc(error?.message || 'Не удалось загрузить данные')}</p>`;
 }
 
-export function skeleton(count = 5) {
-  return `<div class="card">${'<div class="skeleton"></div>'.repeat(count)}</div>`;
+export function skeleton(count = 5, section) {
+  const ordinary = '<div class="skeleton" aria-hidden="true"></div>'.repeat(count);
+  const winter = document.documentElement.dataset.holiday === 'winter' ? winterLoading(section) : '';
+  return winter || `<div class="card loading-card" role="status" aria-label="Загрузка данных">${ordinary}</div>`;
 }
 
 let bannerTimer = 0;
@@ -421,7 +424,9 @@ function paintOfflinePill() {
   const vpnHint = navigator.onLine !== false && !updating
     ? 'Если включён VPN, смените сервер или отключите его' : '';
   pill.setAttribute('aria-label', `${offlineTitle()}. ${waiting}${vpnHint ? `. ${vpnHint}` : ''}`);
-  pill.innerHTML = `<span class="net-pill-icon">${updating && navigator.onLine !== false ? ICONS.updating : ICONS.offline}</span>`
+  const waitingForServer = updating && navigator.onLine !== false;
+  pill.toggleAttribute('data-waiting-for-server', waitingForServer);
+  pill.innerHTML = `<span class="net-pill-icon">${waitingForServer ? ICONS.updating : ICONS.offline}</span>`
     + `<span class="net-pill-text"><b>${offlineTitle()}</b><small>${waiting}</small>${vpnHint ? `<small class="vpn-hint">${vpnHint}</small>` : ''}</span>`
     + (outboxCount ? `<span class="net-pill-count">${outboxCount}</span>` : '');
   if (fresh) requestAnimationFrame(() => openOfflinePill());
