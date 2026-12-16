@@ -305,20 +305,30 @@ export async function demoApi(path, options = {}) {
   }
   if (route === '/api/teacher/journal') {
     const students = ['Алексей Воронов', 'Мария Ильина', 'София Петрова'].map((fullName, index) => ({ id: index + 1, fullName }));
+    const earlier = ['101', '103'].includes(url.searchParams.get('term_id'));
     return ok({ journals: [{
       className: url.searchParams.get('class_id') === '2' ? '5б' : '5а',
       subjectGroupName: url.searchParams.get('subject_group_id') === '11' ? 'Геометрия' : 'Алгебра',
       students,
-      classMeeting: [{ id: 1, date: '2026-11-01' }, { id: 2, date: '2026-11-08' }, { id: 3, date: '2026-11-15' }],
+      classMeeting: ({ 101: ['2026-10-04', '2026-10-11', '2026-10-18'],
+        102: ['2026-11-01', '2026-11-08', '2026-11-15'],
+        103: ['2027-02-07', '2027-02-14', '2027-02-21'],
+        104: ['2027-04-04', '2027-04-11', '2027-04-18'],
+      }[url.searchParams.get('term_id')] || []).map((date, index) => ({ id: index + 1, date })),
       assignments: [{ id: 1, classMeetingId: 1, assignmentName: 'Самостоятельная работа' },
-        { id: 2, classMeetingId: 2, assignmentName: 'Контрольная работа' }, { id: 3, classMeetingId: 3, assignmentName: 'Тест' }],
-      marks: [{ studentId: 1, assignmentId: 1, mark: '5' }, { studentId: 1, assignmentId: 2, mark: '4' },
+        { id: 2, classMeetingId: 2, assignmentName: 'Контрольная работа', weight: 3 }, { id: 3, classMeetingId: 3, assignmentName: 'Тест' }],
+      marks: earlier ? [
+        { studentId: 1, assignmentId: 1, mark: '5' },
+        { studentId: 2, assignmentId: 2, mark: '5' },
+        { studentId: 3, assignmentId: 1, mark: '4' },
+      ] : [{ studentId: 1, assignmentId: 1, mark: '5' }, { studentId: 1, assignmentId: 2, mark: '4' },
         { studentId: 2, assignmentId: 1, mark: '4' }, { studentId: 2, assignmentId: 3, mark: '5' },
         { studentId: 3, assignmentId: 2, mark: '3' }],
       attendance: [{ studentId: 1, classMeetingId: 1, reason: 'УП' },
         { studentId: 2, classMeetingId: 2, reason: 'ОТ' },
         { studentId: 3, classMeetingId: 3, reason: 'Б' }],
-      avgMarks: [{ studentId: 1, avgMark: 4.5 }, { studentId: 2, avgMark: 4.5 }, { studentId: 3, avgMark: 3 }],
+      avgMarks: (earlier ? [5, 5, 4] : [4.25, 4.5, 3])
+        .map((avgMark, index) => ({ studentId: index + 1, avgMark })),
     }] });
   }
 

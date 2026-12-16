@@ -3,6 +3,7 @@
 
 import { $, api, avgClass, demo, esc, formatAverage, isReadOnly, showFailure, showLoading, skeleton } from './core.js';
 
+import { mountTeacherGrading } from './teacher-grading.js';
 import { isWinter } from './appearance.js';
 import { winterEmpty } from './winter-empty.js';
 
@@ -196,10 +197,20 @@ function renderJournal(payload) {
     '</div>' + (editable && meetings.length
       ? '<button type="button" class="primary-btn" id="teacherAddColumn">Добавить контрольную</button>'
       : '') +
-    '<p class="teacher-hint" role="status" id="teacherSaveStatus"></p>' +
+    '<p class="teacher-hint" role="status" id="teacherSaveStatus"></p><div id="teacherGrading"></div>' +
     '<div id="teacherMarkEditor"></div>' +
     '<div class="teacher-table-wrap" data-own-gesture="true"><table class="teacher-table"><thead><tr><th scope="col">Ученик</th>' +
     head + '<th scope="col">Средний</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  const context = journalContext;
+  if (context) {
+    const periods = data().terms.map((term) => ({
+      id: number(term, ['id', 'termId']), name: label(term, ['name', 'title']),
+    }));
+    mountTeacherGrading($('teacherGrading'), journal, periods, context.term_id, async (termId) => {
+      const result = await api('/api/teacher/journal?' + journalParams({ ...context, term_id: termId }));
+      return result.data?.journals?.[0];
+    });
+  }
   const add = $('teacherAddColumn');
   if (add) add.onclick = () => editColumn(meetings);
   for (const button of box.querySelectorAll('[data-weight-column]')) {
@@ -344,6 +355,10 @@ async function saveJournalEdit(form, path, body, message) {
   }
 }
 
+function journalParams({ iup, ...context }) {
+  return new URLSearchParams({ ...context, ...(iup ? { iup: '1' } : {}) });
+}
+
 async function loadJournal(refresh = false) {
   const box = $('teacherJournalResult');
   if (!box) return;
@@ -360,20 +375,15 @@ async function loadJournal(refresh = false) {
   }
   const classItem = data().classes.find((c) => number(c, ['id', 'classId']) === classId);
   const isIup = Boolean(classItem && (classItem.isIup || String(classItem.name || '').includes('*')));
-  const params = new URLSearchParams({
-    class_id: classId,
-    subject_group_id: subjectId,
-    term_id: termId,
-    year_id: yearIdVal,
-    ...(isIup ? { iup: '1' } : {}),
-  });
+  const context = { class_id: classId, subject_group_id: subjectId,
+    term_id: termId, year_id: yearIdVal, iup: isIup };
+  const params = journalParams(context);
   if (refresh === true) params.set('refresh', '1');
   showLoading(box, skeleton(5, 'journal'));
   try {
     const res = await api('/api/teacher/journal?' + params);
     if (currentLoad !== loadId) return;
-    journalContext = { class_id: classId, subject_group_id: subjectId,
-      term_id: termId, year_id: yearIdVal, iup: isIup };
+    journalContext = context;
     lastPayload = res.data;
     lastUpdated = Date.now();
     renderJournal(res.data);

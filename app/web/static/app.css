@@ -876,6 +876,76 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .teacher-filters { display: grid; grid-template-columns: repeat(3, minmax(140px, 1fr)); gap: 10px; margin-bottom: 12px; }
 .teacher-filters label { display: grid; gap: 5px; font-weight: 600; font-size: 14px; }
 .teacher-filters select { min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+.teacher-grading {
+  max-width: 640px;
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.teacher-grading summary { padding: 14px; cursor: pointer; font-weight: 700; }
+.teacher-grading[open] summary { border-bottom: 1px solid var(--border); }
+.teacher-grading-form, .teacher-grading-results { padding: 14px; }
+.teacher-grading-form { display: grid; gap: 10px; }
+.teacher-grading-form p, .teacher-grading-results p { margin: 0; }
+.teacher-grading-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.teacher-grading-form label[hidden], .teacher-grading-status:empty, .teacher-grading-results:empty { display: none; }
+.teacher-grading-form input, .teacher-grading-form select {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.teacher-grading-period { font-size: 14px; color: var(--text2); }
+.teacher-grading-period strong { margin-inline-start: 4px; color: var(--text); }
+.teacher-grading-form fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.teacher-grading-form legend { padding: 0; margin-bottom: 6px; font-size: 14px; font-weight: 700; }
+.teacher-grading-thresholds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.teacher-grading-form button {
+  min-height: 44px;
+  margin: 0;
+  border-radius: 8px;
+  background: var(--head);
+  color: #fff;
+  text-align: center;
+  font-weight: 700;
+}
+.teacher-grading-form button:disabled { opacity: .65; }
+.teacher-grading-status { margin: 0; padding: 0 14px 12px; }
+.teacher-grading-status[data-complete] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.teacher-grading-results { border-top: 1px solid var(--border); }
+.teacher-grading-results table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.teacher-grading-results :is(th, td) { padding: 8px 4px; border-bottom: 1px solid var(--border); text-align: center; }
+.teacher-grading-results th:first-child { width: 50%; text-align: left; }
+.teacher-grading-results thead { color: var(--text2); font-size: 12px; }
+.teacher-grading-results p { margin-top: 12px; }
+.teacher-grade {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  background: var(--card-2);
+  font-weight: 700;
+}
+.teacher-grade.g5 { color: var(--g5); }
+.teacher-grade.g4 { color: var(--g4); }
+.teacher-grade.g3 { color: var(--g3); }
+.teacher-grade.g2 { color: var(--g2); }
 .teacher-table-wrap { overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 12px; margin-top: 14px; max-height: calc(100vh - 280px); background: var(--card); }
 .teacher-table { width: max-content; min-width: 100%; border-collapse: collapse; background: var(--card); color: var(--text); font-size: 14px; }
 .teacher-table th, .teacher-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); text-align: center; white-space: nowrap; }
