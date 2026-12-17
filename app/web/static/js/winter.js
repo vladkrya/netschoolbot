@@ -15,11 +15,16 @@ const palettes = [
   { id: 'spruce', title: 'Еловая', bg: '#102930', accent: '#ffd88f' },
   { id: 'polar', title: 'Полярная', bg: '#18283f', accent: '#bde6ff' },
   { id: 'amber', title: 'Янтарная', bg: '#342426', accent: '#ffd19c' },
+  { id: 'aurora', title: 'Сияние', bg: '#182b37', accent: '#a4f5d2' },
+  { id: 'cranberry', title: 'Клюквенная', bg: '#382332', accent: '#ffb9cf' },
+  { id: 'midnight', title: 'Сумерки', bg: '#27243e', accent: '#e0cdff' },
   { id: 'morning', title: 'Снежное утро', bg: '#f2f7fc', accent: '#225987' },
 ];
+let decorationsOpen = false;
 let enabled = false;
 let auto = false;
 let stopSeasonClock;
+let pickerPauseTimer;
 let palette = palettes[0].id;
 
 try {
@@ -103,14 +108,31 @@ export function winterSettings(checked, managed) {
       </label>`).join('')}
     </div>
   </fieldset>
-  <fieldset class="winter-decoration-options">
-    <legend>Украшения</legend>
+  <details class="winter-decoration-list" ${decorationsOpen ? 'open' : ''}>
+    <summary>Украшения</summary>
+    <div class="winter-decoration-options">
     ${decorations.map(({ id, label, detail, icon }) => `<label class="switch-row winter-decoration-option">
       <span class="winter-decoration-option-icon" data-decoration-icon="${id}" aria-hidden="true">${icon ?? ''}</span>
       <span class="winter-decoration-option-copy">${label}<span class="winter-decoration-option-note">${detail}</span></span>
       <input type="checkbox" switch class="switch" data-winter-decoration="${id}" ${decorationChoices.get(id) ? 'checked' : ''}>
     </label>`).join('')}
-  </fieldset>` : ''}`;
+    </div>
+  </details>` : ''}`;
+}
+
+export function bindWinterDecorationList(container) {
+  const list = container.querySelector('.winter-decoration-list');
+  list?.addEventListener('toggle', () => {
+    decorationsOpen = list.open;
+  });
+}
+
+export function pauseWinterForPicker() {
+  const root = document.documentElement;
+  if (root.dataset.holiday !== 'winter') return;
+  root.setAttribute('data-winter-picker', '');
+  clearTimeout(pickerPauseTimer);
+  pickerPauseTimer = setTimeout(() => root.removeAttribute('data-winter-picker'), 650);
 }
 
 function syncSnowMotion() {

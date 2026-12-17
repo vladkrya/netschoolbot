@@ -41,7 +41,6 @@
     radial-gradient(1px 1px at 229px 183px, #d6efeb65, transparent),
     var(--bg, #091920);
   background-size: 100% 100%, 267px 247px, 267px 247px, 267px 247px, 267px 247px, auto;
-  background-attachment: fixed;
 }
 
 :root[data-holiday="winter"][data-winter-palette="polar"]:not(#_),
@@ -72,6 +71,48 @@
   --text2: #e2c1b4;
   --primary: #ffd19c;
   --g2: #ffa5a4;
+}
+
+:root[data-holiday="winter"][data-winter-palette="aurora"]:not(#_),
+.winter-preview-stage[data-winter-palette="aurora"] {
+  --bg: #15232f;
+  --card: #182b37;
+  --card-2: #254252;
+  --text: #effcf8;
+  --text2: #b5d8d1;
+  --border: #426562;
+  --primary: #a4f5d2;
+  --winter-highlight: #8be1dc;
+  --winter-head: #327879;
+  --winter-glow: #2a5862;
+}
+
+:root[data-holiday="winter"][data-winter-palette="cranberry"]:not(#_),
+.winter-preview-stage[data-winter-palette="cranberry"] {
+  --bg: #291a28;
+  --card: #382332;
+  --card-2: #533448;
+  --text: #fff3f8;
+  --text2: #e2bdcd;
+  --border: #744b64;
+  --primary: #ffb9cf;
+  --winter-highlight: #fab4e5;
+  --winter-head: #8a4667;
+  --winter-glow: #633049;
+}
+
+:root[data-holiday="winter"][data-winter-palette="midnight"]:not(#_),
+.winter-preview-stage[data-winter-palette="midnight"] {
+  --bg: #1b192e;
+  --card: #27243e;
+  --card-2: #393453;
+  --text: #f7f2ff;
+  --text2: #cec0eb;
+  --border: #584e76;
+  --primary: #e0cdff;
+  --winter-highlight: #b6a8fa;
+  --winter-head: #524581;
+  --winter-glow: #42355f;
 }
 
 :root[data-holiday="winter"][data-winter-palette="morning"]:not(#_),
@@ -390,8 +431,10 @@ label.switch-row.winter-setting {
   border: 0;
 }
 
-.winter-decoration-options legend {
-  margin-bottom: 5px;
+.winter-decoration-list > summary {
+  padding: 10px 0;
+  color: var(--text);
+  cursor: pointer;
   font-size: 14px;
   font-weight: 600;
 }
@@ -1345,31 +1388,8 @@ label.switch-row.winter-decoration-option {
   }
 }
 
-:root[data-holiday="winter"] .net-pill {
-  --winter-network-tone: var(--winter-highlight);
-  --winter-network-art: url('./winter-status-offline.svg');
-}
-
-:root[data-holiday="winter"] .net-pill[data-waiting-for-server] {
-  --winter-network-tone: var(--primary);
-  --winter-network-art: url('./winter-status-refresh.svg');
-}
-
 :root[data-holiday="winter"] .net-pill .net-pill-icon {
-  position: relative;
-}
-
-:root[data-holiday="winter"] .net-pill .net-pill-icon > svg {
-  visibility: hidden;
-}
-
-:root[data-holiday="winter"] .net-pill .net-pill-icon::after {
-  position: absolute;
-  inset: 7px;
-  background: var(--winter-network-tone);
-  mask: var(--winter-network-art) center / contain no-repeat;
-  pointer-events: none;
-  content: '';
+  color: #e4f3ff;
 }
 
 .winter-export-styles {
@@ -2666,7 +2686,7 @@ label.switch-row.winter-decoration-option {
   }
 }
 
-/* Each layer travels one tile, so repeating the animation never jumps. */
+/* Overscan by one tile in every direction so only the layer transform changes. */
 #winterScreenSnow {
   position: fixed;
   inset: 0;
@@ -2682,47 +2702,89 @@ label.switch-row.winter-decoration-option {
 #winterScreenSnow::after {
   content: '';
   position: absolute;
-  inset: 0;
-  background-repeat: repeat;
+  inset: -192px;
 }
 
 #winterScreenSnow::before {
   background-image:
-    radial-gradient(1.5px 1.5px at 17px 43px, currentColor 70%, transparent),
-    radial-gradient(1.25px 1.25px at 91px 136px, currentColor 70%, transparent),
-    radial-gradient(1px 1px at 166px 77px, currentColor 70%, transparent);
-  background-size: 199px 181px;
-  opacity: .44;
-  animation: winter-screen-snow-near 15s linear infinite;
+    radial-gradient(2.4px 2.4px at 17px 43px, currentColor 65%, transparent),
+    radial-gradient(1.7px 1.7px at 91px 136px, currentColor 65%, transparent),
+    radial-gradient(2px 2px at 116px 77px, currentColor 65%, transparent);
+  background-size: 143px 163px;
+  opacity: .63;
+  animation: winter-screen-snow-near 10s linear infinite;
 }
 
 #winterScreenSnow::after {
   background-image:
-    radial-gradient(1px 1px at 39px 96px, currentColor 70%, transparent),
-    radial-gradient(1px 1px at 141px 32px, currentColor 70%, transparent),
-    radial-gradient(1px 1px at 228px 181px, currentColor 70%, transparent);
-  background-size: 257px 211px;
-  opacity: .31;
-  animation: winter-screen-snow-far 26s linear infinite;
+    radial-gradient(1.4px 1.4px at 39px 96px, currentColor 70%, transparent),
+    radial-gradient(1.1px 1.1px at 141px 32px, currentColor 70%, transparent),
+    radial-gradient(1.5px 1.5px at 168px 151px, currentColor 70%, transparent);
+  background-size: 179px 181px;
+  opacity: .44;
+  animation: winter-screen-snow-far 17s linear infinite;
 }
 
-@keyframes winter-screen-snow-near { to { background-position: 199px 362px; } }
-@keyframes winter-screen-snow-far { to { background-position: -257px 422px; } }
+@keyframes winter-screen-snow-near { to { transform: translate(143px, 163px); } }
+@keyframes winter-screen-snow-far { to { transform: translate(-179px, 181px); } }
 
-:root:is([data-winter-no-snow], [data-winter-paused], .motion-calm, .no-motion, .motion-min) #winterScreenSnow {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #winterScreenSnow { display: none; }
-}
-
-:root[data-holiday="winter"] #appHeader::after {
+/* The snow edge is attached to the nav, above the touch targets. */
+:root[data-holiday="winter"]:not([data-winter-no-snow]) .bottom-nav::before {
   content: '';
   position: absolute;
+  inset: -3px 15px auto;
+  height: 7px;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 65% 45% 45% 50%;
+  background:
+    radial-gradient(ellipse at 38% 8%, #fff 10%, transparent 62%) 0 0 / 43px 100%,
+    linear-gradient(90deg, transparent, #e1f4ff 18% 83%, transparent);
+  opacity: .82;
+}
+
+:root[data-holiday="winter"]:not(#_) #appHeader::after {
   inset: auto 0 0;
+  width: auto;
   height: 1px;
   pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--winter-highlight), transparent);
   opacity: .46;
+  animation: none;
+}
+
+:root[data-holiday="winter"].syncing:not(#_) #appHeader::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 -12px;
+  height: 35px;
+  z-index: 2;
+  pointer-events: none;
+  background: url('./winter-sync-sleigh.svg') left center / 106px 35px no-repeat;
+  animation: winter-sleigh-run 2.4s linear infinite;
+}
+
+@keyframes winter-sleigh-run {
+  from { transform: translateX(-109px); }
+  to { transform: translateX(100%); }
+}
+
+:root:is([data-winter-no-snow], [data-winter-paused], .motion-calm, .no-motion, .motion-min, .repainting, [data-winter-picker]) #winterScreenSnow {
+  display: none;
+}
+
+:root[data-holiday="winter"]:is([data-winter-paused], .repainting, [data-winter-picker]) :is(#winterHeaderDecor > *, #appHeader::before) {
+  animation-play-state: paused !important;
+}
+
+:root:is(.motion-calm, .no-motion, .motion-min)[data-holiday="winter"].syncing:not(#_) #appHeader::before {
+  background-position: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #winterScreenSnow { display: none; }
+  :root[data-holiday="winter"].syncing:not(#_) #appHeader::before {
+    animation: none;
+    background-position: center;
+  }
 }

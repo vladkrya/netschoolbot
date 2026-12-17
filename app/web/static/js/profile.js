@@ -8,7 +8,7 @@ import {
   canUseWinter, isWinter, saveWinter, saveWinterAuto, isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess, setWinterAccess,
   ACCENTS, applyAccent, applyMotion, currentAccent, forgetAccent, HALLOWEEN_ACCENTS, halloweenAccent, isHalloween, isNewDesign, motionChosen, motionLevel, rememberAccent, saveAccent, saveAnswers, saveBells, saveConfetti, savedAccents, saveDesign, saveHalloween, saveHalloweenAccent, saveHomeworkStatus, saveMotion, saveWeekends, showAnswers, showBells, showConfetti, showHomeworkStatus, showWeekends, syncChromeColor, weakDevice,
 } from './appearance.js';
-import { setWinterDecoration, setWinterPalette, winterSettings } from './winter.js';
+import { bindWinterDecorationList, pauseWinterForPicker, setWinterDecoration, setWinterPalette, winterSettings } from './winter.js';
 import { bindWinterPreview } from './winter-preview.js';
 import { ICONS } from './icons.js';
 import { smoothRepaint } from './motion.js';
@@ -818,6 +818,7 @@ function bindDrawer() {
     smoothRepaint(() => saveBells(event.target.checked));
   });
   bindWinterPreview(settingsRoot());
+  bindWinterDecorationList(settingsRoot());
   $('winterOn')?.addEventListener('change', ({ target }) => {
     select();
     smoothRepaint(() => {
@@ -838,8 +839,10 @@ function bindDrawer() {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
       select();
-      setWinterPalette(radio.value);
-      applyAccent();
+      smoothRepaint(() => {
+        setWinterPalette(radio.value);
+        applyAccent();
+      });
     });
   });
   settingsRoot().querySelectorAll('[data-winter-decoration]').forEach(input => {
@@ -888,7 +891,12 @@ function bindDrawer() {
     await flushPrefs().catch(() => {});
     openRetro();
   });
-  $('designMode')?.addEventListener('change', (event) => {
+  const designPicker = $('designMode');
+  designPicker?.addEventListener('pointerdown', pauseWinterForPicker, { passive: true });
+  designPicker?.addEventListener('keydown', (event) => {
+    if ([' ', 'Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) pauseWinterForPicker();
+  });
+  designPicker?.addEventListener('change', (event) => {
     select();
     smoothRepaint(() => saveDesign(event.target.value));
   });
