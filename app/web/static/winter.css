@@ -2702,16 +2702,16 @@ label.switch-row.winter-decoration-option {
 #winterScreenSnow::after {
   content: '';
   position: absolute;
-  inset: -192px;
+  inset: -216px;
 }
 
 #winterScreenSnow::before {
   background-image:
-    radial-gradient(2.4px 2.4px at 17px 43px, currentColor 65%, transparent),
+    radial-gradient(2.1px 2.1px at 17px 43px, currentColor 65%, transparent),
     radial-gradient(1.7px 1.7px at 91px 136px, currentColor 65%, transparent),
     radial-gradient(2px 2px at 116px 77px, currentColor 65%, transparent);
-  background-size: 143px 163px;
-  opacity: .63;
+  background-size: 155px 175px;
+  opacity: .49;
   animation: winter-screen-snow-near 10s linear infinite;
 }
 
@@ -2720,13 +2720,13 @@ label.switch-row.winter-decoration-option {
     radial-gradient(1.4px 1.4px at 39px 96px, currentColor 70%, transparent),
     radial-gradient(1.1px 1.1px at 141px 32px, currentColor 70%, transparent),
     radial-gradient(1.5px 1.5px at 168px 151px, currentColor 70%, transparent);
-  background-size: 179px 181px;
-  opacity: .44;
+  background-size: 193px 194px;
+  opacity: .33;
   animation: winter-screen-snow-far 17s linear infinite;
 }
 
-@keyframes winter-screen-snow-near { to { transform: translate(143px, 163px); } }
-@keyframes winter-screen-snow-far { to { transform: translate(-179px, 181px); } }
+@keyframes winter-screen-snow-near { to { transform: translate(155px, 175px); } }
+@keyframes winter-screen-snow-far { to { transform: translate(-193px, 194px); } }
 
 /* The snow edge is attached to the nav, above the touch targets. */
 :root[data-holiday="winter"]:not([data-winter-no-snow]) .bottom-nav::before {

@@ -770,11 +770,14 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
     const vacation = displayedWinterVacation();
     const selectedWeek = mondayOf(selectedDate);
     const currentWeek = mondayOf(today);
-    const first = new Date(month);
-    const start = new Date(first);
-    start.setDate(1 - ((first.getDay() + 6) % 7));
+    const start = new Date(month);
+    const leadingDays = (month.getDay() + 6) % 7;
+    start.setDate(1 - leadingDays);
+    const last = new Date(month);
+    last.setMonth(month.getMonth() + 1, 0);
+    const cellCount = Math.ceil((leadingDays + last.getDate()) / 7) * 7;
     const cells = [];
-    for (let i = 0; i < 42; i += 1) {
+    for (let i = 0; i < cellCount; i += 1) {
       const date = new Date(start);
       date.setDate(start.getDate() + i);
       const iso = isoOf(date);
