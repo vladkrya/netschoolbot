@@ -8,8 +8,11 @@ import { HALLOWEEN_ICONS, ICONS } from './icons.js';
 import { applyWinterDecor, setWinterAuto, setWinterChoice, winterEnabled } from './winter.js';
 import { WINTER_ICONS } from './winter-icons.js';
 
+const WINTER_REVIEW_OPEN = false;
+let winterAllowed = false;
+
 export function isWinter() {
-  return winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
+  return winterAllowed && winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
     && !(prefManaged('unity') && getPref('unity') === 'on');
 }
 
@@ -18,12 +21,22 @@ function refreshWinter() {
   applyHalloween();
 }
 
+/** Профиль сказал, можно ли этому человеку новогоднее оформление. */
+export function setWinterAccess(allowed) {
+  winterAllowed = WINTER_REVIEW_OPEN && allowed === true;
+  applyHalloween();
+}
+
+export function canUseWinter() { return winterAllowed; }
+
 export function saveWinter(on) {
+  if (!winterAllowed) return;
   setWinterChoice(on);
   refreshWinter();
 }
 
 export function saveWinterAuto(on) {
+  if (!winterAllowed) return;
   setWinterAuto(on);
   refreshWinter();
 }

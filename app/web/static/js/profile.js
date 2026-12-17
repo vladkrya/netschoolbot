@@ -5,7 +5,7 @@
 
 import { $, ONLINE_ONLY, androidApkUrl, api, banner, demo, esc, initData, motionAtLeast, openDownload, state } from './core.js';
 import {
-  isWinter, saveWinter, saveWinterAuto, isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess,
+  canUseWinter, isWinter, saveWinter, saveWinterAuto, isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess, setWinterAccess,
   ACCENTS, applyAccent, applyMotion, currentAccent, forgetAccent, HALLOWEEN_ACCENTS, halloweenAccent, isHalloween, isNewDesign, motionChosen, motionLevel, rememberAccent, saveAccent, saveAnswers, saveBells, saveConfetti, savedAccents, saveDesign, saveHalloween, saveHalloweenAccent, saveHomeworkStatus, saveMotion, saveWeekends, showAnswers, showBells, showConfetti, showHomeworkStatus, showWeekends, syncChromeColor, weakDevice,
 } from './appearance.js';
 import { setWinterDecoration, setWinterPalette, winterSettings } from './winter.js';
@@ -49,6 +49,7 @@ export async function loadProfile(force = false) {
   state.profile = data;
   setViceCityAccess(data.vice_city);
   setHalloweenAccess(data.vice_city && data.halloween);
+  setWinterAccess(data.winter);
   window.dispatchEvent(new CustomEvent('netschool:profile', { detail: data }));
   return data;
 }
@@ -499,7 +500,7 @@ function render() {
     </section>
     <section class="drawer-section">
       <div class="drawer-heading">Оформление</div>
-      ${winterSettings(winter, data.managed_prefs?.halloween === 'on' || data.managed_prefs?.unity === 'on')}
+      ${canUseWinter() ? winterSettings(winter, data.managed_prefs?.halloween === 'on' || data.managed_prefs?.unity === 'on') : ''}
       ${!winter && isGtaViEventActive() ? `<label class="switch-row"><span>GTA VI — временная тема</span>
         <input type="checkbox" switch class="switch" id="gtaEventOn" ${isGtaViEventTheme() ? 'checked' : ''}></label>` : ''}
       ${!winter && data.unity ? `<label class="switch-row unity-row"><span>День народного единства<span class="muted small switch-note">4 ноября · праздничная тема</span></span>

@@ -9,7 +9,7 @@ import { api, banner, base, esc, initData, stillMotion, tg } from './core.js';
 import { notify } from './haptics.js';
 import { ICONS } from './icons.js';
 import { pushScreen } from './screens.js';
-import { setHalloweenAccess } from './appearance.js';
+import { setHalloweenAccess, setWinterAccess } from './appearance.js';
 import { fadeLandingPhrases, landingHeadlineScene, layoutLandingPhrase } from './landing-headline.js';
 import { cycleTypewriter, enhanceAuthMotion, reduced, rejectSpringyInput, setOtpResult } from './ui-motion.js';
 
@@ -105,6 +105,7 @@ function heroHtml() {
  * анимациями остаётся на месте и не проигрывается заново. */
 function landing(html) {
   setHalloweenAccess(false);
+  setWinterAccess(false);
   document.getElementById('bootSplash')?.remove();
   let root = document.getElementById('accountScreen');
   if (!root?.classList.contains('landing')) {

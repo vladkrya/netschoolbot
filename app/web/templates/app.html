@@ -46,28 +46,6 @@
     }).join('');
     // В новом дизайне шапка не цветная, а в тон фону.
     if (fresh) chrome = bg;
-    var winterDate = new Date();
-    var winterSeason = winterDate.getMonth() === 11 || (winterDate.getMonth() === 0 && winterDate.getDate() <= 14);
-    var useWinter = localStorage.getItem('ns-winter-auto') === 'on'
-      ? winterSeason : localStorage.getItem('ns-winter-theme') === 'on';
-    if (useWinter) {
-      document.documentElement.setAttribute('data-holiday', 'winter');
-      var winterPalette = localStorage.getItem('ns-winter-palette');
-      var winterColors = new Map([
-        ['spruce', ['#091920', '#286653']],
-        ['polar', ['#101a2c', '#315889']],
-        ['amber', ['#231719', '#854b34']],
-        ['morning', ['#f2f7fc', '#294f75']]
-      ]);
-      if (!winterColors.has(winterPalette)) winterPalette = 'spruce';
-      document.documentElement.dataset.winterPalette = winterPalette;
-      var paletteColors = winterColors.get(winterPalette);
-      bg = chrome = paletteColors[0];
-      accent = paletteColors[1];
-      ['snow', 'garland', 'landscape'].forEach(function(decoration) {
-        document.documentElement.toggleAttribute('data-winter-no-' + decoration, localStorage.getItem('ns-winter-' + decoration) === 'off');
-      });
-    }
     // Фон темы — сразу, до стилей: пока они грузятся, экран не чёрный.
     document.documentElement.style.background = bg;
     document.documentElement.style.setProperty('--boot-bg', bg);
