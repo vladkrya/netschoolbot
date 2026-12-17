@@ -264,8 +264,15 @@
   --winter-setting-accent: var(--primary);
 }
 
-.switch-row.winter-setting {
-  display: flex;
+label.switch-row.winter-setting,
+label.switch-row.winter-decoration-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+:root[data-design] label.switch-row.winter-setting,
+label.switch-row.winter-setting {
   gap: 10px;
   min-height: 56px;
   align-items: center;
@@ -290,6 +297,7 @@
 }
 
 .winter-setting-icon .icon {
+  display: block;
   width: 20px;
   height: 20px;
 }
@@ -310,6 +318,7 @@
 .winter-setting .switch {
   --switch-on: var(--winter-setting-accent, #ffd88f);
   --switch-off: var(--winter-setting-edge, #34535a);
+  margin: 0;
   flex: 0 0 auto;
 }
 
@@ -318,102 +327,58 @@
   outline-offset: 3px;
 }
 
-.winter-section {
-  display: none;
-}
-
-:root[data-holiday="winter"] .winter-section {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  min-height: 88px;
-  margin: 0 0 10px;
-  padding: 14px min(38%, 220px) 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, var(--card) 0 40%, color-mix(in srgb, var(--card) 14%, transparent) 76%, transparent),
-    var(--winter-section-art) right center / auto 100% no-repeat,
-    var(--card);
-  color: var(--text);
-  font-size: 22px;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.winter-section-homework {
-  --winter-section-art: url('./winter-scene-homework.svg');
-}
-
-.winter-section-marks {
-  --winter-section-art: url('./winter-scene-marks.svg');
-}
-
-.winter-section-mail {
-  --winter-section-art: url('./winter-scene-mail.svg');
-}
-
 .winter-palettes {
-  display: grid;
-  gap: 5px;
   min-inline-size: 0;
-  margin: 0;
+  margin: 0 0 8px;
   padding: 0;
   border: 0;
 }
 
 .winter-palettes legend {
-  margin-bottom: 5px;
+  margin-bottom: 8px;
   font-size: 14px;
   font-weight: 600;
 }
 
 .winter-palette {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 10px;
-  min-height: 48px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card);
+  width: 70px;
+  justify-items: center;
+  align-content: start;
+  gap: 5px;
+  text-align: center;
   cursor: pointer;
 }
 
-.winter-palette:has(input:checked) {
-  border-color: var(--primary);
-  background: var(--card-2);
-}
-
-.winter-palette:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
-.winter-palette-sample {
-  display: grid;
-  width: 36px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--sample-accent) 24%, var(--sample-bg));
-  border-radius: 7px;
-  background: var(--sample-bg);
-}
-
-.winter-palette-sample::after {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--sample-accent);
-  content: '';
-}
-
 .winter-palette input {
-  width: 18px;
-  height: 18px;
+  position: absolute;
+  inset: 0;
   margin: 0;
-  accent-color: var(--primary);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.winter-palette .swatch {
+  pointer-events: none;
+  background: var(--sample-accent);
+  box-shadow: inset 0 0 0 6px var(--sample-bg);
+}
+
+.winter-palette input:checked + .swatch {
+  border-color: var(--text);
+  transform: scale(1.1);
+}
+
+.winter-palette input:focus-visible + .swatch {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.winter-palette-name {
+  line-height: 1.15;
+  color: var(--text2);
+  font-size: 11px;
 }
 
 .winter-decoration-options {
@@ -431,7 +396,8 @@
   font-weight: 600;
 }
 
-.switch-row.winter-decoration-option {
+:root[data-design] label.switch-row.winter-decoration-option,
+label.switch-row.winter-decoration-option {
   min-height: 52px;
   gap: 9px;
   margin: 0;
@@ -461,6 +427,7 @@
 }
 
 .winter-decoration-option-icon .icon {
+  display: block;
   width: 19px;
   height: 19px;
 }
@@ -472,6 +439,7 @@
 
 .winter-decoration-option .switch {
   --switch-on: var(--primary);
+  margin: 0;
   flex: none;
 }
 
@@ -1903,22 +1871,7 @@
   min-width: 0;
 }
 
-:root[data-holiday="winter"] .teacher-journal .teacher-title {
-  display: flex;
-  box-sizing: border-box;
-  align-items: center;
-  min-height: 84px;
-  margin-bottom: 12px;
-  padding: 14px min(38%, 184px) 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background:
-    linear-gradient(90deg, var(--card) 27%, color-mix(in srgb, var(--card) 90%, transparent) 55%, transparent 76%),
-    url('./winter-scene-journal.svg') right center / auto 100% no-repeat,
-    var(--card);
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
+
 
 :root[data-holiday="winter"] .teacher-journal .teacher-filters {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2484,54 +2437,6 @@
   overflow-wrap: anywhere;
 }
 
-.winter-sample-heading {
-  display: flex;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 60px;
-  padding: 6px 10px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, var(--card-2), var(--card));
-}
-
-.winter-sample-heading div {
-  min-width: 0;
-}
-
-.winter-sample-heading div > span {
-  display: block;
-  margin-bottom: 2px;
-  color: var(--text2);
-  font-size: 11px;
-}
-
-.winter-sample-heading strong {
-  display: block;
-  font-size: 16px;
-  line-height: 1.25;
-}
-
-.winter-sample-heading[data-sample-art="journal"] {
-  --winter-sample-art: url('./winter-scene-journal.svg');
-}
-
-.winter-sample-heading[data-sample-art="marks"] {
-  --winter-sample-art: url('./winter-scene-marks.svg');
-}
-
-.winter-sample-heading[data-sample-art="homework"] {
-  --winter-sample-art: url('./winter-scene-homework.svg');
-}
-
-.winter-sample-art {
-  flex: 0 1 78px;
-  min-width: 36px;
-  height: 44px;
-  background: var(--winter-sample-art) center / contain no-repeat;
-}
-
 .winter-sample-list {
   min-width: 0;
   margin: 0;
@@ -2691,10 +2596,6 @@
     padding: 6px;
   }
 
-  .winter-sample-heading {
-    padding-inline: 8px;
-  }
-
   .winter-sample-list {
     padding-inline: 6px;
   }
@@ -2763,4 +2664,65 @@
   :root[data-holiday="winter"] .teacher-filters select {
     text-overflow: ellipsis;
   }
+}
+
+/* Each layer travels one tile, so repeating the animation never jumps. */
+#winterScreenSnow {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+  color: #e4f3ff;
+}
+
+:root[data-winter-palette="morning"] #winterScreenSnow { color: #476e9a; }
+
+#winterScreenSnow::before,
+#winterScreenSnow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+}
+
+#winterScreenSnow::before {
+  background-image:
+    radial-gradient(1.5px 1.5px at 17px 43px, currentColor 70%, transparent),
+    radial-gradient(1.25px 1.25px at 91px 136px, currentColor 70%, transparent),
+    radial-gradient(1px 1px at 166px 77px, currentColor 70%, transparent);
+  background-size: 199px 181px;
+  opacity: .44;
+  animation: winter-screen-snow-near 15s linear infinite;
+}
+
+#winterScreenSnow::after {
+  background-image:
+    radial-gradient(1px 1px at 39px 96px, currentColor 70%, transparent),
+    radial-gradient(1px 1px at 141px 32px, currentColor 70%, transparent),
+    radial-gradient(1px 1px at 228px 181px, currentColor 70%, transparent);
+  background-size: 257px 211px;
+  opacity: .31;
+  animation: winter-screen-snow-far 26s linear infinite;
+}
+
+@keyframes winter-screen-snow-near { to { background-position: 199px 362px; } }
+@keyframes winter-screen-snow-far { to { background-position: -257px 422px; } }
+
+:root:is([data-winter-no-snow], [data-winter-paused], .motion-calm, .no-motion, .motion-min) #winterScreenSnow {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #winterScreenSnow { display: none; }
+}
+
+:root[data-holiday="winter"] #appHeader::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--winter-highlight), transparent);
+  opacity: .46;
 }

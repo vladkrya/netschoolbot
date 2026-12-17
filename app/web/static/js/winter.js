@@ -1,5 +1,4 @@
 import { WINTER_ICONS } from './winter-icons.js';
-import { createWinterPostcard, renderWinterPostcard } from './winter-postcard.js';
 import { winterPreviewHtml } from './winter-preview.js';
 import { isWinterSeason, watchWinterSeason } from './winter-season.js';
 
@@ -7,7 +6,7 @@ const key = 'ns-winter-theme';
 const autoKey = 'ns-winter-auto';
 const paletteKey = 'ns-winter-palette';
 const decorations = [
-  { id: 'snow', label: 'Снег', detail: 'Снежинки в шапке', icon: WINTER_ICONS.flake },
+  { id: 'snow', label: 'Снег', detail: 'Снег по всему экрану', icon: WINTER_ICONS.flake },
   { id: 'garland', label: 'Гирлянда', detail: 'Огоньки над дневником', icon: WINTER_ICONS.sparkles },
   { id: 'landscape', label: 'Пейзаж', detail: 'Горы, лес и домики на фоне' },
 ];
@@ -18,12 +17,10 @@ const palettes = [
   { id: 'amber', title: 'Янтарная', bg: '#342426', accent: '#ffd19c' },
   { id: 'morning', title: 'Снежное утро', bg: '#f2f7fc', accent: '#225987' },
 ];
-const wide = matchMedia('(min-width: 1200px)');
 let enabled = false;
 let auto = false;
 let stopSeasonClock;
 let palette = palettes[0].id;
-let greetingClock;
 
 try {
   enabled = localStorage.getItem(key) === 'on';
@@ -89,7 +86,7 @@ export function setWinterAuto(on) {
 
 export function winterSettings(checked, managed) {
   return `<label class="switch-row winter-setting">
-    <span class="winter-setting-icon">${WINTER_ICONS.flake}</span>
+    <span class="winter-setting-icon" aria-hidden="true">${WINTER_ICONS.flake}</span>
     <span class="winter-setting-copy">Зимняя ночь<span class="winter-setting-note">Новогодняя тема</span></span>
     <input type="checkbox" switch class="switch" id="winterOn" aria-label="Зимняя ночь, новогодняя тема" ${checked ? 'checked' : ''} ${managed ? 'disabled' : ''}>
   </label>
@@ -98,11 +95,13 @@ export function winterSettings(checked, managed) {
     <input type="checkbox" switch class="switch" id="winterAuto" ${auto ? 'checked' : ''} ${managed ? 'disabled' : ''}>
   </label>${winterPreviewHtml(palettes, palette)}${checked ? `<fieldset class="winter-palettes">
     <legend>Палитра</legend>
-    ${palettes.map(({ id, title, bg, accent }) => `<label class="winter-palette">
-      <span class="winter-palette-sample" style="--sample-bg:${bg};--sample-accent:${accent}" aria-hidden="true"></span>
-      <span>${title}</span>
-      <input type="radio" name="winterPalette" value="${id}" ${palette === id ? 'checked' : ''}>
-    </label>`).join('')}
+    <div class="swatches">
+      ${palettes.map(({ id, title, bg, accent }) => `<label class="winter-palette">
+        <input type="radio" name="winterPalette" value="${id}" ${palette === id ? 'checked' : ''}>
+        <span class="swatch" aria-hidden="true" style="--sample-bg:${bg};--sample-accent:${accent}"></span>
+        <span class="winter-palette-name">${title}</span>
+      </label>`).join('')}
+    </div>
   </fieldset>
   <fieldset class="winter-decoration-options">
     <legend>Украшения</legend>
@@ -114,40 +113,23 @@ export function winterSettings(checked, managed) {
   </fieldset>` : ''}`;
 }
 
-function placeGreeting() {
-  const card = document.getElementById('winterGreeting');
-  if (!card) return;
-  const anchor = document.getElementById(wide.matches ? 'daySideSlot' : 'dayContent');
-  if (anchor && card.nextElementSibling !== anchor) anchor.before(card);
-}
-
-function refreshGreeting() {
-  clearTimeout(greetingClock);
+function syncSnowMotion() {
   document.documentElement.toggleAttribute('data-winter-paused', document.hidden);
-  const card = document.getElementById('winterGreeting');
-  if (document.hidden || !card) return;
-  const now = new Date();
-  renderWinterPostcard(card, now);
-  greetingClock = setTimeout(refreshGreeting, 60_000 - now.getSeconds() * 1000 - now.getMilliseconds());
 }
 
 export function applyWinterDecor(active) {
   applyWinterOptions(active);
-  const card = document.getElementById('winterGreeting');
   if (!active) {
     document.getElementById('winterHeaderDecor')?.remove();
     document.getElementById('winterLandscape')?.remove();
-    card?.remove();
-    clearTimeout(greetingClock);
-    wide.removeEventListener('change', placeGreeting);
-    document.removeEventListener('visibilitychange', refreshGreeting);
-    window.removeEventListener('pageshow', refreshGreeting);
+    document.getElementById('winterScreenSnow')?.remove();
+    document.removeEventListener('visibilitychange', syncSnowMotion);
+    window.removeEventListener('pageshow', syncSnowMotion);
     document.documentElement.removeAttribute('data-winter-paused');
     return;
   }
   const header = document.querySelector('#appHeader .topbar');
-  const content = document.getElementById('dayContent');
-  if (!header || !content || card) return;
+  if (!header || document.getElementById('winterHeaderDecor')) return;
 
   const landscape = document.createElement('div');
   landscape.id = 'winterLandscape';
@@ -165,11 +147,11 @@ export function applyWinterDecor(active) {
     + '<span class="winter-snow winter-snow-near"></span><span class="winter-snow winter-snow-far"></span>';
   header.prepend(decoration);
 
-  const greeting = createWinterPostcard('winterGreeting');
-  content.before(greeting);
-  placeGreeting();
-  refreshGreeting();
-  wide.addEventListener('change', placeGreeting);
-  document.addEventListener('visibilitychange', refreshGreeting);
-  window.addEventListener('pageshow', refreshGreeting);
+  const snow = document.createElement('div');
+  snow.id = 'winterScreenSnow';
+  snow.setAttribute('aria-hidden', 'true');
+  document.body.append(snow);
+  syncSnowMotion();
+  document.addEventListener('visibilitychange', syncSnowMotion);
+  window.addEventListener('pageshow', syncSnowMotion);
 }

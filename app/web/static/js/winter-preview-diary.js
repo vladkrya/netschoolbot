@@ -1,10 +1,6 @@
 import { WINTER_ICONS } from './winter-icons.js';
 
-const screens = {
-  diary: { title: 'Дневник', art: 'journal' },
-  marks: { title: 'Оценки', art: 'marks' },
-  homework: { title: 'Задания', art: 'homework' },
-};
+const screens = { diary: 'Дневник', marks: 'Оценки', homework: 'Задания' };
 
 const lessons = [
   { subject: 'Алгебра', time: '08:30–09:10', room: 'Каб. 21', grade: 5 },
@@ -33,17 +29,10 @@ const homework = [
 const gradeChip = (grade) => `<span class="winter-sample-grade" data-grade="${grade}">${grade}</span>`;
 
 export function winterPreviewDiary(page) {
-  const screen = screens[page];
-  if (!screen) return '';
+  const title = screens[page];
+  if (!title) return '';
   const content = { diary: diarySample, marks: marksSample, homework: homeworkSample }[page]();
-  return `<section class="winter-sample" aria-label="Пример экрана «${screen.title}»">
-    <div class="winter-sample-heading" data-sample-art="${screen.art}">
-      <div>
-        <span>Пример</span>
-        <strong>${screen.title}</strong>
-      </div>
-      <span class="winter-sample-art" aria-hidden="true"></span>
-    </div>
+  return `<section class="winter-sample" aria-label="Пример экрана «${title}»">
     ${content}
   </section>`;
 }
