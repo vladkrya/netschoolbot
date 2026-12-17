@@ -154,8 +154,7 @@ export async function loadDay(force = false) {
   renderHeader();
   const container = $('dayContent');
   if (force || !loadedWeeks.has(weekOffsetOf(state.date))) {
-    showLoading(container, skeleton(5, 'diary'));
-    placeSide();
+    placeSide(showLoading(container, skeleton(5, 'diary')));
   }
   try {
     // Спрятан ли выходной, ясно только по загруженной неделе: субботу с
@@ -166,14 +165,14 @@ export async function loadDay(force = false) {
       renderHeader();
       const other = weekOffsetOf(state.date) !== weekOffsetOf(isoToday());
       if (other && (force || !loadedWeeks.has(weekOffsetOf(state.date)))) {
-        showLoading(container, skeleton(5, 'diary'));
-        placeSide();
+        placeSide(showLoading(container, skeleton(5, 'diary')));
         await ensureWeek(state.date, force);
       }
     }
   } catch (error) {
+    const previous = container.firstElementChild;
     showFailure(container, error, errorCard(error, 'dayRetry'));
-    placeSide();
+    placeSide(previous !== container.firstElementChild);
     $('dayRetry')?.addEventListener('click', () => loadDay(true));
     return;
   }
@@ -217,7 +216,7 @@ const wideDay = matchMedia('(min-width: 1200px)');
 /** Таймер, сводку и отсчёт — в колонку справа или обратно над уроками.
  *  Сводку и отсчёт день рисует в общем списке, а здесь их переносят целиком,
  *  вместе с обработчиками. */
-function placeSide() {
+function placeSide(repaint = false) {
   const content = $('dayContent');
   const slot = $('daySideSlot');
   const timer = $('lessonTimer');
@@ -225,13 +224,13 @@ function placeSide() {
   if (wideDay.matches) {
     if (!timer.closest('#daySide')) slot.before(timer);
     // Старые сводка и отсчёт остались от прошлой отрисовки — заменить.
-    if (moved.length || !content.querySelector(':scope > .lesson-card, :scope > .empty')) slot.replaceChildren(...moved);
+    if (moved.length || repaint) slot.replaceChildren(...moved);
     return;
   }
   if (timer.closest('#daySide')) content.before(timer);
   const back = [...slot.children];
   if (!back.length) return;
-  if (moved.length || !content.children.length) { slot.replaceChildren(); return; }
+  if (moved.length || repaint || !content.children.length) { slot.replaceChildren(); return; }
   const install = content.querySelector(':scope > .install-card');
   if (install) install.after(...back);
   else content.prepend(...back);
@@ -385,10 +384,11 @@ function renderDay(quiet = false) {
   updateTimer(lessons.filter(lesson => !lesson.moderation_cancelled), state.date === isoToday());
   loadCountdown(() => renderDay(true));
   const promo = ogePromoHtml();
+  const countdown = countdownHtml();
   if (!lessons.length) {
     renderedKey = '';
     const vacation = day && state.date !== isoToday() ? winterVacationDay(displayedWinterVacation(), state.date) : '';
-    container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdownHtml()
+    container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdown
       + (vacation || winterEmpty('day', weekdayIndex(state.date) >= 5 ? 'Выходной' : 'Уроков нет'))
       + hiddenHtml(day) + addLessonButton();
     bindInstallCard(container);
@@ -399,7 +399,7 @@ function renderDay(quiet = false) {
     });
     bindDayEdits(container, day);
     bindNotices(container);
-    placeSide();
+    placeSide(true);
     return;
   }
 
@@ -411,7 +411,7 @@ function renderDay(quiet = false) {
 
   const notes = (state.notes || []).filter((note) => note.date === state.date);
   const homeworkStatuses = lessons.map((lesson) => homeworkStatus(lesson.homework));
-  const key = `${state.date}|${promo.length}|${countdownHtml().length}|${statuses}|${routeKey}|${notes.map((n) => `${n.id}${n.done}${n.time}${n.remind}${n.text}${n.subject}`).join()}|${editsKey(day)}|${notices.map(notice => notice.id).join(',')}`;
+  const key = `${state.date}|${promo.length}|${countdown}|${statuses}|${routeKey}|${notes.map((n) => `${n.id}${n.done}${n.time}${n.remind}${n.text}${n.subject}`).join()}|${editsKey(day)}|${notices.map(notice => notice.id).join(',')}`;
   if (quiet && key === renderedKey && container.children.length) return;
   renderedKey = key;
   freshMarks = takeFresh(lessons.flatMap((lesson) => realMarks(lesson.marks)
@@ -419,7 +419,7 @@ function renderDay(quiet = false) {
   container.classList.toggle('quiet', quiet);
   const summary = daySummary(lessons);
   container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly))
-    + promo + (route ? routeBoardHtml(route, summary) : summary) + countdownHtml()
+    + promo + (route ? routeBoardHtml(route, summary) : summary) + countdown
     + lessons.map((lesson, index) => lessonCard(lesson, index, homeworkStatuses[index])).join('')
     + notesBlock(notes) + hiddenHtml(day) + addLessonButton();
   if (route) bindRouteBoard(container, state.date, route);
@@ -468,7 +468,7 @@ function renderDay(quiet = false) {
       from.forEach((rect, nth) => flyTo(rect, targets[nth]));
     });
   });
-  placeSide();
+  placeSide(true);
 }
 
 /** Стрелки ← → на клавиатуре листают дни, когда открыт «День» и поверх
@@ -1028,7 +1028,7 @@ export function initDay() {
   $('dayNext').addEventListener('click', () => shiftDay(1));
   $('sidePrev').addEventListener('click', () => shiftDay(-1));
   $('sideNext').addEventListener('click', () => shiftDay(1));
-  wideDay.addEventListener('change', placeSide);
+  wideDay.addEventListener('change', () => placeSide());
   bindArrowKeys();
   $('dayTitle').addEventListener('click', () => openCalendar());
   $('dayBells').addEventListener('click', openWeekSheet);

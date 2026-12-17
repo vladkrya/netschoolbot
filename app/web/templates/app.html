@@ -48,10 +48,8 @@
     if (fresh) chrome = bg;
     var winterDate = new Date();
     var winterSeason = winterDate.getMonth() === 11 || (winterDate.getMonth() === 0 && winterDate.getDate() <= 14);
-    // До ответа профиля верим только кэшу прошлой проверки: тема — для владельца.
-    var winterOwner = localStorage.getItem('ns-winter-access') === 'on';
-    var useWinter = winterOwner && (localStorage.getItem('ns-winter-auto') === 'on'
-      ? winterSeason : localStorage.getItem('ns-winter-theme') === 'on');
+    var useWinter = localStorage.getItem('ns-winter-auto') === 'on'
+      ? winterSeason : localStorage.getItem('ns-winter-theme') === 'on';
     if (useWinter) {
       document.documentElement.setAttribute('data-holiday', 'winter');
       var winterPalette = localStorage.getItem('ns-winter-palette');

@@ -8,16 +8,8 @@ import { HALLOWEEN_ICONS, ICONS } from './icons.js';
 import { applyWinterDecor, setWinterAuto, setWinterChoice, winterEnabled } from './winter.js';
 import { WINTER_ICONS } from './winter-icons.js';
 
-// Новогодняя тема пока доступна только владельцу. Начальное значение — из
-// кэша прошлого профиля, чтобы владелец не видел смену темы после загрузки.
-const WINTER_ACCESS_KEY = 'ns-winter-access';
-let winterAllowed = false;
-try {
-  winterAllowed = localStorage.getItem(WINTER_ACCESS_KEY) === 'on';
-} catch { /* хранилище недоступно */ }
-
 export function isWinter() {
-  return winterAllowed && winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
+  return winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
     && !(prefManaged('unity') && getPref('unity') === 'on');
 }
 
@@ -26,21 +18,12 @@ function refreshWinter() {
   applyHalloween();
 }
 
-/** Профиль сказал, можно ли этому человеку новогоднее оформление. */
-export function setWinterAccess(allowed) {
-  winterAllowed = allowed === true;
-  try { localStorage.setItem(WINTER_ACCESS_KEY, winterAllowed ? 'on' : 'off'); } catch { /* приватный режим */ }
-  applyHalloween();
-}
-
 export function saveWinter(on) {
-  if (!winterAllowed) return;
   setWinterChoice(on);
   refreshWinter();
 }
 
 export function saveWinterAuto(on) {
-  if (!winterAllowed) return;
   setWinterAuto(on);
   refreshWinter();
 }

@@ -2745,3 +2745,22 @@
     border: 1px solid CanvasText;
   }
 }
+
+@media (max-width: 360px) {
+  .winter-greeting-copy {
+    width: 90%;
+    padding-inline: 12px;
+  }
+
+  .winter-greeting-title {
+    font-size: 19px;
+  }
+
+  .winter-preview-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root[data-holiday="winter"] .teacher-filters select {
+    text-overflow: ellipsis;
+  }
+}
