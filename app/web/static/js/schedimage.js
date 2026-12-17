@@ -128,10 +128,24 @@ export function drawWeek(monday, { site = 'sgoshka.ru', bot = '', colors = sched
       ctx.font = font(500, 24);
       const time = lesson.start || '';
       ctx.fillText(time, x + 64, line);
+      let subjectWidth = columnWidth - 172;
+      const room = String(lesson.room ?? '').trim();
+      if (room) {
+        ctx.font = font(600, 22);
+        const label = fit(ctx, /^каб(?:\.|инет(?:\s|$))/iu.test(room) ? room : `каб. ${room}`, 120);
+        const badgeWidth = Math.ceil(ctx.measureText(label).width) + 20;
+        const badgeX = x + columnWidth - 28 - badgeWidth;
+        ctx.fillStyle = colors.raised || colors.background;
+        ctx.beginPath();
+        ctx.roundRect(badgeX, line - 24, badgeWidth, 32, 10);
+        ctx.fill();
+        ctx.fillStyle = colors.ink;
+        ctx.fillText(label, badgeX + 10, line - 1);
+        subjectWidth -= badgeWidth + 10;
+      }
       ctx.fillStyle = colors.ink;
       ctx.font = font(600, 28);
-      const room = lesson.room ? ` · ${String(lesson.room).split(' ')[0]}` : '';
-      ctx.fillText(fit(ctx, `${lesson.subject}${room}`, columnWidth - 172), x + 144, line);
+      ctx.fillText(fit(ctx, lesson.subject, subjectWidth), x + 144, line);
     });
   }
   const line = height - footer + 20;

@@ -45,19 +45,42 @@ test('goal count follows the real weight, not weight 1', () => {
   assert.ok(withReal < 20, `with the real weight it takes ${withReal}`);
 });
 
-test('a subject goal uses the weight of future marks', () => {
+function loadSubjectGoal() {
   const totals = readFileSync(new URL('../../app/web/static/js/totals.js', import.meta.url), 'utf8');
   const start = totals.indexOf('function neededWithCarry(');
-  const end = totals.indexOf('/** Что нужно до следующей оценки', start);
+  const end = totals.indexOf('function carryId(', start);
   Object.assign(context, {
     subjectGoal: () => 5,
-    thresholdsFor: () => ({ 5: 4.5 }),
     MARK_WORDS: { 5: ['пятёрка', 'пятёрки', 'пятёрок'] },
     plural: (count, ...forms) => forms[count === 3 ? 1 : 2],
     formatWeight: String,
   });
   vm.runInContext(totals.slice(start, end), context);
+}
+
+test('a subject goal uses the weight of future marks', () => {
+  loadSubjectGoal();
+  context.getPref = () => ({ subjects: { Алгебра: { 5: 4.5, 4: 3.5, 3: 2.5 } } });
   const journal = marks([2, 15], [5, 15], [5, 15]);
   assert.equal(context.goalProgress('Алгебра', journal, 4), 'Цель «5»: ещё 3 пятёрки с весом 15');
   assert.equal(context.weightedAverage(journal.slice(1)), 5);
+});
+
+test('a subject card checks its quarter average against its own threshold', () => {
+  loadSubjectGoal();
+  const thresholds = {
+    all: { 5: 4.8, 4: 3.5, 3: 2.5 },
+    subjects: { 'Русский язык': { 5: 4.5, 4: 3.5, 3: 2.5 } },
+  };
+  context.getPref = () => thresholds;
+  const row = {
+    subject: { subject: 'Русский язык' },
+    marks: marks([2, 15], ...Array.from({ length: 6 }, () => [5, 15]), [4, 10], [5, 50]),
+    baseAvg: 4.67,
+    avg: 4.29,
+    carried: { mode: 'periods', previousAverage: 3.91, value: 4.29 },
+  };
+  assert.equal(context.goalText(row), 'Цель «5» — выходит ✓');
+  thresholds.subjects['Русский язык'][5] = 4.8;
+  assert.match(context.goalText(row), /^Цель «5»: ещё /);
 });

@@ -259,23 +259,24 @@ function neededWithCarry(marks, target, weight = 1, carried = null) {
   return null;
 }
 
-function goalProgress(subject, marks, avg, carried = null) {
+function goalProgress(subject, marks, avg) {
   const goal = subjectGoal(subject);
   if (!goal || avg == null) return '';
   const threshold = thresholdsFor(subject)[goal];
   if (avg >= threshold) return `Цель «${goal}» — выходит ✓`;
   const weight = typicalWeight(marks);
-  const needed = neededWithCarry(marks, threshold, weight, carried);
+  const needed = neededMarks(marks, threshold, 5, weight);
   return needed == null ? `Цель «${goal}»: в этой четверти уже не успеть`
     : needed === 0 ? `Цель «${goal}» — выходит ✓`
-      : `Цель «${goal}»: ещё ${needed} ${plural(needed, ...MARK_WORDS[5])}${weight !== 1 && carried?.mode !== 'marks' ? ` с весом ${formatWeight(weight)}` : ''}`;
+      : `Цель «${goal}»: ещё ${needed} ${plural(needed, ...MARK_WORDS[5])}${weight !== 1 ? ` с весом ${formatWeight(weight)}` : ''}`;
 }
 
 /** Что нужно до следующей оценки: «до «4» ещё 1 пятёрка или 2 четвёрки». */
 function goalText(row) {
-  if (row.official || row.avg == null) return '';
-  const own = goalProgress(row.subject.subject, row.marks, row.avg, row.carried);
+  if (row.official) return '';
+  const own = goalProgress(row.subject.subject, row.marks, row.baseAvg);
   if (own) return own;
+  if (row.avg == null) return '';
   const thresholds = thresholdsFor(row.subject.subject);
   const target = row.avg >= thresholds[5] ? null : row.avg >= thresholds[4] ? 5 : row.avg >= thresholds[3] ? 4 : 3;
   if (!target) return 'Выходит «5»';
@@ -1222,9 +1223,9 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   bindThresholds(whatIfCard, subject.subject, () => {
     const strong = body.querySelector('[data-avg]');
     if (avg != null) strong.className = avgClass(avg, thresholdsFor(subject.subject));
+    paintGoal();
     refreshWhatIf();
-    // Таблица под экраном тоже красится по порогам.
-    if ($('totalsContent').querySelector('.totals-table')) render();
+    render();
   });
 
   if (state.totals.mobile || demo) {
