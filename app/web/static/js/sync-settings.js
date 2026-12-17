@@ -10,7 +10,6 @@ const GROUPS = [
     ['Ретро-сайт', 'retro'],
     ['Цвет оформления и палитра', 'accent', 'accents'],
     ['Праздничные темы и цвет', 'unity', 'halloween', 'halloweenAccent'],
-    ['Тема GTA VI', 'gtaViEvent'],
     ['Анимации', 'motion'],
     ['Конфетти за пятёрку', 'confetti'],
   ]],

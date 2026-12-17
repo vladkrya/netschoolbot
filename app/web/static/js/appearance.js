@@ -5,42 +5,17 @@ import { initData, motionAtLeast, tg } from './core.js';
 import { getPref, setPref, prefManaged } from './prefs.js';
 import { flyBats, landBats, swoopOnce } from './bats.js';
 import { HALLOWEEN_ICONS, ICONS } from './icons.js';
-import { applyWinterDecor, setWinterAuto, setWinterChoice, winterEnabled } from './winter.js';
+import { applyWinterDecor, setWinterChoice, winterEnabled } from './winter.js';
 import { WINTER_ICONS } from './winter-icons.js';
 
-let winterAllowed = false;
-
-export function isWinter() {
-  return winterAllowed && winterEnabled() && !(prefManaged('halloween') && getPref('halloween') === 'on')
-    && !(prefManaged('unity') && getPref('unity') === 'on');
-}
-
-function refreshWinter() {
-  applyGtaViEvent();
-  applyHalloween();
-}
-
-/** Профиль сказал, можно ли этому человеку новогоднее оформление. */
-export function setWinterAccess(allowed) {
-  winterAllowed = allowed === true;
-  applyHalloween();
-}
-
-export function canUseWinter() { return winterAllowed; }
+export function isWinter() { return winterEnabled(); }
 
 export function saveWinter(on) {
-  if (!winterAllowed) return;
   setWinterChoice(on);
-  refreshWinter();
+  applyPrivateViceCity();
+  applyHalloween();
+  applyAccent();
 }
-
-export function saveWinterAuto(on) {
-  if (!winterAllowed) return;
-  setWinterAuto(on);
-  refreshWinter();
-}
-
-window.addEventListener('netschool:winter-season', refreshWinter);
 
 export const ACCENTS = [
   ['#4a6fae', 'Синий'],
@@ -71,19 +46,11 @@ const VICE_CITY_KEY = 'ns-vice-city';
 let viceCityAllowed = false;
 let viceCityClock;
 let privateViceCity = 0;
-let gtaViEventActive = false;
-
-export function isGtaViEventActive() { return gtaViEventActive; }
-export function isGtaViEventTheme() { return !isWinter() && gtaViEventActive && getPref('gtaViEvent') !== 'off'; }
 export function selectedViceCity() { return viceCityAllowed ? privateViceCity : 0; }
 
-export function applyGtaViEvent(active = gtaViEventActive) {
-  const wasActive = gtaViEventActive;
-  gtaViEventActive = active;
-  const version = isWinter() ? 0 : isGtaViEventTheme() ? 1 : selectedViceCity();
-  const changed = version !== viceCityVersion();
-  if (changed) applyViceCity(version);
-  if (wasActive !== active || (active && changed)) window.dispatchEvent(new Event('netschool:gta-event'));
+function applyPrivateViceCity() {
+  const version = isWinter() ? 0 : selectedViceCity();
+  if (version !== viceCityVersion()) applyViceCity(version);
 }
 
 export function viceCityVersion() {
@@ -143,7 +110,7 @@ export function setViceCityAccess(allowed) {
       privateViceCity = saved === 'on' ? 1 : ['2', '3', '4'].includes(saved) ? Number(saved) : 0;
     } catch { /* хранилище недоступно */ }
   }
-  applyGtaViEvent();
+  applyPrivateViceCity();
 }
 
 export function saveViceCity(version) {
@@ -153,7 +120,7 @@ export function saveViceCity(version) {
     else localStorage.removeItem(VICE_CITY_KEY);
   } catch { /* приватный режим — до перезагрузки */ }
   privateViceCity = version;
-  applyGtaViEvent();
+  applyPrivateViceCity();
 }
 
 export function applyAccent(color = currentAccent()) {
@@ -406,7 +373,7 @@ export function showHomeworkStatus() {
 /** Телефон, на котором полные анимации и размытие подтормаживают: мало
  *  памяти (знает только Chrome на Android; iPhone не сообщает). */
 export function weakDevice() {
-  return (navigator.deviceMemory || 8) <= 2;
+  return (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2;
 }
 
 /** Сколько анимаций играть, в процентах: 0, 25, 50, 75 или 100. Хранится
@@ -429,6 +396,7 @@ export function motionChosen() {
 export function applyMotion() {
   const level = motionLevel();
   const classes = document.documentElement.classList;
+  classes.toggle('winter-lite', weakDevice());
   classes.toggle('motion-calm', level < 100);
   classes.toggle('motion-lite', level < 75);
   classes.toggle('motion-min', level < 50);

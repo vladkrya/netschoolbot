@@ -191,7 +191,6 @@ html.in-game .game-screen { padding-bottom: max(12px, env(safe-area-inset-bottom
   align-self: center;
   width: min(100%, 360px);
 }
-/* .seg в app.css и new.css — полоска прогресса (flex: 1, высота 8px). */
 :root .game .seg, :root[data-design="new"] .game .seg { flex: none; height: auto; }
 .seg-pill {
   position: absolute;

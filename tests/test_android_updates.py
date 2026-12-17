@@ -293,7 +293,7 @@ async def test_numbered_link_resolves_through_version_named_manifest(app_context
 
 
 @pytest.mark.asyncio
-async def test_gta_event_can_end_without_rolling_back_personal_theme(app_context, tmp_path):
+async def test_retired_gta_event_does_not_override_android_policy_or_personal_theme(app_context, tmp_path):
     from tests.test_repositories import make_user
 
     app_context.settings = replace(app_context.settings, data_dir=tmp_path)
@@ -313,9 +313,9 @@ async def test_gta_event_can_end_without_rolling_back_personal_theme(app_context
         publish(root, versionCode=28, versionName='0.6.18', file='sgoshka-28.apk')
         (root / 'sgoshka-4.apk').rename(root / 'sgoshka-28.apk')
         response = await client.get('/mini/android/policy.json')
-        assert (await response.json())['blockedVersionCodes'] == list(range(1, 28))
+        assert (await response.json())['blockedVersionCodes'] == []
         response = await client.get('/mini/theme-event.json')
-        assert await response.json() == {'active': True}
+        assert await response.json() == {'active': False}
         assert (await client.post('/mini/api/prefs', headers=headers, json={'gtaViEvent': 'off'})).status == 200
         assert (await client.post('/mini/api/prefs', headers=headers, json={'theme': 'dark'})).status == 200
 

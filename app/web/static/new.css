@@ -375,8 +375,8 @@
 :root[data-design="new"] .tt-subject { padding-left: 14px; font-weight: 500; }
 :root[data-design="new"] .tt-cell { font-variant-numeric: tabular-nums; }
 :root[data-design="new"] .subject-title { font-size: 24px; font-weight: 700; letter-spacing: -.03em; }
-:root[data-design="new"] .seg { height: 8px; border-radius: 4px; background: var(--card-2); }
-:root[data-design="new"] .seg.done { background: var(--primary); }
+:root[data-design="new"] .lesson-segment { border-radius: 4px; background: var(--card-2); }
+:root[data-design="new"] .lesson-segment.done { background: var(--primary); }
 :root[data-design="new"] .dist { border-radius: 12px; }
 :root[data-design="new"] .year-pill { border-radius: 8px; }
 

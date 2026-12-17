@@ -974,8 +974,8 @@ function distribution(marks) {
 function lessonsHtml(lessons, quarter, key, archived) {
   if (!lessons?.total) return `<div class="muted small">${esc(quarter?.label || '')}</div>`;
   const left = Math.max(0, lessons.total - lessons.done);
-  return `<div class="progress">${Array.from({ length: lessons.total }, (_, i) =>
-      `<span class="seg ${i < lessons.done ? 'done' : ''}" style="--i:${i}"></span>`).join('')}</div>
+  return `<div class="lesson-progress" style="--lesson-count:${lessons.total}">${Array.from({ length: lessons.total }, (_, i) =>
+      `<span class="lesson-segment${i < lessons.done ? ' done' : ''}" style="--i:${i}"></span>`).join('')}</div>
      <div class="progress-caption"><span>${esc(quarter?.label || SHORT[key] || '')} ${lessons.done}/${lessons.total}</span>
      <span>${archived ? 'Закончилась' : `Осталось ${left} ${plural(left, 'урок', 'урока', 'уроков')}`}</span></div>`;
 }

@@ -1,10 +1,9 @@
 import { WINTER_ICONS } from './winter-icons.js';
 import { winterPreviewHtml } from './winter-preview.js';
-import { isWinterSeason, watchWinterSeason } from './winter-season.js';
 
-const key = 'ns-winter-theme';
-const autoKey = 'ns-winter-auto';
-const paletteKey = 'ns-winter-palette';
+const key = 'ns-winter-public-theme';
+const paletteKey = 'ns-winter-public-palette';
+const noticeKey = 'ns-winter-public-notice';
 const decorations = [
   { id: 'snow', label: 'Снег', detail: 'Снег по всему экрану', icon: WINTER_ICONS.flake },
   { id: 'garland', label: 'Гирлянда', detail: 'Огоньки над дневником', icon: WINTER_ICONS.sparkles },
@@ -21,15 +20,14 @@ const palettes = [
   { id: 'morning', title: 'Снежное утро', bg: '#f2f7fc', accent: '#225987' },
 ];
 let decorationsOpen = false;
-let enabled = false;
-let auto = false;
-let stopSeasonClock;
+let enabled = true;
+let noticeSeen = false;
 let pickerPauseTimer;
-let palette = palettes[0].id;
+let palette = 'polar';
 
 try {
-  enabled = localStorage.getItem(key) === 'on';
-  auto = localStorage.getItem(autoKey) === 'on';
+  enabled = localStorage.getItem(key) !== 'off';
+  noticeSeen = localStorage.getItem(noticeKey) === 'seen';
   const storedPalette = localStorage.getItem(paletteKey);
   if (palettes.some(option => option.id === storedPalette)) palette = storedPalette;
   for (const { id } of decorations) {
@@ -62,52 +60,38 @@ export function setWinterDecoration(id, enabled) {
   applyWinterOptions(document.documentElement.dataset.holiday === 'winter');
 }
 
-export function winterEnabled() { return auto ? isWinterSeason() : enabled; }
+export function winterEnabled() { return enabled; }
+export function winterNoticePending() { return enabled && !noticeSeen; }
 
-function syncSeasonClock() {
-  stopSeasonClock?.();
-  stopSeasonClock = auto ? watchWinterSeason(() => {
-    window.dispatchEvent(new Event('netschool:winter-season'));
-  }) : undefined;
+export function acknowledgeWinterNotice() {
+  noticeSeen = true;
+  try { localStorage.setItem(noticeKey, 'seen'); } catch { /* keep the choice for this session */ }
 }
-
-syncSeasonClock();
 
 export function setWinterChoice(on) {
   enabled = on;
-  auto = false;
-  try {
-    localStorage.setItem(key, on ? 'on' : 'off');
-    localStorage.removeItem(autoKey);
-  } catch { /* keep the choice for this session */ }
-  syncSeasonClock();
+  try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* keep the choice for this session */ }
 }
 
-export function setWinterAuto(on) {
-  auto = on;
-  try { localStorage.setItem(autoKey, on ? 'on' : 'off'); } catch { /* keep the choice for this session */ }
-  syncSeasonClock();
-}
-
-export function winterSettings(checked, managed) {
-  return `<label class="switch-row winter-setting">
-    <span class="winter-setting-icon" aria-hidden="true">${WINTER_ICONS.flake}</span>
-    <span class="winter-setting-copy">Зимняя ночь<span class="winter-setting-note">Новогодняя тема</span></span>
-    <input type="checkbox" switch class="switch" id="winterOn" aria-label="Зимняя ночь, новогодняя тема" ${checked ? 'checked' : ''} ${managed ? 'disabled' : ''}>
-  </label>
-  <label class="switch-row winter-auto-setting">
-    <span>По сезону<span class="muted small switch-note">С 1 декабря по 14 января</span></span>
-    <input type="checkbox" switch class="switch" id="winterAuto" ${auto ? 'checked' : ''} ${managed ? 'disabled' : ''}>
-  </label>${winterPreviewHtml(palettes, palette)}${checked ? `<fieldset class="winter-palettes">
+export function winterPaletteSettings(group = 'winterPalette') {
+  return `<fieldset class="winter-palettes">
     <legend>Палитра</legend>
     <div class="swatches">
       ${palettes.map(({ id, title, bg, accent }) => `<label class="winter-palette">
-        <input type="radio" name="winterPalette" value="${id}" ${palette === id ? 'checked' : ''}>
+        <input type="radio" name="${group}" value="${id}" ${palette === id ? 'checked' : ''}>
         <span class="swatch" aria-hidden="true" style="--sample-bg:${bg};--sample-accent:${accent}"></span>
         <span class="winter-palette-name">${title}</span>
       </label>`).join('')}
     </div>
-  </fieldset>
+  </fieldset>`;
+}
+
+export function winterSettings(checked) {
+  return `<label class="switch-row winter-setting">
+    <span class="winter-setting-icon" aria-hidden="true">${WINTER_ICONS.flake}</span>
+    <span class="winter-setting-copy">Зимняя ночь<span class="winter-setting-note">Новогодняя тема</span></span>
+    <input type="checkbox" switch class="switch" id="winterOn" aria-label="Зимняя ночь, новогодняя тема" ${checked ? 'checked' : ''}>
+  </label>${winterPreviewHtml(palettes, palette)}${checked ? `${winterPaletteSettings()}
   <details class="winter-decoration-list" ${decorationsOpen ? 'open' : ''}>
     <summary>Украшения</summary>
     <div class="winter-decoration-options">

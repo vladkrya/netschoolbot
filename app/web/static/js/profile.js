@@ -5,7 +5,7 @@
 
 import { $, ONLINE_ONLY, androidApkUrl, api, banner, demo, esc, initData, motionAtLeast, openDownload, state } from './core.js';
 import {
-  canUseWinter, isWinter, saveWinter, saveWinterAuto, isUnity, saveUnity, isGtaViEventActive, isGtaViEventTheme, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess, setWinterAccess,
+  isWinter, saveWinter, isUnity, saveUnity, selectedViceCity, saveViceCity, setViceCityAccess, setHalloweenAccess,
   ACCENTS, applyAccent, applyMotion, currentAccent, forgetAccent, HALLOWEEN_ACCENTS, halloweenAccent, isHalloween, isNewDesign, motionChosen, motionLevel, rememberAccent, saveAccent, saveAnswers, saveBells, saveConfetti, savedAccents, saveDesign, saveHalloween, saveHalloweenAccent, saveHomeworkStatus, saveMotion, saveWeekends, showAnswers, showBells, showConfetti, showHomeworkStatus, showWeekends, syncChromeColor, weakDevice,
 } from './appearance.js';
 import { bindWinterDecorationList, pauseWinterForPicker, setWinterDecoration, setWinterPalette, winterSettings } from './winter.js';
@@ -25,7 +25,6 @@ import { openLockSettings } from './lock.js';
 import { openInBrowser, openInstallGuide } from './install.js';
 import { pendingOps, send } from './outbox.js';
 import { BELL_SHIFTS, bellShift } from './timer.js';
-import { syncGtaViEvent } from './gta-event.js';
 import { openCalendar } from './caldav.js';
 import { openFamily } from './family.js';
 import { openHistory } from './history.js';
@@ -41,7 +40,7 @@ import { openScheduleImage } from './schedimage.js';
 
 export async function loadProfile(force = false) {
   if (state.profile && !force) return state.profile;
-  const { data, offline } = await api('/api/profile');
+  const { data } = await api('/api/profile');
   // Переключённое без сети ещё не дошло до сервера (outbox.js).
   for (const { path, body } of pendingOps('settings:')) {
     if (data.notifications) Object.assign(data.notifications, localSettings(path, body));
@@ -49,7 +48,6 @@ export async function loadProfile(force = false) {
   state.profile = data;
   setViceCityAccess(data.vice_city);
   setHalloweenAccess(data.vice_city && data.halloween);
-  setWinterAccess(!offline && data.winter === true);
   window.dispatchEvent(new CustomEvent('netschool:profile', { detail: data }));
   return data;
 }
@@ -107,11 +105,6 @@ export function applyStoredTheme() {
 
 /** Куда рисовать настройки: вкладка в новом дизайне, меню ☰ в классическом. */
 const settingsRoot = () => $(isNewDesign() ? 'settingsContent' : 'drawerBody');
-
-window.addEventListener('netschool:winter-season', () => {
-  if (state.profile && settingsRoot().querySelector('#winterAuto')
-      && (isDrawerOpen() || document.querySelector('#panel-settings.active'))) render();
-});
 
 export function isDrawerOpen() {
   return $('drawer').classList.contains('open');
@@ -500,9 +493,7 @@ function render() {
     </section>
     <section class="drawer-section">
       <div class="drawer-heading">Оформление</div>
-      ${canUseWinter() ? winterSettings(winter, data.managed_prefs?.halloween === 'on' || data.managed_prefs?.unity === 'on') : ''}
-      ${!winter && isGtaViEventActive() ? `<label class="switch-row"><span>GTA VI — временная тема</span>
-        <input type="checkbox" switch class="switch" id="gtaEventOn" ${isGtaViEventTheme() ? 'checked' : ''}></label>` : ''}
+      ${winterSettings(winter)}
       ${!winter && data.unity ? `<label class="switch-row unity-row"><span>День народного единства<span class="muted small switch-note">4 ноября · праздничная тема</span></span>
         <input type="checkbox" switch class="switch" id="unityOn" ${unity ? 'checked' : ''}></label>` : ''}
       ${!winter && data.vice_city ? more('private-themes', 'Темы владельца', `
@@ -827,14 +818,6 @@ function bindDrawer() {
       $('winterOn')?.focus({ preventScroll: true });
     });
   });
-  $('winterAuto')?.addEventListener('change', ({ target }) => {
-    select();
-    smoothRepaint(() => {
-      saveWinterAuto(target.checked);
-      render();
-      $('winterAuto')?.focus({ preventScroll: true });
-    });
-  });
   settingsRoot().querySelectorAll('input[name="winterPalette"]').forEach(radio => {
     radio.addEventListener('change', () => {
       if (!radio.checked) return;
@@ -850,10 +833,6 @@ function bindDrawer() {
       select();
       setWinterDecoration(input.dataset.winterDecoration, input.checked);
     });
-  });
-  $('gtaEventOn')?.addEventListener('change', ({ target }) => {
-    setPref('gtaViEvent', target.checked ? 'on' : 'off');
-    syncGtaViEvent();
   });
   for (const [id, version] of [['viceCityOn', 1], ['viceCityTwoOn', 2], ['viceCityThreeOn', 3], ['viceCityFourOn', 4]]) {
     $(id)?.addEventListener('change', ({ target }) => {

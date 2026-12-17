@@ -160,7 +160,7 @@ class TestAuth:
             data = (await response.json())["data"]
             assert data["vice_city"] is allowed
             assert data["halloween"] is allowed
-            assert data["winter"] is allowed
+            assert data["winter"] is True
             response = await client.post(f"{BASE}/api/prefs", params=params, json={"halloween": "on"})
             assert response.status == (200 if allowed else 403)
 

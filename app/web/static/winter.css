@@ -2788,3 +2788,27 @@ label.switch-row.winter-decoration-option {
     background-position: center;
   }
 }
+
+.winter-notice-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+:root.winter-lite[data-holiday="winter"] #winterScreenSnow {
+  display: none;
+}
+
+:root.winter-lite[data-holiday="winter"] :is(.winter-header-decor > *, .winter-landscape-windows) {
+  animation: none;
+}
+
+:root.winter-lite[data-holiday="winter"] :is(.bottom-nav, .app-header, .sheet) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--card);
+}
+
+:root.winter-lite[data-holiday="winter"].syncing:not(#_) #appHeader::before {
+  animation: none;
+  background-position: center;
+}

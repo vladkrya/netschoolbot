@@ -14,7 +14,7 @@ import { initLive, liveEvents } from './live.js';
 import { initMail, loadMail, openAnnouncements, openCompose } from './mail.js';
 import {
   applyAccent, applyDesign, applyHalloween, applyScheduleTab, halloweenAvailable, initFullscreen, isHalloween,
-  isNewDesign, navIcon, setUnityAccess,
+  isNewDesign, isWinter, navIcon, saveWinter, setUnityAccess,
 } from './appearance.js';
 import { ICONS } from './icons.js';
 import { dropInstallHints, initInstallPrompt, openInstall } from './install.js';
@@ -33,12 +33,12 @@ import { initSwipeBack } from './swipeback.js';
 import { initTrackpad } from './trackpad.js';
 import { initIosHaptics, notify, tap } from './haptics.js';
 import { getPref, setPref, syncPrefs } from './prefs.js';
-import { initGtaViEvent, syncGtaViEvent } from './gta-event.js';
+import { acknowledgeWinterNotice, setWinterPalette, winterNoticePending, winterPaletteSettings } from './winter.js';
 import { loadDone } from './details.js';
 import { loadNotes } from './notes.js';
 import { loadGames, warmGames } from './games.js';
 import { initRepin } from './repin.js';
-import { initTapWaves } from './motion.js';
+import { initTapWaves, smoothRepaint } from './motion.js';
 import { initSpringSwitches } from './spring-switch.js';
 import { initSidebarCollapse, syncSidebarGlider } from './ui-motion.js';
 
@@ -519,7 +519,6 @@ function initLiveDiary() {
 
 /** Настройки с сервера отличались от сохранённых здесь — применить заново. */
 function applySyncedPrefs() {
-  syncGtaViEvent();
   applyStoredTheme();
   // Хеллоуин выключили или включили на другом устройстве.
   applyHalloween();
@@ -749,10 +748,6 @@ function initChrome() {
   // «Перейти ко дню» из расписания.
   window.addEventListener('netschool:tab', (event) => switchTab(event.detail));
   window.addEventListener('netschool:design', onDesign);
-  window.addEventListener('netschool:gta-event', () => {
-    if (state.tab === 'settings' || isDrawerOpen()) quietly(() => loadSettings());
-    if (state.tab === 'day' && state.date) quietly(() => loadDay());
-  });
   // Вошли без сети, сеть вернулась и сервер принял PIN — показываем свежее.
   window.addEventListener('netschool:unlocked', () => { if (state.tab) quietly(() => TABS[state.tab]()); });
 }
@@ -958,6 +953,42 @@ function surveyThanks(body, feedback) {
   });
 }
 
+async function showWinterNotice() {
+  if (demo || !winterNoticePending()) return;
+  await sheetFree();
+  if (!winterNoticePending()) return;
+  const body = openSheet('Скоро Новый год!', `
+    <p>Мы включили «Зимнюю ночь» с полярной палитрой. Цвета можно поменять прямо сейчас или позже в настройках оформления.</p>
+    <p>Если заметите баг, откройте <b>Настройки</b>, прокрутите до самого низа и нажмите <b>«Сообщить об ошибке или идее»</b>.</p>
+    <div class="notice-actions winter-notice-actions">
+      <button class="btn" id="winterNoticeOk">Понятно</button>
+      <button class="btn outline" id="winterNoticePalette">Изменить палитру</button>
+      <button class="btn outline" id="winterNoticeOff">Вернуть обычный дизайн</button>
+    </div>`, { onClose: acknowledgeWinterNotice });
+  body.querySelector('#winterNoticeOk').addEventListener('click', closeSheet);
+  body.querySelector('#winterNoticePalette').addEventListener('click', () => {
+    acknowledgeWinterNotice();
+    const chooser = openSheet('Изменить палитру', `${winterPaletteSettings('winterNoticePaletteChoice')}
+      <button class="btn" id="winterPaletteDone">Понятно</button>`);
+    chooser.querySelector('.winter-palettes').addEventListener('change', ({ target }) => {
+      if (!target.checked) return;
+      smoothRepaint(() => {
+        setWinterPalette(target.value);
+        applyAccent();
+        if (state.tab === 'settings' || isDrawerOpen()) quietly(() => loadSettings());
+      });
+    });
+    chooser.querySelector('#winterPaletteDone').addEventListener('click', closeSheet);
+  });
+  body.querySelector('#winterNoticeOff').addEventListener('click', () => {
+    closeSheet();
+    smoothRepaint(() => {
+      saveWinter(false);
+      if (state.tab === 'settings' || isDrawerOpen()) quietly(() => loadSettings());
+    });
+  });
+}
+
 async function start() {
   const requestedModeration = location.hash === '#moderation';
   applyStoredTheme();
@@ -972,8 +1003,10 @@ async function start() {
     if (changed) applySyncedPrefs();
     // Флаг «видел» уже пришёл с сервера — окошко не повторится на другом устройстве.
     dropInstallHints();
-    const eventShown = await initGtaViEvent();
-    if (!eventShown && !isReadOnly() && !requestedModeration) showUnityNotice().then(showHalloweenNotice).then(showKeepFilesNotice).then(showSurvey);
+    if (!requestedModeration) {
+      if (isWinter()) quietly(showWinterNotice);
+      else if (!isReadOnly()) showUnityNotice().then(showHalloweenNotice).then(showKeepFilesNotice).then(showSurvey);
+    }
     reportVisit();
     if (!demo) {
       document.addEventListener('visibilitychange', reportVisit);
