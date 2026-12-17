@@ -145,7 +145,10 @@ function pickDay() {
   return iso;
 }
 
+let dayLoadId = 0;
+
 export async function loadDay(force = false) {
+  const requestId = ++dayLoadId;
   if (showHomeworkStatus() && (!state.hwDone || force)) loadDone();
   // Тот же выбор дня, что и после загрузки: раньше на время запроса экран
   // прыгал на «сегодня» — и при обновлении в выходной появлялись спрятанные
@@ -160,6 +163,7 @@ export async function loadDay(force = false) {
     // Спрятан ли выходной, ясно только по загруженной неделе: субботу с
     // уроками показываем.
     if (force || !loadedWeeks.has(weekOffsetOf(state.date))) await ensureWeek(state.date, force);
+    if (requestId !== dayLoadId) return;
     if (autoDay) {
       state.date = pickDay();
       renderHeader();
@@ -170,12 +174,14 @@ export async function loadDay(force = false) {
       }
     }
   } catch (error) {
+    if (requestId !== dayLoadId) return;
     const previous = container.firstElementChild;
     showFailure(container, error, errorCard(error, 'dayRetry'));
     placeSide(previous !== container.firstElementChild);
     $('dayRetry')?.addEventListener('click', () => loadDay(true));
     return;
   }
+  if (requestId !== dayLoadId) return;
   renderDay();
   loadOgePromo();
   prefetchAround();
@@ -385,12 +391,18 @@ function renderDay(quiet = false) {
   loadCountdown(() => renderDay(true));
   const promo = ogePromoHtml();
   const countdown = countdownHtml();
+  const notes = (state.notes || []).filter((note) => note.date === state.date);
   if (!lessons.length) {
-    renderedKey = '';
     const vacation = day && state.date !== isoToday() ? winterVacationDay(displayedWinterVacation(), state.date) : '';
-    container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdown
+    const html = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdown
       + (vacation || winterEmpty('day', weekdayIndex(state.date) >= 5 ? 'Выходной' : 'Уроков нет'))
-      + hiddenHtml(day) + addLessonButton();
+      + notesBlock(notes) + hiddenHtml(day) + addLessonButton();
+    const key = `${state.date}|empty|${html}`;
+    if (quiet && key === renderedKey && container.children.length) return;
+    renderedKey = key;
+    container.classList.toggle('quiet', quiet);
+    container.innerHTML = html;
+    bindDayNotes(container, notes, lessons);
     bindInstallCard(container);
     bindCountdown(container, () => renderDay(true), (date) => openCalendar(state.date, goToDay, { initialMonth: date }));
     container.querySelector('[data-vacation-after]')?.addEventListener('click', (event) => {
@@ -409,7 +421,6 @@ function renderDay(quiet = false) {
   const route = viceCityVersion() === 4 ? routeBoardModel(lessons, state.date, syncedNow(), bellShift()) : null;
   const routeKey = route ? route.rows.map(({ status, hasHomework }) => `${status}:${hasHomework}`).join(';') : '';
 
-  const notes = (state.notes || []).filter((note) => note.date === state.date);
   const homeworkStatuses = lessons.map((lesson) => homeworkStatus(lesson.homework));
   const key = `${state.date}|${promo.length}|${countdown}|${statuses}|${routeKey}|${notes.map((n) => `${n.id}${n.done}${n.time}${n.remind}${n.text}${n.subject}`).join()}|${editsKey(day)}|${notices.map(notice => notice.id).join(',')}`;
   if (quiet && key === renderedKey && container.children.length) return;
@@ -428,17 +439,7 @@ function renderDay(quiet = false) {
   bindDayEdits(container, day);
   bindNotices(container);
   playFresh(container);
-  container.querySelectorAll('[data-note]').forEach((row) => row.addEventListener('click', async (event) => {
-    const note = notes[Number(row.dataset.note)];
-    if (event.target.closest('[data-note-edit]')) {
-      const subjects = [...new Set(lessons.map((lesson) => lesson.subject).filter(Boolean))];
-      openNoteEditor(subjects, () => renderDay(true), { note });
-      return;
-    }
-    const next = !note.done;
-    row.classList.toggle('done', next);
-    if (!await setNoteDone(note, next)) row.classList.toggle('done', !next);
-  }));
+  bindDayNotes(container, notes, lessons);
   container.querySelectorAll('[data-summary-lesson]').forEach((button) => button.addEventListener('click', () => {
     tap();
     const from = button.querySelector('.mark-box')?.getBoundingClientRect();
@@ -530,6 +531,20 @@ function bindDayEdits(container, day) {
 }
 
 /** Свои задачи на этот день — под уроками; нажатие отмечает сделанной. */
+function bindDayNotes(container, notes, lessons) {
+  container.querySelectorAll('[data-note]').forEach((row) => row.addEventListener('click', async (event) => {
+    const note = notes[Number(row.dataset.note)];
+    if (event.target.closest('[data-note-edit]')) {
+      const subjects = [...new Set(lessons.map((lesson) => lesson.subject).filter(Boolean))];
+      openNoteEditor(subjects, () => renderDay(true), { note });
+      return;
+    }
+    const next = !note.done;
+    row.classList.toggle('done', next);
+    if (!await setNoteDone(note, next)) row.classList.toggle('done', !next);
+  }));
+}
+
 function notesBlock(notes) {
   if (!notes.length) return '';
   return `<div class="card day-notes"><div class="card-title">Свои задачи</div>${notes.map((note, index) =>
@@ -694,11 +709,13 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
   const calendarIsVisible = () => calendarOpen && calendarGrid?.isConnected;
   const isWinter = () => document.documentElement.dataset.holiday === 'winter';
   let busy = false;
+  let choosing = false;
   // Месяц листается со сдвигом: старая сетка уезжает, новая въезжает.
   const shift = (step) => {
+    if (!calendarIsVisible() || choosing || busy) return;
     const grid = body.querySelector('.cal-grid');
     month.setMonth(month.getMonth() + step);
-    if (reducedMotion() || !grid?.animate || busy) {
+    if (reducedMotion() || !grid?.animate) {
       render();
       return;
     }
@@ -715,8 +732,11 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
   };
   // Выбранная дата «перетекает» кружком к новой, потом шторка закрывается.
   const choose = (button) => {
+    if (!calendarIsVisible() || choosing || busy) return;
+    choosing = true;
     const old = body.querySelector('.cal-day.selected');
     const done = () => {
+      if (!calendarIsVisible()) return;
       closeSheet();
       onSelect(button.dataset.date);
     };
@@ -737,7 +757,8 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
     old.setAttribute('aria-pressed', 'false');
     const move = dot.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }],
       { duration: 260, easing: 'cubic-bezier(.34, 1.4, .64, 1)' });
-    move.onfinish = move.oncancel = () => {
+    move.onfinish = () => {
+      if (!calendarIsVisible()) return;
       button.classList.add('selected');
       button.setAttribute('aria-pressed', 'true');
       dot.remove();
@@ -804,7 +825,7 @@ export function openCalendar(selectedDate = state.date, onSelect = goToDay, { we
   };
   render();
   if (isWinter()) loadCountdown(() => {
-    if (!calendarIsVisible() || !displayedWinterVacation()) return;
+    if (!calendarIsVisible() || choosing || busy || !displayedWinterVacation()) return;
     const focused = body.contains(document.activeElement) ? document.activeElement : null;
     const selector = focused?.dataset.date ? `[data-date="${focused.dataset.date}"]`
       : focused?.dataset.shift ? `[data-shift="${focused.dataset.shift}"]` : null;

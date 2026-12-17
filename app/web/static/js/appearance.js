@@ -8,7 +8,6 @@ import { HALLOWEEN_ICONS, ICONS } from './icons.js';
 import { applyWinterDecor, setWinterAuto, setWinterChoice, winterEnabled } from './winter.js';
 import { WINTER_ICONS } from './winter-icons.js';
 
-const WINTER_REVIEW_OPEN = false;
 let winterAllowed = false;
 
 export function isWinter() {
@@ -23,7 +22,7 @@ function refreshWinter() {
 
 /** Профиль сказал, можно ли этому человеку новогоднее оформление. */
 export function setWinterAccess(allowed) {
-  winterAllowed = WINTER_REVIEW_OPEN && allowed === true;
+  winterAllowed = allowed === true;
   applyHalloween();
 }
 

@@ -41,7 +41,7 @@ import { openScheduleImage } from './schedimage.js';
 
 export async function loadProfile(force = false) {
   if (state.profile && !force) return state.profile;
-  const { data } = await api('/api/profile');
+  const { data, offline } = await api('/api/profile');
   // Переключённое без сети ещё не дошло до сервера (outbox.js).
   for (const { path, body } of pendingOps('settings:')) {
     if (data.notifications) Object.assign(data.notifications, localSettings(path, body));
@@ -49,7 +49,7 @@ export async function loadProfile(force = false) {
   state.profile = data;
   setViceCityAccess(data.vice_city);
   setHalloweenAccess(data.vice_city && data.halloween);
-  setWinterAccess(data.winter);
+  setWinterAccess(!offline && data.winter === true);
   window.dispatchEvent(new CustomEvent('netschool:profile', { detail: data }));
   return data;
 }

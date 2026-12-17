@@ -152,7 +152,7 @@ class TestAuth:
         # A grant from before the rollout cannot give an ordinary user access.
         await app_context.db.execute(
             "INSERT INTO user_controls (telegram_id, blocked, grants, forced_prefs) VALUES (?, 0, ?, ?)",
-            (2, '{"halloween":true}', '{"halloween":"on"}'),
+            (2, '{"halloween":true,"winter":true}', '{"halloween":"on"}'),
         )
         for ticket, allowed in ((token, True), (other, False)):
             params = {"token": ticket}
@@ -160,7 +160,7 @@ class TestAuth:
             data = (await response.json())["data"]
             assert data["vice_city"] is allowed
             assert data["halloween"] is allowed
-            assert data["winter"] is False
+            assert data["winter"] is allowed
             response = await client.post(f"{BASE}/api/prefs", params=params, json={"halloween": "on"})
             assert response.status == (200 if allowed else 403)
 
