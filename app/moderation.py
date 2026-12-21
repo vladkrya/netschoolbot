@@ -406,6 +406,10 @@ def apply_day(day: dict, changes, cross_sources=None) -> None:
             continue
         lesson = matching[0]
         fields = payload["fields"]
+        if "cross_date_entries" in payload and not payload.get("swap_rooms", False):
+            # И старые перестановки сохраняют кабинет на месте, если модератор
+            # явно не выбрал перенос кабинетов.
+            fields = {key: value for key, value in fields.items() if key != "room"}
         source = (cross_sources or {}).get((change["id"], day["date"]))
         if "cross_date_entries" in payload and source is not None:
             _move_lesson_data(day, lesson, source)

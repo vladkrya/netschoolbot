@@ -489,6 +489,9 @@ async def _lesson_payload(app, scope, date, data):
         swap_date = dt.date.fromisoformat(data["swap_date"]) if data.get("swap_date") else date
         other = await _get_lesson(app, scope, swap_date, swap_key)
         if swap_date != date:
+            swap_rooms = data.get("swap_rooms", False)
+            if type(swap_rooms) is not bool:
+                raise ValueError("Проверьте настройку кабинетов")
             try:
                 request_id = str(UUID(str(data["request_id"])))
             except (KeyError, ValueError):
@@ -513,14 +516,15 @@ async def _lesson_payload(app, scope, date, data):
             other = effective[swap_date.isoformat(), swap_key]
             if original.get("moderation_cancelled") or other.get("moderation_cancelled"):
                 raise ValueError("Нельзя переставить отменённый урок")
+            moved_fields = ("subject", "room") if swap_rooms else ("subject",)
             entries = [
                 {"date": source_date.isoformat(), "lesson_key": source_key,
-                 "fields": {field: replacement[field] for field in ("subject", "room")}}
+                 "fields": {field: replacement[field] for field in moved_fields}}
                 for source_date, source_key, replacement in (
                     (date, key, other), (swap_date, swap_key, original),
                 )
             ]
-            return {"cross_date_entries": entries, "request_id": request_id, "summary":
+            return {"cross_date_entries": entries, "swap_rooms": swap_rooms, "request_id": request_id, "summary":
                     f'Перестановка уроков · {date:%d.%m} {original["subject"]} ↔ {swap_date:%d.%m} {other["subject"]}'}
         if key == swap_key:
             raise ValueError("Для перестановки выберите два разных урока")

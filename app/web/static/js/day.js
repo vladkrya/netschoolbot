@@ -599,9 +599,9 @@ function lessonCard(lesson, index, status) {
         <span class="lc-subject">${esc(lesson.subject)}</span>
         <span class="lc-marks">${marks}</span>
       </div>
-      ${originalDates.length ? `<div class="muted small">Фактически оценки за ${originalDates.map(esc).join(', ')}</div>` : ''}
-      ${lesson.moderation_cancelled || lesson.moderation_changed || lesson.is_elective || lesson.addedBy || lesson.editedBy || lesson.imported ? `<div class="lc-badges">
+      ${originalDates.length || lesson.moderation_cancelled || lesson.moderation_changed || lesson.is_elective || lesson.addedBy || lesson.editedBy || lesson.imported ? `<div class="lc-badges lc-moderation-badges">
         ${lesson.moderation_cancelled ? '<span class="lesson-cancelled-label">Урок отменён</span>' : lesson.moderation_changed ? '<span class="elective-badge edit-badge">Изменено модератором</span>' : ''}
+        ${originalDates.length ? `<span class="elective-badge edit-badge">В СГО за ${originalDates.map(esc).join(', ')}</span>` : ''}
         ${lesson.imported ? '<span class="elective-badge edit-badge">Своё расписание</span>' : ''}
         ${lesson.is_elective ? '<span class="elective-badge">Внеурочка</span>' : ''}
         ${lesson.addedBy ? '<span class="elective-badge edit-badge">Свой урок</span>' : ''}

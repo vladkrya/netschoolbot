@@ -180,13 +180,17 @@ function lessonForm(lesson, index, lessons) {
         : !shown.moderation_cancelled && !other.effective?.moderation_cancelled))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.effective || a).number - (b.effective || b).number);
   const swapForm = swaps.length ? `<form class="card moderation-swap" data-form="swap" data-lesson-index="${index}"
-      data-date="${lesson.date}" data-number="${shown.number}" data-subject="${esc(shown.subject)}">
+      data-date="${lesson.date}" data-number="${shown.number}" data-subject="${esc(shown.subject)}" data-room="${esc(shown.room || '')}">
     <h3>Поменять уроки местами</h3>
     <label>Второй урок <select name="swap_key" required>
       <option value="">Выберите урок</option>${swaps.map(other => {
       const target = other.effective || other;
-      return `<option value="${esc(other.date + ":" + other.lesson_key)}" data-date="${other.date}" data-key="${esc(other.lesson_key)}" data-number="${target.number}" data-subject="${esc(target.subject)}">${formatDate(other.date)} · ${target.number}. ${esc(target.subject)}${target.moderation_cancelled ? ' (отменён)' : ''}</option>`;
+      return `<option value="${esc(other.date + ":" + other.lesson_key)}" data-date="${other.date}" data-key="${esc(other.lesson_key)}" data-number="${target.number}" data-subject="${esc(target.subject)}" data-room="${esc(target.room || '')}">${formatDate(other.date)} · ${target.number}. ${esc(target.subject)}${target.moderation_cancelled ? ' (отменён)' : ''}</option>`;
     }).join('')}</select></label>
+    <label class="switch-row" data-swap-rooms hidden>
+      <span>Перенести кабинеты вместе с уроками</span>
+      <input type="checkbox" class="switch" name="swap_rooms" switch>
+    </label>
     <div class="moderation-swap-preview" aria-live="polite" hidden>
       <small class="muted">После перестановки</small><ul data-swap-order></ul>
     </div>
@@ -215,13 +219,17 @@ function previewSwap(form) {
   preview.hidden = error.hidden = true;
   order.replaceChildren();
   form.querySelector('[type="submit"]').disabled = !target.value;
+  const crossDate = Boolean(target.value && target.dataset.date !== form.dataset.date);
+  form.querySelector('[data-swap-rooms]').hidden = !crossDate;
   if (!target.value) return;
-  for (const [date, number, subject] of [
-    [form.dataset.date, form.dataset.number, target.dataset.subject],
-    [target.dataset.date, target.dataset.number, form.dataset.subject],
+  const moveRooms = !crossDate || form.elements.swap_rooms.checked;
+  for (const [date, number, subject, room] of [
+    [form.dataset.date, form.dataset.number, target.dataset.subject, moveRooms ? target.dataset.room : form.dataset.room],
+    [target.dataset.date, target.dataset.number, form.dataset.subject, moveRooms ? form.dataset.room : target.dataset.room],
   ].sort(([a, x], [b, y]) => a.localeCompare(b) || Number(x) - Number(y))) {
     const row = document.createElement('li');
-    row.textContent = `${formatDate(date)} · ${number}-й урок · ${subject}`;
+    const roomLabel = room ? (/^\d/.test(room) ? `каб. ${room}` : room) : 'кабинет не указан';
+    row.textContent = `${formatDate(date)} · ${number}-й урок · ${subject} · ${roomLabel}`;
     order.append(row);
   }
   preview.hidden = false;
@@ -404,7 +412,8 @@ export function openModeration() {
       editor.classList.add('moderation-panel');
       if (canEdit) {
         editor.innerHTML = lessonForm(lesson, index, data.lessons);
-        editor.querySelector('[name="swap_key"]')?.addEventListener('change', event => previewSwap(event.target.form));
+        editor.querySelectorAll('[name="swap_key"], [name="swap_rooms"]').forEach(input =>
+          input.addEventListener('change', event => previewSwap(event.target.form)));
         editor.addEventListener('submit', submit);
       } else {
         const time = shown.moderation_cancelled ? 'Урок отменён' : [shown.start, shown.end].filter(Boolean).join('–');
@@ -500,15 +509,17 @@ export function openModeration() {
         lesson_key: lesson.lesson_key, swap_key: target.dataset.key, swap_date: target.dataset.date,
         request_id: form.dataset.requestId };
       if (target.dataset.date !== lesson.date) {
+        payload.swap_rooms = f.has('swap_rooms');
         expectedSwap = [
-          [lesson.date, lesson.lesson_key, target.dataset.subject],
-          [target.dataset.date, target.dataset.key, form.dataset.subject],
+          [lesson.date, lesson.lesson_key, target.dataset.subject, payload.swap_rooms ? target.dataset.room : form.dataset.room],
+          [target.dataset.date, target.dataset.key, form.dataset.subject, payload.swap_rooms ? form.dataset.room : target.dataset.room],
         ];
       } else expectedSwap = new Map([
         [lesson.lesson_key, Number(target.dataset.number)],
         [target.dataset.key, Number(form.dataset.number)],
       ]);
       form.elements.swap_key.disabled = true;
+      form.elements.swap_rooms.disabled = true;
     } else if (kind === 'lesson') {
       const lesson = data.lessons[Number(form.dataset.lessonIndex)];
       payload = { ...payload, date: lesson.date, class_key: lesson.class_key, lesson_key: lesson.lesson_key,
@@ -542,9 +553,9 @@ export function openModeration() {
       if ((kind === 'lesson' || kind === 'swap') && topScreen()?.contains(form)) popScreen();
       if (!await load()) return;
       if (Array.isArray(expectedSwap)) {
-        const applied = expectedSwap.every(([date, key, subject]) => data.lessons.some(lesson =>
+        const applied = expectedSwap.every(([date, key, subject, room]) => data.lessons.some(lesson =>
           lesson.date === date && lesson.class_key === payload.class_key && lesson.lesson_key === key
-          && (lesson.effective || lesson).subject === subject));
+          && (lesson.effective || lesson).subject === subject && ((lesson.effective || lesson).room || '') === room));
         banner(applied ? 'Уроки поменялись местами' : 'Правка записана, проверьте расписание');
       } else if (expectedSwap) {
         const current = data.lessons.filter(lesson => lesson.date === payload.date && lesson.class_key === payload.class_key
@@ -564,7 +575,10 @@ export function openModeration() {
         banner(error.message);
       }
     } finally {
-      if (kind === 'swap') form.elements.swap_key.disabled = false;
+      if (kind === 'swap') {
+        form.elements.swap_key.disabled = false;
+        form.elements.swap_rooms.disabled = false;
+      }
       if (event.submitter) event.submitter.disabled = false;
     }
   }

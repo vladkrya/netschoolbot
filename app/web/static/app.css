@@ -659,6 +659,7 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .lc-marks { display: flex; gap: 6px; }
 .lc-meta { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 0 32px; color: var(--text2); font-size: 13px; }
 .lc-badges { display: flex; gap: 6px; margin-top: 8px; }
+.lc-moderation-badges { flex-wrap: wrap; align-items: center; }
 .lc-bottom {
   display: flex;
   justify-content: space-between;
@@ -3578,7 +3579,9 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   gap: 12px;
 }
 .moderation-swap h3, .moderation-swap p { margin: 0; }
-.moderation-panel .moderation-swap label { display: grid; gap: 6px; min-width: 0; }
+.moderation-panel .moderation-swap label:not(.switch-row) { display: grid; gap: 6px; min-width: 0; }
+.moderation-panel .moderation-swap .switch-row { flex-wrap: nowrap; gap: 10px; }
+.moderation-swap .switch-row > span { flex: 1; min-width: 0; }
 .moderation-swap .btn { justify-self: start; max-width: 100%; }
 .moderation-swap .btn:disabled { opacity: .55; cursor: default; }
 .moderation-swap-preview { border-inline-start: 2px solid var(--border); padding-inline-start: 12px; }

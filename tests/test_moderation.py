@@ -188,8 +188,8 @@ async def test_roles_announcements_and_partial_bells(client, app_context, users,
 
     monkeypatch.setattr(app_context.diary, "fetch_diary", fetch_days)
     for week, value, subject, room, source_date, grade, hw in (
-        (0, date, "ОБЗР", "15", other_date, "4", safety_hw),
-        (1, other_date, "Физика", "42", date, "5", physics_hw),
+        (0, date, "ОБЗР", "42", other_date, "4", safety_hw),
+        (1, other_date, "Физика", "15", date, "5", physics_hw),
     ):
         response = await client.get("/mini/api/diary", headers=headers[2],
                                     params={"week": str(week), "window": "current", "refresh": "1"})
@@ -235,11 +235,35 @@ async def test_roles_announcements_and_partial_bells(client, app_context, users,
     assert all(change["id"] != cross_id for change in
                await mod.changes_for(app_context, eight, date.isoformat(), other_date.isoformat()))
 
+    with_rooms = await publish_swap({**cross, "swap_rooms": True,
+                                     "request_id": "51ecd4d1-b92d-4c0a-bcf1-4de34060cd14"})
+    for week, value, room in ((0, date, "15"), (1, other_date, "42")):
+        response = await client.get("/mini/api/diary", headers=headers[2],
+                                    params={"week": str(week), "window": "current"})
+        assert response.status == 200
+        result = next(day for day in (await response.json())["data"]["days"] if day["date"] == value.isoformat())
+        assert result["lessons"][0]["room"] == room
+    assert (await client.delete(f"{root}/changes/{with_rooms}", headers=headers[2])).status == 200
+
     assert (await grant(4, ["read"])).status == 200
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[4])).status == 403
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[1])).status == 200
     assert not [change for change in await mod.changes_for(app_context, eight, date.isoformat(), date.isoformat())
                 if change["id"] == bells_id]
+
+
+def test_legacy_cross_date_swap_keeps_slot_room():
+    date = "2026-12-21"
+    original = mod.lesson_fields(Lesson(3, "Физика", "10:30", "11:15", "42"))
+    day = {"date": date, "lessons": [original.copy()]}
+    payload = {"cross_date_entries": [
+        {"date": date, "lesson_key": mod.lesson_key(original), "fields": {"subject": "ОБЗР", "room": "15"}},
+        {"date": "2026-12-23", "lesson_key": "other", "fields": {"subject": "Физика", "room": "42"}},
+    ], "summary": "Перестановка уроков"}
+    mod.apply_day(day, [{"id": 1, "date": date, "end_date": "2026-12-23",
+                         "kind": "lesson", "payload": json.dumps(payload)}])
+    assert day["lessons"][0]["subject"] == "ОБЗР"
+    assert day["lessons"][0]["room"] == "42"
 
 
 def test_bells_only_change_specified_slots():
