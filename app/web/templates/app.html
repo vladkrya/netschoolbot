@@ -37,6 +37,23 @@
     if (level < 50) classes.add('motion-min');
     if (!level) classes.add('no-motion');
     var bg = fresh ? (dark ? '#0f1217' : '#f3f4f8') : (dark ? '#141a22' : '#eef1f6');
+    // Зимняя тема хранится на устройстве и действует ещё до загрузки модулей
+    // (в том числе до PIN). Значения фона соответствуют палитрам winter.css.
+    var winter = localStorage.getItem('ns-winter-public-theme') !== 'off';
+    if (winter) {
+      var winterBackgrounds = { spruce: '#091920', polar: '#101a2c', amber: '#231719',
+        aurora: '#15232f', cranberry: '#291a28', midnight: '#1b192e', morning: '#f2f7fc' };
+      var palette = localStorage.getItem('ns-winter-public-palette');
+      if (!Object.prototype.hasOwnProperty.call(winterBackgrounds, palette)) palette = 'polar';
+      document.documentElement.setAttribute('data-holiday', 'winter');
+      document.documentElement.setAttribute('data-winter-palette', palette);
+      ['snow', 'garland', 'landscape'].forEach(function(id) {
+        if (localStorage.getItem('ns-winter-' + id) === 'off') {
+          document.documentElement.setAttribute('data-winter-no-' + id, '');
+        }
+      });
+      bg = winterBackgrounds[palette];
+    }
     var glass = CSS.supports('background', 'color-mix(in srgb, red 50%, transparent)')
       && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'));
     var chrome = '#' + [1, 3, 5].map(function(offset) {
@@ -45,9 +62,9 @@
       return Math.round(glass ? foreground * .8 + background * .2 : foreground).toString(16).padStart(2, '0');
     }).join('');
     // В новом дизайне шапка не цветная, а в тон фону.
-    if (fresh) chrome = bg;
+    if (fresh || winter) chrome = bg;
     // Фон темы — сразу, до стилей: пока они грузятся, экран не чёрный.
-    document.documentElement.style.background = bg;
+    document.documentElement.style.background = winter ? 'var(--bg, ' + bg + ')' : bg;
     document.documentElement.style.setProperty('--boot-bg', bg);
     document.documentElement.style.setProperty('--head', accent);
     document.documentElement.style.setProperty('--chrome-head', chrome);

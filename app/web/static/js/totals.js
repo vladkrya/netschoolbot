@@ -1219,7 +1219,8 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   paintGoal();
   const whatIfCard = body.querySelector('.whatif');
   const refreshWhatIf = bindWhatIf(whatIfCard, marks, `${subject.subject}|${key}`, subject.subject,
-    { mode: savedCarry, previousMarks, previousAverage: subject.totals?.terms?.[previous?.key]?.average ?? weightedAverage(previousMarks) });
+    { mode: savedCarry, previousMarks, previousAverage: subject.totals?.terms?.[previous?.key]?.average ?? weightedAverage(previousMarks) },
+    data.subjects.flatMap((item) => item.marks || []));
   bindThresholds(whatIfCard, subject.subject, () => {
     const strong = body.querySelector('[data-avg]');
     if (avg != null) strong.className = avgClass(avg, thresholdsFor(subject.subject));
@@ -1343,11 +1344,11 @@ function parseWeight(text) {
 }
 
 /** Набор весов-чипов: свой у пользователя, общий для всех предметов, Telegram и сайта. */
-function savedWeights() {
+function savedWeights(fallback = DEFAULT_WEIGHTS) {
   const weights = getPref('weights');
   return Array.isArray(weights) && weights.length && weights.every((w) => parseWeight(w) === w)
     ? weights
-    : [...DEFAULT_WEIGHTS];
+    : [...fallback];
 }
 
 /**
@@ -1364,8 +1365,9 @@ function markKeys(marks) {
   });
 }
 
-function bindWhatIf(card, marks, id, subjectName, carry = {}) {
-  const weights = savedWeights();
+function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks) {
+  const detected = [...new Set([...marks, ...allMarks].map((mark) => parseWeight(mark.weight)).filter((weight) => weight != null))];
+  const weights = [...new Set([...savedWeights(detected.length ? detected : DEFAULT_WEIGHTS), ...detected])].sort((a, b) => a - b);
   if (!whatIf.has(id)) whatIf.set(id, { weight: weights[0], extra: [], removed: [], mode: 'add' });
   const plan = whatIf.get(id);
   // Убрать можно только оценку, которая входит в средний, — не пропуск.

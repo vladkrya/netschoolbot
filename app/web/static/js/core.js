@@ -1,6 +1,7 @@
 // Общее для всех экранов: доступ к API, разметка, состояние.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { winterLoading } from './winter-loading.js';
 import { ICONS } from './icons.js';
 
@@ -153,8 +154,8 @@ export function escRich(value, { compact = false } = {}) {
   return html + plain(text.slice(offset));
 }
 
-function copyLinkButton(attribute, label, content = ICONS.copy) {
-  return `<button class="copy-link" type="button" ${attribute} title="${label}" aria-label="${label}">${content}</button>`;
+function copyLinkButton(attribute, label) {
+  return copyButton(attribute, label, true);
 }
 
 export function markClass(mark) {
@@ -1143,7 +1144,7 @@ export function attachmentsHtml(items) {
     .map(
       (item) =>
         `<div class="attach-row"><a class="attach" href="#" data-attach="${esc(item.id)}" data-name="${esc(item.name)}" target="_blank" rel="noopener">${ICONS.clip}<span class="attach-name">${esc(item.name)}</span></a>`
-        + (demo ? '' : copyLinkButton('data-copy-attachment data-online', 'Скопировать ссылку на вложение (3 часа)', 'Ссылка'))
+        + (demo ? '' : copyLinkButton('data-copy-attachment data-online', 'Скопировать ссылку на вложение (3 часа)'))
         + '</div>'
     )
     .join('');
@@ -1343,10 +1344,11 @@ document.addEventListener('click', async event => {
         } else {
           await clipboard.writeText(await url);
         }
+        confirmCopy(copy);
         banner('Ссылка скопирована · действует 3 часа', false, 3000);
       } else {
         await clipboard.writeText(link.getAttribute('href'));
-        banner('Ссылка скопирована', false, 2000);
+        confirmCopy(copy);
       }
     } catch {
       banner('Не удалось скопировать ссылку', true, 3000);

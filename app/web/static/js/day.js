@@ -578,6 +578,9 @@ function paintHomeworkStatuses() {
 function lessonCard(lesson, index, status) {
   // Новый дизайн: коэффициент маленькой цифрой у оценки, как в «Оценках».
   const marks = realMarks(lesson.marks).map((m) => markBox(m.mark, freshClass(m, lesson.subject), isNewDesign() ? m.weight || 1 : null)).join('');
+  const originalDates = [...new Set(realMarks(lesson.marks)
+    .filter(mark => mark.moderation_date && mark.date !== mark.moderation_date)
+    .map(mark => dayMonth(mark.date)))];
   const hasFiles = lesson.homework.some((h) => (h.attachments || []).length);
   const hasComment = lesson.homework.some((h) => h.comment);
   const test = lesson.homework.find(isTestWork);
@@ -596,6 +599,7 @@ function lessonCard(lesson, index, status) {
         <span class="lc-subject">${esc(lesson.subject)}</span>
         <span class="lc-marks">${marks}</span>
       </div>
+      ${originalDates.length ? `<div class="muted small">Фактически оценки за ${originalDates.map(esc).join(', ')}</div>` : ''}
       ${lesson.moderation_cancelled || lesson.moderation_changed || lesson.is_elective || lesson.addedBy || lesson.editedBy || lesson.imported ? `<div class="lc-badges">
         ${lesson.moderation_cancelled ? '<span class="lesson-cancelled-label">Урок отменён</span>' : lesson.moderation_changed ? '<span class="elective-badge edit-badge">Изменено модератором</span>' : ''}
         ${lesson.imported ? '<span class="elective-badge edit-badge">Своё расписание</span>' : ''}

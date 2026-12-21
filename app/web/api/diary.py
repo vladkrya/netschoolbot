@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from collections import defaultdict
 from functools import partial
 
 from aiohttp import web
@@ -151,16 +150,16 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
         offset = ((week_start - today).days + today.weekday()) // 7
     compact = week_start is not None or request.query.get('window') == 'current'
 
-    async def produce(app: AppContext, user: User):
-        today = user.today() + dt.timedelta(weeks=offset)
+    async def produce(app: AppContext, user: User, *, week_offset=offset, current_only=compact):
+        today = user.today() + dt.timedelta(weeks=week_offset)
         fetch = partial(
-            app.diary.fetch_diary, weeks_back=0 if compact else 1, weeks_forward=0 if compact else 1, today=today,
+            app.diary.fetch_diary, weeks_back=0 if current_only else 1, weeks_forward=0 if current_only else 1, today=today,
         )
         days = await app.watchers.fetch_diary_for_app(user, fetch)
         await moderation.record_diary(app, user, days)
         # Обновление вручную — тоже успешная проверка: время в настройках не отстаёт.
         await app.state.mark_watch_ok(user.telegram_id)
-        if compact and user.effective_api_mode is not ApiMode.MOBILE:
+        if current_only and user.effective_api_mode is not ApiMode.MOBILE:
             cached_teachers = await app.cache.get(user.telegram_id, "teachers")
             teachers = dict(cached_teachers[0]) if cached_teachers else {}
             wanted = {lesson.subject: lesson.assignment_ids[0]
@@ -176,7 +175,7 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
         observed = await app.state.observed_homework(user.telegram_id)
         keys = {item.revision_key for day in days for item in day.homework if item.revision_key}
         changes = await app.state.homework_history(user, keys)
-        return {"days": [_day_to_json(day, teachers, observed, changes) for day in days], "week": offset}
+        return {"days": [_day_to_json(day, teachers, observed, changes) for day in days], "week": week_offset}
 
     # Каждое окно кэшируется отдельно, иначе соседние недели вытесняли бы
     # друг друга и стрелки снова упирались бы в сеть.
@@ -214,27 +213,46 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
             payload['data'] = overlay(payload['data'], imported)
         scope = await moderation.diary_scope(app, user)
         if scope:
-            changes = await moderation.changes_for(app, scope, start.isoformat(), end.isoformat())
+            changes, linked = await moderation.linked_changes(app, scope, start, end)
             if changes:
                 dismissed = {row["change_id"] for row in await app.db.fetch_all(
                     "SELECT change_id FROM moderation_dismissals WHERE user_id=?", (user.telegram_id,),
                 )}
-                changes_by_date = defaultdict(list)
+                days_by_date = {day["date"]: day for day in payload["data"]["days"]}
+                visible_dates = set(days_by_date)
                 for row in changes:
                     for date in moderation.dates_for(row, start, end):
-                        changes_by_date[date].append(row)
-                days_by_date = {day["date"]: day for day in payload["data"]["days"]}
-                for date, day_changes in changes_by_date.items():
-                    iso = date.isoformat()
-                    if iso not in days_by_date:
-                        days_by_date[iso] = _day_to_json(DiaryDay(date))
-                    day = days_by_date[iso]
-                    moderation.apply_day(day, day_changes)
+                        iso = date.isoformat()
+                        visible_dates.add(iso)
+                        days_by_date.setdefault(iso, _day_to_json(DiaryDay(date)))
+
+                # A cross-day swap can link weeks outside the requested window.
+                # Follow the links so both lessons have their own student's
+                # actual work and marks, even when only one week is open.
+                missing_weeks = {
+                    (dt.date.fromisoformat(iso) - monday).days // 7 + offset
+                    for iso in linked - set(days_by_date)
+                }
+                for week in sorted(missing_weeks):
+                    try:
+                        extra = await _cached(
+                            request, f"diary:{week}:current",
+                            partial(produce, week_offset=week, current_only=True),
+                            fallback_section=f"diary:{week}",
+                        )
+                    except NetSchoolError:
+                        continue
+                    if extra.status == 200:
+                        for day in json.loads(extra.body)["data"]["days"]:
+                            if day["date"] in linked:
+                                days_by_date.setdefault(day["date"], day)
+                moderation.apply_days(days_by_date, changes)
+                for day in days_by_date.values():
                     if "moderation_notices" in day:
                         day["moderation_notices"] = [
                             notice for notice in day["moderation_notices"] if notice["id"] not in dismissed
                         ]
-                payload["data"]["days"] = sorted(days_by_date.values(), key=lambda day: day["date"])
+                payload["data"]["days"] = [days_by_date[iso] for iso in sorted(visible_dates)]
         response = web.json_response(payload, headers={'Cache-Control': 'no-store'})
     return response
 

@@ -5,6 +5,7 @@
 // входе по ссылке из бота.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { api, banner, base, esc, initData, stillMotion, tg } from './core.js';
 import { notify } from './haptics.js';
 import { ICONS } from './icons.js';
@@ -1541,19 +1542,21 @@ export async function openAccountSettings() {
             <p>${data.url ? 'Нажмите кнопку — бот откроется и сам привяжет аккаунт. Если не вышло, отправьте ему' : 'Отправьте боту'}
               команду <code>${esc(command)}</code> — код действует 15 минут.</p>
             ${data.url ? `<a class="btn" href="${esc(data.url)}" target="_blank" rel="noopener" data-act="open-bot">Скопировать и открыть Telegram</a>` : ''}
-            <button class="btn outline" type="button" data-act="copy-link">Скопировать команду</button>`;
+            ${copyButton('data-act="copy-link"', 'Скопировать команду')}`;
           // Команда в буфере на случай, если бот откроется без старта.
-          const copyCommand = () => navigator.clipboard?.writeText(command).catch(() => {});
+          const copyCommand = async () => navigator.clipboard.writeText(command);
           box.querySelector('[data-act="open-bot"]')?.addEventListener('click', (event) => {
             event.preventDefault();
-            copyCommand();
+            copyCommand().catch(() => {});
             openTelegram(data.url);
           });
-          box.querySelector('[data-act="copy-link"]').addEventListener('click', async () => {
-            await copyCommand();
-            notify('success');
-            banner('Команда скопирована');
-            setTimeout(() => banner(''), 2000);
+          box.querySelector('[data-act="copy-link"]').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            try {
+              await copyCommand();
+              notify('success');
+              confirmCopy(button);
+            } catch { notify('error'); banner('Не удалось скопировать команду', true); }
           });
           button.hidden = true;
         } catch (failure) {

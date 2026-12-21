@@ -1,6 +1,7 @@
 // Расписание в календаре телефона: доступ CalDAV и подписка .ics.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { $, api, banner, esc, showFailure } from './core.js';
 import { onScreenRefresh, pushScreen } from './screens.js';
 import { notify } from './haptics.js';
@@ -12,18 +13,18 @@ export async function openCalendar() {
   screen.closest('.screen').classList.add('calendar-screen');
   screen.innerHTML = '<div class="muted small">Загрузка…</div>';
   let password = '';
-  const copy = async (value) => {
+  const copy = async (value, button) => {
     try {
       await navigator.clipboard.writeText(value);
       notify('success');
-      banner('Скопировано', false, 2500);
+      confirmCopy(button);
     } catch { prompt('Скопируйте значение', value); }
   };
   const render = (data) => {
     const scroll = screen.closest('.screen').scrollTop;
     const field = (label, value, id) => `<label class="field-label">${label}
       <input class="field" readonly value="${esc(value)}" autocomplete="off" spellcheck="false"></label>
-      <button class="btn outline" id="${id}">Скопировать ${label.toLowerCase()}</button>`;
+      ${copyButton(`id="${id}"`, `Скопировать ${label.toLowerCase()}`)}`;
     screen.innerHTML = `<div class="card">
       ${data.available === false ? '<p>CalDAV сейчас отключён на сервере. Можно использовать подписку по ссылке ниже.</p>' : `<p>Подключите календарный аккаунт один раз. Уроки, кабинеты и задания будут
       появляться в штатном календаре; замены и отмены будут обновляться автоматически.</p>
@@ -55,14 +56,14 @@ export async function openCalendar() {
       </div>
       <details class="card"><summary>Подписка по ссылке .ics</summary>
         <p>Альтернативный способ: добавьте ссылку как подписной календарь. Простое открытие файла не создаёт подписку.</p>
-        <button class="btn outline" id="calCopyIcs">Скопировать ссылку .ics</button>
+        ${copyButton('id="calCopyIcs"', 'Скопировать ссылку .ics')}
       </details>`;
     screen.closest('.screen').scrollTop = scroll;
     if (data.connected) {
-      $('calServer').onclick = () => copy(data.server);
-      $('calAccountUrl').onclick = () => copy(data.account_url);
-      $('calLogin').onclick = () => copy(data.login);
-      if (password) $('calPassword').onclick = () => copy(password);
+      $('calServer').onclick = () => copy(data.server, $('calServer'));
+      $('calAccountUrl').onclick = () => copy(data.account_url, $('calAccountUrl'));
+      $('calLogin').onclick = () => copy(data.login, $('calLogin'));
+      if (password) $('calPassword').onclick = () => copy(password, $('calPassword'));
       $('calStatus').onclick = load;
       $('calRefresh').onclick = async () => {
         try {
@@ -90,7 +91,7 @@ export async function openCalendar() {
       } catch (error) { banner(error.message, true); button.disabled = false; }
     };
     $('calCopyIcs').onclick = async () => {
-      try { const result = await api('/api/calendar-link'); await copy(result.data.url); }
+      try { const result = await api('/api/calendar-link'); await copy(result.data.url, $('calCopyIcs')); }
       catch (error) { banner(error.message, true); }
     };
   };

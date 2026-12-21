@@ -9,6 +9,7 @@ import logging
 import re
 import time
 import sqlite3
+from copy import deepcopy
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -231,6 +232,27 @@ async def changes_for(app, scope: Scope, start: str, end: str):
             json.loads(row["payload"])["shift"] in (0, shift["shift"] if shift else None)]
 
 
+async def linked_changes(app, scope: Scope, start: dt.date, end: dt.date):
+    """Expand a diary window to the dates connected by lesson swaps."""
+    window_start, window_end = start.isoformat(), end.isoformat()
+    first, last = window_start, window_end
+    changes = await changes_for(app, scope, first, last)
+    linked = set()
+    while True:
+        targets = set()
+        for change in changes:
+            dates = {entry["date"] for entry in json.loads(change["payload"]).get("cross_date_entries", [])}
+            if linked & dates or any(window_start <= date <= window_end for date in dates):
+                targets.update(dates)
+        if targets <= linked:
+            return changes, linked
+        linked.update(targets)
+        new_first, new_last = min(first, *linked), max(last, *linked)
+        if (new_first, new_last) != (first, last):
+            first, last = new_first, new_last
+            changes = await changes_for(app, scope, first, last)
+
+
 def dates_for(change: dict, start: dt.date, end: dt.date):
     first = max(start, dt.date.fromisoformat(change["date"]))
     last = min(end, dt.date.fromisoformat(change.get("end_date", change["date"])))
@@ -263,7 +285,63 @@ def notice(change_id: int, text: str, payload: dict) -> dict:
     return result
 
 
-def apply_day(day: dict, changes) -> None:
+def _original_lesson(day, key):
+    matches = [
+        lesson for lesson in day["lessons"]
+        if lesson_key({field: lesson.get(field) for field in ("number", "subject", "start", "end", "room")}) == key
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _move_lesson_data(day, lesson, source):
+    date = day["date"]
+    for field in ("teacher", "topic", "absence", "is_elective", "distance_meeting_id"):
+        if field in source:
+            lesson[field] = source[field]
+    for field in ("marks", "homework"):
+        previous = lesson.get(field, [])
+        items = []
+        for record in source.get(field, []):
+            item = dict(record)
+            if field == "marks":
+                if item.get("date") != date:
+                    item["moderation_date"] = date
+                else:
+                    item.pop("moderation_date", None)
+            else:
+                school_date = item.pop("school_date", item.get("date"))
+                if school_date != date:
+                    item["school_date"] = school_date
+                item["date"] = date
+            items.append(item)
+        lesson[field] = items
+        if field in day:
+            day[field] = [item for item in day[field] if item not in previous] + items
+
+
+def apply_days(days: dict[str, dict], changes) -> None:
+    # Берём содержимое урока с учётом всех предыдущих правок. При повторной
+    # перестановке оценки и задания должны вернуться вместе с уроком.
+    sources = {}
+    for index, change in enumerate(changes):
+        entries = json.loads(change["payload"]).get("cross_date_entries")
+        if not entries:
+            continue
+        for target, source in ((entries[0], entries[1]), (entries[1], entries[0])):
+            if source["date"] not in days:
+                continue
+            original = deepcopy(days[source["date"]])
+            lesson = _original_lesson(original, source["lesson_key"])
+            if lesson is None:
+                continue
+            apply_day(original, changes[:index], sources)
+            if lesson.get("subject") == target["fields"]["subject"]:
+                sources[change["id"], target["date"]] = lesson
+    for day in days.values():
+        apply_day(day, changes, sources)
+
+
+def apply_day(day: dict, changes, cross_sources=None) -> None:
     lessons = day["lessons"]
     originals = [(lesson, lesson_key({
         field: lesson.get(field) for field in ("number", "subject", "start", "end", "room")
@@ -328,9 +406,17 @@ def apply_day(day: dict, changes) -> None:
             continue
         lesson = matching[0]
         fields = payload["fields"]
-        if "subject" in fields and fields["subject"] != lesson.get("subject"):
+        source = (cross_sources or {}).get((change["id"], day["date"]))
+        if "cross_date_entries" in payload and source is not None:
+            _move_lesson_data(day, lesson, source)
+        elif ("subject" in fields and fields["subject"] != lesson.get("subject")
+              or "cross_date_entries" in payload and cross_sources is not None):
             # Личные оценки и задания старого предмета есть в данных дня,
             # но карточка замены не должна показывать их как новый урок.
+            if "cross_date_entries" in payload and cross_sources is not None:
+                for field in ("marks", "homework"):
+                    if field in day:
+                        day[field] = [item for item in day[field] if item not in lesson.get(field, [])]
             lesson.update(teacher="", topic="", absence="", distance_meeting_id=None, marks=[], homework=[])
         lesson.update(fields)
         if "number" in fields:

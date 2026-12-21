@@ -6,6 +6,7 @@
 // грузятся ненадёжно.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { $, api, banner, esc, state } from './core.js';
 import { notify, tap } from './haptics.js';
 import { ICONS } from './icons.js';
@@ -146,7 +147,7 @@ export function openSolution(item) {
       </div>
       <div class="solve-out md" data-out>${WAITING}</div>
       <div class="solve-actions" data-actions hidden>
-        <button class="btn outline" data-copy>Скопировать</button>
+        ${copyButton('data-copy')}
         <button class="btn outline" data-again>Решить заново</button>
       </div>
       <button class="btn outline" data-retry hidden>Попробовать ещё раз</button>
@@ -169,8 +170,12 @@ export function openSolution(item) {
   syncPill();
 
   const current = () => jobs.get(jobKey(item));
-  body.querySelector('[data-copy]').addEventListener('click', () => {
-    navigator.clipboard?.writeText(current().text).then(() => banner('Скопировано'), () => banner('Не удалось скопировать', true));
+  body.querySelector('[data-copy]').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    try {
+      await navigator.clipboard.writeText(current().text);
+      confirmCopy(button);
+    } catch { banner('Не удалось скопировать', true); }
   });
   body.querySelector('[data-again]').addEventListener('click', () => {
     if (current().status !== 'running') startJob(item, true);

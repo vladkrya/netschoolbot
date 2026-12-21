@@ -9,6 +9,7 @@
 // отправляет человек сам.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { $, api, banner, esc, state } from './core.js';
 import { notify, select, tap } from './haptics.js';
 import { ICONS } from './icons.js';
@@ -117,11 +118,12 @@ function guessRecipient(list, hint) {
   return pool.length === 1 ? pool[0] : null;
 }
 
-function copy(text) {
-  navigator.clipboard?.writeText(text).then(
-    () => { notify('success'); banner('Скопировано', false, 1500); },
-    () => notify('error'),
-  );
+async function copy(text, button) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify('success');
+    confirmCopy(button);
+  } catch { notify('error'); banner('Не удалось скопировать', true); }
 }
 
 /** Отдельным экраном — из настроек, когда вкладки «Помощник» в панели нет. */
@@ -211,7 +213,7 @@ function mount(body, { tab = false } = {}) {
               <button class="chip active" data-act="compose">${ICONS.send} Отправить</button>
               <button class="chip" data-act="fix">Подправить</button>
               <button class="chip" data-act="drop">Не отправлять</button>
-              <button class="chip ghost" data-act="copy" aria-label="Копировать">Копировать</button>
+              ${copyButton('data-act="copy"')}
             </div>`;
       }
     };
@@ -248,7 +250,7 @@ function mount(body, { tab = false } = {}) {
       on('fix', () => { set('fix'); input.focus({ preventScroll: true }); });
       on('drop', () => set('dropped'));
       on('restore', () => set('draft'));
-      on('copy', () => copy(letter.subject ? `${letter.subject}\n\n${letter.text}` : letter.text));
+      on('copy', (event) => copy(letter.subject ? `${letter.subject}\n\n${letter.text}` : letter.text, event.currentTarget));
       on('edit', () => { letter.editing = true; select(); draw(); });
       on('cancel-edit', () => { letter.editing = false; letter.status = 'draft'; draw(); });
       on('save', () => {
@@ -292,11 +294,9 @@ function mount(body, { tab = false } = {}) {
     }
     if (after) el.insertAdjacentHTML('beforeend', `<div class="ai-text">${rich(after)}</div>`);
     if (!match) {
-      const button = document.createElement('button');
-      button.className = 'ai-copy';
-      button.textContent = 'Копировать';
-      button.addEventListener('click', () => copy(plain(message.content)));
-      el.appendChild(button);
+      el.insertAdjacentHTML('beforeend', copyButton('data-ai-copy'));
+      const button = el.querySelector('[data-ai-copy]');
+      button.addEventListener('click', () => copy(plain(message.content), button));
     }
     return el;
   }

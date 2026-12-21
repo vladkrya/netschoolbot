@@ -5,7 +5,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from app import moderation as mod
-from app.domain.records import DiaryDay, Lesson
+from app.domain.records import DiaryDay, HomeworkRecord, Lesson, MarkRecord
 from tests.test_admin_screen import client, app_context  # noqa: F401
 from tests.test_repositories import make_user
 
@@ -163,22 +163,69 @@ async def test_roles_announcements_and_partial_bells(client, app_context, users,
     ]
     assert all(item.get("title") != "Изменился порядок уроков" for item in result["moderation_notices"])
 
-    other_date = date + dt.timedelta(days=2)
+    other_date = date + dt.timedelta(days=7)
     safety = Lesson(3, "ОБЗР", "10:30", "11:15", "15")
     await mod.observe(app_context, eight, [DiaryDay(other_date, [safety])], date)
     cross = {**swap, "swap_key": mod.lesson_key(mod.lesson_fields(safety)),
              "swap_date": other_date.isoformat(), "request_id": "afbce5cb-01e3-48cc-86e7-5f2d4d196893"}
     cross_id = await publish_swap(cross)
     assert await publish_swap(cross) == cross_id
-    for value, lesson, subject, room in ((date, physics, "ОБЗР", "15"),
-                                         (other_date, safety, "Физика", "42")):
-        result = {"date": value.isoformat(), "lessons": [{**mod.lesson_fields(lesson), "marks": [5]}]}
-        changes = await mod.changes_for(app_context, eight, result["date"], result["date"])
-        mod.apply_day(result, changes)
-        assert result["lessons"][0]["subject"] == subject
-        assert result["lessons"][0]["room"] == room
-        assert result["lessons"][0]["number"] == 3
-        assert result["lessons"][0]["marks"] == []
+    physics_mark = MarkRecord("Физика", date, "Ответ", "", "5")
+    safety_mark = MarkRecord("ОБЗР", other_date, "Ответ", "", "4")
+    physics_hw = HomeworkRecord("Физика", date, "ДЗ", "§ 1", assignment_id=11)
+    safety_hw = HomeworkRecord("ОБЗР", other_date, "ДЗ", "§ 2", assignment_id=22)
+    days = [
+        DiaryDay(date, [replace(physics, marks=(physics_mark,), homework=(physics_hw,))],
+                 [physics_mark], [physics_hw]),
+        DiaryDay(other_date, [replace(safety, marks=(safety_mark,), homework=(safety_hw,))],
+                 [safety_mark], [safety_hw]),
+    ]
+
+    async def fetch_days(user, **kwargs):
+        today = kwargs.get("today", date)
+        monday = today - dt.timedelta(days=today.weekday())
+        return [day for day in days if monday <= day.day <= monday + dt.timedelta(days=6)]
+
+    monkeypatch.setattr(app_context.diary, "fetch_diary", fetch_days)
+    for week, value, subject, room, source_date, grade, hw in (
+        (0, date, "ОБЗР", "15", other_date, "4", safety_hw),
+        (1, other_date, "Физика", "42", date, "5", physics_hw),
+    ):
+        response = await client.get("/mini/api/diary", headers=headers[2],
+                                    params={"week": str(week), "window": "current", "refresh": "1"})
+        assert response.status == 200
+        result = next(day for day in (await response.json())["data"]["days"] if day["date"] == value.isoformat())
+        lesson = result["lessons"][0]
+        assert lesson["subject"] == subject
+        assert lesson["room"] == room
+        assert lesson["number"] == 3
+        assert lesson["marks"][0]["mark"] == grade
+        assert lesson["marks"][0]["date"] == source_date.isoformat()
+        assert lesson["marks"][0]["moderation_date"] == value.isoformat()
+        assert lesson["homework"][0]["text"] == hw.text
+        assert lesson["homework"][0]["key"] == hw.key
+        assert lesson["homework"][0]["date"] == value.isoformat()
+        assert lesson["homework"][0]["school_date"] == source_date.isoformat()
+        assert result["marks"] == lesson["marks"]
+        assert result["homework"] == lesson["homework"]
+    app_context.diary.homework = [physics_hw, safety_hw]
+    response = await client.get("/mini/api/homework", headers=headers[2])
+    assert response.status == 200
+    homework = (await response.json())["data"]["items"]
+    assert {(item["id"], item["date"], item["school_date"]) for item in homework} == {
+        (11, other_date.isoformat(), date.isoformat()),
+        (22, date.isoformat(), other_date.isoformat()),
+    }
+    reverse_cross = await publish_swap({**cross, "request_id": "c1ff7bec-f884-47ec-9359-5d4cb3653506"})
+    response = await client.get("/mini/api/diary", headers=headers[2], params={"week": "0", "window": "current"})
+    result = next(day for day in (await response.json())["data"]["days"] if day["date"] == date.isoformat())
+    lesson = result["lessons"][0]
+    assert lesson["subject"] == "Физика"
+    assert lesson["marks"][0]["mark"] == "5"
+    assert "moderation_date" not in lesson["marks"][0]
+    assert lesson["homework"][0]["id"] == 11
+    assert "school_date" not in lesson["homework"][0]
+    assert (await client.delete(f"{root}/changes/{reverse_cross}", headers=headers[2])).status == 200
     middle = date + dt.timedelta(days=1)
     assert not list(mod.dates_for({"date": date.isoformat(), "end_date": other_date.isoformat(),
                                   "payload": json.dumps({"cross_date_entries": [

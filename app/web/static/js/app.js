@@ -2,7 +2,7 @@
 'use strict';
 
 import {
-  $, api, assistantEnabled, forgetRevalidated, banner, base, demo, isMyschool, isOffline, isReadOnly, keepTouch, noConnectionText, school, sgoSaid, state, student, studentFirstName, syncFinished, syncStarted, tg, token,
+  $, api, assistantEnabled, forgetRevalidated, banner, base, demo, isMyschool, isOffline, isReadOnly, keepTouch, noConnectionText, school, sgoSaid, state, stillMotion, student, studentFirstName, syncFinished, syncStarted, tg, token,
 } from './core.js';
 import { initDay, loadDay, restoreDay } from './day.js';
 import { initUpdates, reopenScreens, takeResume } from './update.js';
@@ -364,7 +364,8 @@ function initNav() {
   const BASE_SY = 1.18;
   let drag = null;
   let frame = 0;
-  let lastRelease = 0;
+  let lastRelease = -Infinity;
+  const liquid = () => document.documentElement.classList.contains('new-panel');
 
   const geometry = () => {
     // Отступ 4px внутри рамки — как у .nav-glider в app.css.
@@ -383,10 +384,13 @@ function initNav() {
     const target = drag.x - left - cell / 2;
     drag.v = (drag.v + (target - drag.pos) * 0.32) * 0.5;
     drag.pos += drag.v;
+    const baseX = liquid() ? 1.38 : BASE_SX;
+    const baseY = liquid() ? 1.54 : BASE_SY;
     const extra = Math.min(Math.abs(drag.v) * 0.012, 0.32);
-    drag.sx += (BASE_SX + extra - drag.sx) * 0.35;
-    const sy = BASE_SY - (drag.sx - BASE_SX) / 2;
-    const inset = Math.max(0, (cell * (drag.sx - 1)) / 2 - 4);
+    drag.sx += (baseX + extra - drag.sx) * 0.35;
+    drag.sy += (baseY - extra * 0.4 - drag.sy) * 0.32;
+    const sy = liquid() ? drag.sy : BASE_SY - (drag.sx - BASE_SX) / 2;
+    const inset = liquid() ? 0 : Math.max(0, (cell * (drag.sx - 1)) / 2 - 4);
     drag.pos = Math.max(inset, Math.min(inner - cell - inset, drag.pos));
     nav.style.setProperty('--x', `${drag.pos.toFixed(2)}px`);
     nav.style.setProperty('--sx', drag.sx.toFixed(3));
@@ -421,6 +425,15 @@ function initNav() {
   const MOVE_PX = 6;
   let pending = null;
   let holdTimer = 0;
+  window.addEventListener('netschool:nav', () => {
+    clearTimeout(holdTimer);
+    pending = null;
+    if (!drag) return;
+    drag = null;
+    cancelAnimationFrame(frame);
+    ['--x', '--sx', '--sy'].forEach((name) => nav.style.removeProperty(name));
+    nav.classList.remove('dragging');
+  });
 
   const begin = () => {
     clearTimeout(holdTimer);
@@ -439,7 +452,7 @@ function initNav() {
     const under = indexAt(pending.x - left, cell);
     // Капля вырастает из линзы текущей вкладки и плывёт к пальцу.
     drag = {
-      id: pending.id, x: pending.x, pos: current * cell, v: 0, sx: 1,
+      id: pending.id, x: pending.x, pos: current * cell, v: 0, sx: 1, sy: 1,
       index: under, moved: false,
     };
     pending = null;
@@ -450,11 +463,11 @@ function initNav() {
   };
 
   nav.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || drag || pending) return;
+    if (event.button !== 0 || drag || pending || stillMotion()) return;
     // На компьютере панель — колонка слева (wide.css): там капля не нужна.
     if (getComputedStyle(nav).flexDirection === 'column') return;
     pending = { id: event.pointerId, x: event.clientX, startX: event.clientX, mouse: event.pointerType === 'mouse' };
-    holdTimer = setTimeout(begin, HOLD_MS);
+    holdTimer = setTimeout(begin, liquid() ? 75 : HOLD_MS);
   });
 
   nav.addEventListener('pointermove', (event) => {

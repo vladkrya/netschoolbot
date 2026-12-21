@@ -1,6 +1,7 @@
 // Родные: приглашения, права доступа и отзыв.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { $, api, banner, errorCard, esc, initData, isReadOnly, showFailure, skeleton, tg } from './core.js';
 import { onScreenRefresh, pushScreen } from './screens.js';
 import { notify, select, tap } from './haptics.js';
@@ -71,17 +72,18 @@ export async function openFamily() {
         const canShare = Boolean(navigator.share) || Boolean(initData && tg?.openTelegramLink);
         box.innerHTML = `<p class="muted small">Ссылка одноразовая и действует сутки. Нажмите на неё, чтобы скопировать.</p>
           <input class="field family-url" readonly value="${esc(invite.url)}">
-          <button class="btn" id="familySend">${canShare ? 'Отправить ссылку' : 'Скопировать ссылку'}</button>`;
+          ${copyButton('id="familyCopy"', 'Скопировать ссылку')}
+          ${canShare ? '<button class="btn" id="familySend">Отправить ссылку</button>' : ''}`;
         const copy = async () => {
-          try { await navigator.clipboard.writeText(invite.url); notify('success'); banner('Ссылка скопирована', false, 2500); }
+          try { await navigator.clipboard.writeText(invite.url); notify('success'); confirmCopy($('familyCopy')); }
           catch { box.querySelector('.family-url').select(); }
         };
         box.querySelector('.family-url').addEventListener('click', copy);
-        $('familySend').addEventListener('click', () => {
+        $('familyCopy').addEventListener('click', copy);
+        $('familySend')?.addEventListener('click', () => {
           tap();
           if (navigator.share) navigator.share({ url: invite.url, text }).catch(() => {});
           else if (initData && tg?.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(invite.url)}&text=${encodeURIComponent(text)}`);
-          else copy();
         });
         button.textContent = 'Новая ссылка';
         button.classList.add('outline');

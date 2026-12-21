@@ -796,7 +796,10 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .mail-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; row-gap: 8px; font-size: 13px; }
 .mail-meta dt { color: var(--text2); }
 .mail-meta dd { margin: 0; overflow-wrap: anywhere; }
+.mail-paper { background: var(--card); padding: 14px; border-radius: var(--radius); }
+.mail-paper .mail-envelope { padding: 0; background: transparent; }
 .mail-message-text { line-height: 1.5; }
+.mail-crumple-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 99; pointer-events: none; }
 .recipient-group { margin-top: 12px; }
 .recipient-group > summary { cursor: pointer; padding: 10px 4px; font-weight: 600; }
 .recipient-group > summary span { float: right; font-weight: 400; }
@@ -1759,7 +1762,7 @@ body::after, .bottom-nav, .fab, .hw-fog { margin-bottom: calc(-1 * var(--pin-shi
 .whatif-mode { display: flex; margin: 8px 0 12px; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--text2) 12%, transparent); }
 .whatif-mode[hidden] { display: none; }
 .whatif-mode .seg-lens { display: none; }
-.whatif-mode button { flex: 1; padding: 6px 0; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text2); transition: color .25s, background .25s; }
+.whatif-mode button { flex: 1; min-width: 0; text-align: center; padding: 6px 0; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text2); transition: color .25s, background .25s; }
 .whatif-mode button.on { background: var(--card); color: var(--primary); box-shadow: 0 1px 4px rgba(16, 24, 40, .12); }
 .whatif-hint { margin-bottom: 8px; }
 /* Настоящие оценки, которые можно убрать из расчёта. */
@@ -3688,3 +3691,30 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 @media (max-width: 360px) {
   .chatgpt-permission-header, .chatgpt-permission-fields, .chatgpt-permission-actions { padding-right: 14px; padding-left: 14px; }
 }
+
+/* Copy confirmation uses an icon spring, shared by links and standalone controls. */
+.animated-copy {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 6px 0;
+  padding: 0;
+  border-radius: 10px;
+}
+.animated-copy.compact-copy {
+  width: 28px;
+  height: 28px;
+  margin: 0 0 0 4px;
+  border-radius: 6px;
+}
+.attach-row > .animated-copy {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+}
+.copy-glyph { display: grid; width: 20px; height: 20px; place-items: center; }
+.compact-copy .copy-glyph { width: 16px; height: 16px; }
+.copy-glyph > span { grid-area: 1 / 1; display: grid; place-items: center; width: 100%; height: 100%; transform-origin: center; }
+.copy-glyph .icon { width: 100%; height: 100%; }
+.copy-glyph-check { color: var(--g5); opacity: 0; transform: scale(.4); }
+.copy-glyph-check svg { stroke-width: 2.4; }

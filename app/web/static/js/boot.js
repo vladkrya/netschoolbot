@@ -216,6 +216,13 @@ async function boot() {
   if (navigator.vendor === 'Apple Computer, Inc.' && navigator.maxTouchPoints === 0) {
     document.documentElement.classList.add('mac-webkit');
   }
+  if (tg?.initData && document.documentElement.dataset.holiday === 'winter') {
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      try { tg.setHeaderColor?.(color); } catch { /* старый клиент Telegram */ }
+      try { tg.setBottomBarColor?.(color); } catch { /* старый клиент Telegram */ }
+    }
+  }
   tg?.ready();
   tg?.expand();
   initIosHaptics();

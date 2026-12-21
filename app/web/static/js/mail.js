@@ -7,7 +7,8 @@ import {
 } from './core.js';
 import { notify, select } from './haptics.js';
 import { ICONS } from './icons.js';
-import { markScreen, popScreen, pushScreen, reopenOnRefresh } from './screens.js';
+import { markScreen, popScreen, pushScreen, reopenOnRefresh, topScreen } from './screens.js';
+import { crumpleLetter } from './mail-crumple.js';
 import { closeSheet, openSheet } from './sheet.js';
 import { setMailBadge } from './tabs.js';
 import { initFileDrop } from './ui-motion.js';
@@ -301,12 +302,16 @@ function dropFromList(id) {
     { opacity: 1, transform: 'none', height: `${height}px` },
     { opacity: 0, transform: 'translateX(-30%)', height: `${height}px`, offset: 0.6 },
     { opacity: 0, transform: 'translateX(-30%)', height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' },
-  ], { duration: 420, easing: 'cubic-bezier(.2, .8, .3, 1)' }).finished.then(() => { if (list) render(); }, () => {});
+  ], { duration: 420, easing: 'cubic-bezier(.2, .8, .3, 1)' }).finished.then(() => {
+    if (list && current() === list && mode === 'mail' && element.isConnected) render();
+  }, () => {});
 }
 
 /** Удалить письмо или вернуть его из «Удалённых». */
 async function moveMessage(id, restore, button) {
   if (!restore && !window.confirm('Переместить письмо в «Удалённые»? Вернуть его можно оттуда же.')) return;
+  const sourceFolder = folder;
+  const screen = button.closest('.screen');
   select();
   button.disabled = true;
   button.classList.add('loading');
@@ -320,8 +325,20 @@ async function moveMessage(id, restore, button) {
     return;
   }
   notify('success');
-  popScreen();
-  dropFromList(id);
+  button.classList.remove('loading');
+  if (!restore && topScreen() === screen) {
+    const paper = screen.querySelector('.mail-paper');
+    try {
+      if (await crumpleLetter(paper, button)) paper.style.visibility = 'hidden';
+    } catch { /* Удаление уже выполнено. */ }
+  }
+  if (topScreen() === screen) popScreen();
+  if (folder === sourceFolder && mode === 'mail' && state.tab === 'mail' && current()) {
+    dropFromList(id);
+  } else {
+    const list = sourceFolder === 'Inbox' ? state.mail : otherFolders.get(sourceFolder);
+    if (list) list.messages = list.messages.filter((item) => String(item.id) !== String(id));
+  }
   // Другая папка изменилась тоже — перечитаем её, когда откроют.
   if (restore) {
     state.mail = null;
@@ -340,13 +357,15 @@ export async function openMessage(id) {
     const { data } = await api(`/api/mail/${encodeURIComponent(id)}`);
     body.innerHTML = `
       <div class="detail mail-detail">
-        <div class="mail-envelope winter-detail winter-detail-letter">
-          <div class="detail-label">Тема:</div><h2>${esc(data.subject || 'Без темы')}</h2>
-          <dl class="mail-meta"><dt>От кого</dt><dd>${esc(data.author || 'Без отправителя')}</dd>
-          ${data.sent ? `<dt>Дата</dt><dd>${esc(observedTime(data.sent) || shortDate(data.sent.slice(0, 10)))}</dd>` : ''}</dl>
+        <div class="mail-paper">
+          <div class="mail-envelope winter-detail winter-detail-letter">
+            <div class="detail-label">Тема:</div><h2>${esc(data.subject || 'Без темы')}</h2>
+            <dl class="mail-meta"><dt>От кого</dt><dd>${esc(data.author || 'Без отправителя')}</dd>
+            ${data.sent ? `<dt>Дата</dt><dd>${esc(observedTime(data.sent) || shortDate(data.sent.slice(0, 10)))}</dd>` : ''}</dl>
+          </div>
+          <div class="detail-text mail-message-text">${escRich(data.text) || '<span class="muted">Пустое письмо</span>'}</div>
+          ${attachmentsHtml(data.attachments)}
         </div>
-        <div class="detail-text mail-message-text">${escRich(data.text) || '<span class="muted">Пустое письмо</span>'}</div>
-        ${attachmentsHtml(data.attachments)}
         <button class="btn outline mail-move${inDeleted ? '' : ' danger'}" id="mailMove" data-online>${inDeleted ? '↩ Вернуть во входящие' : '🗑 Удалить'}</button>
       </div>`;
     body.querySelector('#mailMove').addEventListener('click', (event) => moveMessage(id, inDeleted, event.currentTarget));

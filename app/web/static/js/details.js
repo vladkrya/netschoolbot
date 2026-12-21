@@ -3,7 +3,7 @@
 'use strict';
 
 import {
-  DUTY_MARK, absenceText, api, attachmentsHtml, banner, esc, escRich, forDate, fullDate, isAbsence,
+  DUTY_MARK, absenceText, api, attachmentsHtml, banner, dayMonth, esc, escRich, forDate, fullDate, isAbsence,
   isoToday, lessonNo, markClass, refuseReadOnly, state,
 } from './core.js';
 import { notify, tap } from './haptics.js';
@@ -237,10 +237,11 @@ function freshHomework(item) {
 }
 
 function freshMark(mark) {
-  const day = dayData(mark.date);
-  return [...(day?.marks || []), ...lessonsOf(mark.date).flatMap((lesson) => lesson.marks || [])]
+  const date = mark.moderation_date || mark.date;
+  const day = dayData(date);
+  return [...(day?.marks || []), ...lessonsOf(date).flatMap((lesson) => lesson.marks || [])]
     .find((other) => other.subject === mark.subject && other.type === mark.type && other.title === mark.title
-      && other.lesson_number === mark.lesson_number) || mark;
+      && other.lesson_number === mark.lesson_number && other.date === mark.date) || mark;
 }
 
 export function openLesson(lesson, iso) {
@@ -265,6 +266,7 @@ export function openLesson(lesson, iso) {
           <span class="task-kind">${esc(mark.type || 'Оценка')}</span>
           ${markBox(mark.mark)}
         </div>
+        ${markOriginalDate(mark)}
         <span class="task-go">Перейти ›</span>
       </button>`),
     // Новый дизайн: задание целиком прямо здесь, без отдельного экрана.
@@ -319,6 +321,12 @@ export function openLesson(lesson, iso) {
 
 /** Оценка на экране урока: вид работы, оценка с коэффициентом, комментарий
  *  учителя и когда внесена. */
+function markOriginalDate(mark) {
+  return mark.moderation_date && mark.date !== mark.moderation_date
+    ? `<div class="hw-times">Фактически оценка за ${esc(dayMonth(mark.date))}</div>`
+    : '';
+}
+
 function markBlock(mark) {
   const work = realTopic(mark.topic, mark);
   const entered = compactTime(mark.marked_at || mark.published_at);
@@ -330,6 +338,7 @@ function markBlock(mark) {
       </div>
       ${work ? `<div class="detail-text">${esc(work)}</div>` : ''}
       ${mark.comment ? `<div class="mark-comment"><span class="detail-label">Комментарий учителя</span>${esc(mark.comment)}</div>` : ''}
+      ${markOriginalDate(mark)}
       ${entered ? `<div class="hw-times">Внесена ${esc(entered)}</div>` : ''}
     </div>`;
 }
@@ -463,9 +472,9 @@ function realTopic(text, mark) {
 }
 
 export function openMark(mark, subject, lessonTopic = '') {
-  const body = pushScreen(mark.type || 'Оценка', forDate(mark.date));
+  const body = pushScreen(mark.type || 'Оценка', forDate(mark.moderation_date || mark.date));
   markScreen(body, 'mark', [mark, subject, lessonTopic]);
-  reopenOnRefresh(body, () => openMark(freshMark(mark), subject, lessonTopic), () => ensureWeek(mark.date, true));
+  reopenOnRefresh(body, () => openMark(freshMark(mark), subject, lessonTopic), () => ensureWeek(mark.moderation_date || mark.date, true));
   // Тема — это тема урока; название работы показываем отдельно, если оно
   // есть и не совпадает с ней. Раньше в «Тему» шло что попало, вплоть до
   // самой оценки, когда у работы не было названия.
@@ -486,6 +495,7 @@ export function openMark(mark, subject, lessonTopic = '') {
         ${mark.marked_at ? `<span class="grade-entered">Внесена ${esc(compactTime(mark.marked_at))}</span>` : ''}
         ${markBox(mark.mark)}
       </div>
+      ${markOriginalDate(mark)}
       ${mark.comment ? `<div class="detail-label">Комментарий учителя</div><div class="detail-text">${esc(mark.comment)}</div>` : ''}
     </div>`;
   bindSubject(body, subject || mark.subject, mark.date);

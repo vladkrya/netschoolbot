@@ -2,6 +2,7 @@
 // Сервер — app/web/devices.py. Telegram — основной сеанс, его не завершить.
 'use strict';
 
+import { copyButton, confirmCopy } from './copy-button.js';
 import { api, banner, esc, initData, plural, showFailure, tg } from './core.js';
 import { notify } from './haptics.js';
 import { ICONS } from './icons.js';
@@ -197,7 +198,7 @@ async function openNewDevice(onConnected) {
         <p class="device-timer">Действует <b data-left>${countdown(data.expires - Date.now() / 1000)}</b> · на одно открытие
           <button class="link device-hide" data-hide hidden>Скрыть</button></p>
         <div class="device-new-actions">
-          <button class="btn" data-copy>${ICONS.doc} Скопировать</button>
+          ${copyButton('data-copy', 'Скопировать ссылку')}
           ${navigator.share ? `<button class="btn outline" data-share>${ICONS.share} Поделиться</button>` : ''}
           ${external ? `<button class="btn outline" data-open>${ICONS.external} В браузере</button>` : ''}
           ${data.qr ? `<button class="btn outline" data-qr>${ICONS.qr} ${initData ? 'QR-код в чат' : 'Сохранить QR'}</button>` : ''}
@@ -213,11 +214,16 @@ async function openNewDevice(onConnected) {
     };
     body.querySelector('[data-reveal]').addEventListener('click', () => reveal(true));
     hide.addEventListener('click', () => reveal(false));
-    body.querySelector('[data-copy]').addEventListener('click', () => {
-      navigator.clipboard?.writeText(data.url).then(
-        () => { notify('success'); banner('Ссылка скопирована', false, 1500); },
-        () => { notify('error'); banner('Не получилось скопировать — откройте и выделите ссылку вручную', true); },
-      );
+    body.querySelector('[data-copy]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText(data.url);
+        notify('success');
+        confirmCopy(button);
+      } catch {
+        notify('error');
+        banner('Не получилось скопировать — откройте и выделите ссылку вручную', true);
+      }
     });
     body.querySelector('[data-share]')?.addEventListener('click', () => {
       navigator.share({ title: 'СГОшка', url: data.url }).catch(() => {});

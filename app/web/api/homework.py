@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 
 from aiohttp import web
 
 from ...context import AppContext
+from ... import moderation
 from ...domain import formatting
 from ...domain.models import ApiMode, User
+from ...netschool.errors import NetSchoolError
 from ..viewing import VIEWER
 from .base import _cached, context, current_user, json_error, routes
-from .diary import _homework_to_json
+from .diary import _homework_to_json, diary as diary_week
 from .mail import _safe_filename
 
 
@@ -160,7 +163,50 @@ async def homework(request: web.Request) -> web.Response:
             ]
         }
 
-    return await _cached(request, "homework:past" if past else "homework", produce)
+    response = await _cached(request, "homework:past" if past else "homework", produce)
+    if response.status != 200:
+        return response
+    app, user = context(request), current_user(request)
+    scope = await moderation.diary_scope(app, user)
+    if scope is None:
+        return response
+    today = user.today()
+    monday = today - dt.timedelta(days=today.weekday())
+    start, end = ((today - dt.timedelta(weeks=4), today - dt.timedelta(days=1)) if past
+                  else (monday, monday + dt.timedelta(weeks=2, days=6)))
+    _, linked = await moderation.linked_changes(app, scope, start, end)
+    weeks = {
+        date - dt.timedelta(days=date.weekday())
+        for iso in linked
+        for date in (dt.date.fromisoformat(iso),)
+    }
+    if not weeks:
+        return response
+
+    payload = json.loads(response.body)
+    moved = {}
+    for week in sorted(weeks):
+        try:
+            diary = await diary_week(request, week_start=week)
+        except NetSchoolError:
+            continue
+        if diary.status != 200:
+            continue
+        for day in json.loads(diary.body)["data"]["days"]:
+            for lesson in day["lessons"]:
+                for item in lesson.get("homework", []):
+                    if item.get("school_date"):
+                        moved[(item["key"], item.get("revision_key"), item["school_date"])] = item
+    items = [
+        item for item in payload["data"]["items"]
+        if (item["key"], item.get("revision_key"), item["date"]) not in moved
+    ]
+    for item in moved.values():
+        date = dt.date.fromisoformat(item["date"])
+        if start <= date <= end:
+            items.append({**item, "label": formatting.date_label(date)})
+    payload["data"]["items"] = sorted(items, key=lambda item: (item["date"], item["subject"]))
+    return web.json_response(payload, headers={"Cache-Control": "no-store"})
 
 
 @routes.get("/api/homework/changes")
