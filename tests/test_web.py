@@ -750,6 +750,8 @@ class TestData:
         extra = Attachment(2, "Подсказка.pdf")
         original = HomeworkRecord("Алгебра", user.today(), "ДЗ", "Упр. 1",
                                   assignment_id=123, attachments=(first,))
+        app_context.diary.homework = [replace(original, text="Не указана")]
+        await watcher.run_once()
         app_context.diary.homework = [original]
         await watcher.run_once()
 

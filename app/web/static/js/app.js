@@ -638,13 +638,27 @@ function initResume() {
 
 async function refreshCurrentTab(event) {
   const done = event?.detail?.done || (() => {});
-  if (state.refreshing || $('screens').childElementCount) { done(); return; }
+  if (state.refreshing) {
+    if (event?.detail?.done) {
+      try {
+        await api('/api/diary?refresh=1');
+      } catch (error) {
+        if (!error.sgoDown && !sgoSaid(error)) banner(error.message, true);
+      }
+    }
+    done();
+    return;
+  }
+  if ($('screens').childElementCount && !event?.detail?.done) { done(); return; }
   forgetRevalidated();
   state.refreshing = true;
   $('refreshBtn').disabled = true;
   syncStarted();
   try {
-    if (['day', 'schedule', 'homework', 'totals', 'mail'].includes(state.tab)) {
+    if ($('screens').childElementCount) {
+      await api('/api/diary?refresh=1');
+      await refreshScreen();
+    } else if (['day', 'schedule', 'homework', 'totals', 'mail'].includes(state.tab)) {
       await quietly(() => TABS[state.tab](true));
     } else {
       await api('/api/diary?refresh=1');

@@ -338,7 +338,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* Сервер «Сетевого города» школы лежит (sgo.js): полупрозрачная карточка
    сверху, текст и кнопки мелкие — не перекрывает сохранённый дневник. */
 .sgo-down {
-  position: fixed; left: 12px; right: 12px; top: calc(var(--header-h) + 8px); z-index: 71;
+  position: fixed; left: 12px; right: 12px; top: calc(var(--safe-top) + 8px); z-index: 71;
   padding: 10px 34px 10px 12px; border-radius: var(--radius); font-size: 13px; line-height: 1.35;
   color: var(--text);
   background: var(--glass);

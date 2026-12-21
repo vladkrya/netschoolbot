@@ -111,7 +111,7 @@ test('a delayed status failure cannot restore a card after the diary recovered',
   let resolve;
   const pending = new Promise((done) => { resolve = done; });
   const context = vm.createContext({ ...h.globals,
-    $: (id) => h.elements.get(id), api: () => pending, demo: false,
+    $: (id) => h.elements.get(id), api: () => pending, demo: false, isOffline: () => false,
     markSgoDown: h.core.markSgoDown,
   });
   const sgo = vm.runInContext(`${source('sgo')}\n({ checkServer });`, context);
@@ -125,6 +125,43 @@ test('a delayed status failure cannot restore a card after the diary recovered',
   await checking;
   assert.equal(h.elements.has('sgoDown'), false);
   assert.equal(h.core.sgoDown(), false);
+});
+
+test('a cached server status and a lost internet connection cannot show a school outage', async () => {
+  const h = setup();
+  h.elements.delete('sgoDown');
+  let calls = 0;
+  let offline = true;
+  const context = vm.createContext({ ...h.globals,
+    $: (id) => h.elements.get(id), demo: false, isOffline: () => offline,
+    api: async () => { calls += 1; return { offline: true, data: { state: 'down' } }; },
+  });
+  const sgo = vm.runInContext(`${source('sgo')}\n({ checkServer });`, context);
+  await sgo.checkServer({ failed: true });
+  assert.equal(calls, 0);
+  offline = false;
+  await sgo.checkServer({ failed: true });
+  assert.equal(calls, 1);
+  assert.equal(h.elements.has('sgoDown'), false);
+});
+
+test('retry refreshes the diary even when a lesson screen is open', async () => {
+  const calls = [];
+  const state = { refreshing: false };
+  const button = {};
+  const code = source('app').split('async function refreshCurrentTab(event) {')[1]
+    .split('/** Обновить экран поверх вкладки')[0];
+  const context = vm.createContext({
+    state, $: id => id === 'screens' ? { childElementCount: 1 } : button,
+    forgetRevalidated() {}, syncStarted() {}, syncFinished() {},
+    api: async path => calls.push(path),
+    refreshScreen: async () => calls.push('screen'),
+  });
+  const refresh = vm.runInContext(`(async function refreshCurrentTab(event) {${code})`, context);
+  await refresh({ detail: { done() { calls.push('done'); } } });
+  assert.deepEqual(calls, ['/api/diary?refresh=1', 'screen', 'done']);
+  assert.equal(button.disabled, false);
+  assert.equal(state.refreshing, false);
 });
 
 test('homework updates use the verified alternate during a primary outage', async () => {

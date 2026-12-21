@@ -174,16 +174,18 @@ function prefillBells(form, data) {
 
 function lessonForm(lesson, index, lessons) {
   const shown = lesson.effective || lesson;
-  const swaps = lessons.filter(other => other.date === lesson.date && other.class_key === lesson.class_key
-      && (other.effective || other).number !== shown.number)
-    .sort((a, b) => (a.effective || a).number - (b.effective || b).number);
+  const swaps = lessons.filter(other => other.class_key === lesson.class_key
+      && (other.date === lesson.date
+        ? (other.effective || other).number !== shown.number
+        : !shown.moderation_cancelled && !other.effective?.moderation_cancelled))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.effective || a).number - (b.effective || b).number);
   const swapForm = swaps.length ? `<form class="card moderation-swap" data-form="swap" data-lesson-index="${index}"
-      data-number="${shown.number}" data-subject="${esc(shown.subject)}">
+      data-date="${lesson.date}" data-number="${shown.number}" data-subject="${esc(shown.subject)}">
     <h3>Поменять уроки местами</h3>
     <label>Второй урок <select name="swap_key" required>
       <option value="">Выберите урок</option>${swaps.map(other => {
       const target = other.effective || other;
-      return `<option value="${esc(other.lesson_key)}" data-number="${target.number}" data-subject="${esc(target.subject)}">${target.number}. ${esc(target.subject)}${target.moderation_cancelled ? ' (отменён)' : ''}</option>`;
+      return `<option value="${esc(other.date + ":" + other.lesson_key)}" data-date="${other.date}" data-key="${esc(other.lesson_key)}" data-number="${target.number}" data-subject="${esc(target.subject)}">${formatDate(other.date)} · ${target.number}. ${esc(target.subject)}${target.moderation_cancelled ? ' (отменён)' : ''}</option>`;
     }).join('')}</select></label>
     <div class="moderation-swap-preview" aria-live="polite" hidden>
       <small class="muted">После перестановки</small><ul data-swap-order></ul>
@@ -214,12 +216,12 @@ function previewSwap(form) {
   order.replaceChildren();
   form.querySelector('[type="submit"]').disabled = !target.value;
   if (!target.value) return;
-  for (const [number, subject] of [
-    [form.dataset.number, target.dataset.subject],
-    [target.dataset.number, form.dataset.subject],
-  ].sort(([a], [b]) => Number(a) - Number(b))) {
+  for (const [date, number, subject] of [
+    [form.dataset.date, form.dataset.number, target.dataset.subject],
+    [target.dataset.date, target.dataset.number, form.dataset.subject],
+  ].sort(([a, x], [b, y]) => a.localeCompare(b) || Number(x) - Number(y))) {
     const row = document.createElement('li');
-    row.textContent = `${number}-й урок · ${subject}`;
+    row.textContent = `${formatDate(date)} · ${number}-й урок · ${subject}`;
     order.append(row);
   }
   preview.hidden = false;
@@ -493,11 +495,18 @@ export function openModeration() {
     } else if (kind === 'swap') {
       const lesson = data.lessons[Number(form.dataset.lessonIndex)];
       if (!fields.swap_key || !form.dataset.requestId || form.elements.swap_key.disabled) return;
+      const target = form.elements.swap_key.selectedOptions[0];
       payload = { ...payload, kind: 'lesson', date: lesson.date, class_key: lesson.class_key,
-        lesson_key: lesson.lesson_key, swap_key: fields.swap_key, request_id: form.dataset.requestId };
-      expectedSwap = new Map([
-        [lesson.lesson_key, Number(form.elements.swap_key.selectedOptions[0].dataset.number)],
-        [fields.swap_key, Number(form.dataset.number)],
+        lesson_key: lesson.lesson_key, swap_key: target.dataset.key, swap_date: target.dataset.date,
+        request_id: form.dataset.requestId };
+      if (target.dataset.date !== lesson.date) {
+        expectedSwap = [
+          [lesson.date, lesson.lesson_key, target.dataset.subject],
+          [target.dataset.date, target.dataset.key, form.dataset.subject],
+        ];
+      } else expectedSwap = new Map([
+        [lesson.lesson_key, Number(target.dataset.number)],
+        [target.dataset.key, Number(form.dataset.number)],
       ]);
       form.elements.swap_key.disabled = true;
     } else if (kind === 'lesson') {
@@ -532,7 +541,12 @@ export function openModeration() {
       }).toString();
       if ((kind === 'lesson' || kind === 'swap') && topScreen()?.contains(form)) popScreen();
       if (!await load()) return;
-      if (expectedSwap) {
+      if (Array.isArray(expectedSwap)) {
+        const applied = expectedSwap.every(([date, key, subject]) => data.lessons.some(lesson =>
+          lesson.date === date && lesson.class_key === payload.class_key && lesson.lesson_key === key
+          && (lesson.effective || lesson).subject === subject));
+        banner(applied ? 'Уроки поменялись местами' : 'Правка записана, проверьте расписание');
+      } else if (expectedSwap) {
         const current = data.lessons.filter(lesson => lesson.date === payload.date && lesson.class_key === payload.class_key
           && expectedSwap.has(lesson.lesson_key));
         const applied = current.length === expectedSwap.size

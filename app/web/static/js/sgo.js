@@ -3,7 +3,7 @@
 // заработает — в Telegram и push на все устройства (status/alerts.py).
 // Здесь же — статус серверов внутри приложения.
 
-import { $, api, banner, base, demo, esc, markSgoDown, openExternal, sgoNoticeShown } from './core.js';
+import { $, api, banner, base, demo, esc, isOffline, markSgoDown, resetSgoWait, openExternal, sgoNoticeShown } from './core.js';
 import { notify as haptic, tap } from './haptics.js';
 import { onScreenRefresh, pushScreen } from './screens.js';
 import { watchStatus } from '../status/live.js';
@@ -52,6 +52,16 @@ document.addEventListener('netschool:sgo-up', () => {
 const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const dateFmt = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+document.addEventListener('netschool:network', event => {
+  if (event.detail.offline) {
+    recoveryGeneration += 1;
+    stopRecovery();
+    slowCheckedAt = 0;
+    if ($('sgoDown')) resetSgoWait();
+    $('sgoDown')?.remove();
+  }
+});
+
 function dismissed() {
   try { return Boolean(sessionStorage.getItem(DISMISSED_KEY)); } catch { return false; }
 }
@@ -63,21 +73,21 @@ export async function checkServer({ failed = false, slow = false } = {}) {
   const generation = recoveryGeneration;
   // Долгая загрузка кончилась неудачей — карточка остаётся и после неё.
   if (failed && !slow && $('sgoDown')?.dataset.slow) delete $('sgoDown').dataset.slow;
-  if (demo || $('sgoDown') || dismissed()) return;
+  if (demo || isOffline() || navigator.onLine === false || $('sgoDown') || dismissed()) return;
   if (!failed) {
     if (Date.now() - slowCheckedAt < SLOW_EVERY_MS) return;
     slowCheckedAt = Date.now();
   }
   if (checking) {
     const result = await checking.catch(() => null);
-    if (generation === recoveryGeneration && failed && result && !$('sgoDown') && !dismissed()) show(result, slow);
+    if (generation === recoveryGeneration && !isOffline() && navigator.onLine !== false && failed && result && !$('sgoDown') && !dismissed()) show(result, slow);
     return;
   }
-  checking = api('/api/sgo/server').then(({ data }) => data);
+  checking = api('/api/sgo/server').then(({ data, offline }) => offline ? null : data);
   try {
     const data = await checking;
-    if (generation !== recoveryGeneration) return;
-    if (!failed && data.state !== 'down') return;
+    if (generation !== recoveryGeneration || isOffline() || navigator.onLine === false) return;
+    if (!data || (!failed && data.state !== 'down')) return;
     show(data, slow && data.state !== 'down');
   } catch {
     /* бот тоже не ответил — об этом скажет обычная плашка */

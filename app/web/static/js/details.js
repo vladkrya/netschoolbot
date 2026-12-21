@@ -396,10 +396,15 @@ export function homeworkTimes(item, format = compactTime) {
 
 export function homeworkChangesHtml(item) {
   if (!item.changes?.length) return '';
-  const rows = item.changes.map((change) => `
+  const hasText = change => typeof change.old_text === 'string'
+    && !/^(?:---)?Не указана(?:---)?$/i.test(change.old_text.trim()) && change.old_text.trim();
+  const changes = item.changes.filter(change => hasText(change) || typeof change.old_comment === 'string'
+    || change.added_files?.length || change.removed_files?.length);
+  if (!changes.length) return '';
+  const rows = changes.map((change) => `
     <li>
       <time datetime="${esc(change.seen_at)}">${esc(compactTime(change.seen_at))}</time>
-      ${typeof change.old_text === 'string' ? `
+      ${hasText(change) ? `
         <div class="detail-text"><strong>Текст задания — было</strong>
 ${escRich(change.old_text) || '—'}</div>
         <div class="detail-text"><strong>Стало</strong>
@@ -416,7 +421,7 @@ ${change.added_files.map(esc).join('\n')}</div>` : ''}
 ${change.removed_files.map(esc).join('\n')}</div>` : ''}
     </li>`).join('');
   return `<details class="hw-changes">
-    <summary>Изменения (${item.changes.length})</summary>
+    <summary>Изменения (${changes.length})</summary>
     <ol>${rows}</ol>
   </details>`;
 }

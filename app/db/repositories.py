@@ -37,7 +37,7 @@ from ..domain.models import (
     parse_marks_filter,
 )
 from ..domain.records import HomeworkRecord, MarkRecord, TrackedMark
-from ..notifications.homework_changes import HomeworkPoll, changes_between, homework_snapshot
+from ..notifications.homework_changes import HomeworkPoll, changes_between, homework_snapshot, visible_changes
 from ..notifications.outbox import OutboxKind, encode
 from .crypto import NO_ENCRYPTION, PasswordCipher
 from .engine import Database
@@ -514,7 +514,8 @@ async def _write_homework_poll(
                     if notify_edit:
                         notify_edits.append(edit)
                 edited.add(key)
-            elif previous["date"] == date and before.get("comment") == snapshot["comment"]:
+            elif (previous["date"] == date and before["text"] == snapshot["text"]
+                  and before.get("comment") == snapshot["comment"]):
                 continue
         writes.append((*scope, key, date, json.dumps(snapshot, ensure_ascii=False)))
     if writes:
@@ -786,9 +787,11 @@ class MarkStateRepository:
         for row in rows:
             key = row["assignment_key"]
             if key in keys:
-                history.setdefault(key, []).append({
-                    "id": row["id"], "seen_at": row["seen_at"], **json.loads(row["payload"]),
-                })
+                changes = visible_changes(json.loads(row["payload"]))
+                if changes:
+                    history.setdefault(key, []).append({
+                        "id": row["id"], "seen_at": row["seen_at"], **changes,
+                    })
         return history
 
     async def homework_change_feed(self, user: User, after: int | None) -> tuple[int, list[dict]]:

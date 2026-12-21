@@ -17,9 +17,20 @@ class HomeworkPoll:
     notify: bool
 
 
+def has_homework_text(text: str) -> bool:
+    return text.strip().casefold() not in {"", "не указана", "---не указана---"}
+
+
+def visible_changes(changes: dict) -> dict:
+    if "old_text" not in changes or has_homework_text(changes["old_text"]):
+        return changes
+    return {key: value for key, value in changes.items() if key not in {"old_text", "new_text"}}
+
+
 def changes_between(before: dict, after: dict) -> dict:
     changes = {}
-    if before["text"] != after["text"]:
+    if (before["text"] != after["text"]
+            and has_homework_text(before["text"])):
         changes.update(old_text=before["text"], new_text=after["text"])
 
     previous_comment, current_comment = before.get("comment"), after.get("comment")

@@ -635,10 +635,14 @@ const sgoRequests = new Set();
 
 export const sgoDown = () => Date.now() < sgoDownUntil;
 
-export function markSgoUp() {
+export function resetSgoWait() {
   sgoDownUntil = 0;
   sgoNoticed = false;
   sgoRecoveryGeneration += 1;
+}
+
+export function markSgoUp() {
+  resetSgoWait();
   $('sgoDown')?.remove();
   if (isMyschool()) $('loginFailed')?.remove();
   document.dispatchEvent(new CustomEvent('netschool:sgo-up'));

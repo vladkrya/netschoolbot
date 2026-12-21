@@ -163,6 +163,31 @@ async def test_roles_announcements_and_partial_bells(client, app_context, users,
     ]
     assert all(item.get("title") != "Изменился порядок уроков" for item in result["moderation_notices"])
 
+    other_date = date + dt.timedelta(days=2)
+    safety = Lesson(3, "ОБЗР", "10:30", "11:15", "15")
+    await mod.observe(app_context, eight, [DiaryDay(other_date, [safety])], date)
+    cross = {**swap, "swap_key": mod.lesson_key(mod.lesson_fields(safety)),
+             "swap_date": other_date.isoformat(), "request_id": "afbce5cb-01e3-48cc-86e7-5f2d4d196893"}
+    cross_id = await publish_swap(cross)
+    assert await publish_swap(cross) == cross_id
+    for value, lesson, subject, room in ((date, physics, "ОБЗР", "15"),
+                                         (other_date, safety, "Физика", "42")):
+        result = {"date": value.isoformat(), "lessons": [{**mod.lesson_fields(lesson), "marks": [5]}]}
+        changes = await mod.changes_for(app_context, eight, result["date"], result["date"])
+        mod.apply_day(result, changes)
+        assert result["lessons"][0]["subject"] == subject
+        assert result["lessons"][0]["room"] == room
+        assert result["lessons"][0]["number"] == 3
+        assert result["lessons"][0]["marks"] == []
+    middle = date + dt.timedelta(days=1)
+    assert not list(mod.dates_for({"date": date.isoformat(), "end_date": other_date.isoformat(),
+                                  "payload": json.dumps({"cross_date_entries": [
+                                      {"date": date.isoformat()}, {"date": other_date.isoformat()}]})},
+                                 middle, middle))
+    assert (await client.delete(f"{root}/changes/{cross_id}", headers=headers[2])).status == 200
+    assert all(change["id"] != cross_id for change in
+               await mod.changes_for(app_context, eight, date.isoformat(), other_date.isoformat()))
+
     assert (await grant(4, ["read"])).status == 200
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[4])).status == 403
     assert (await client.delete(f"{root}/changes/{bells_id}", headers=headers[1])).status == 200

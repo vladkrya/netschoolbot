@@ -234,7 +234,14 @@ async def changes_for(app, scope: Scope, start: str, end: str):
 def dates_for(change: dict, start: dt.date, end: dt.date):
     first = max(start, dt.date.fromisoformat(change["date"]))
     last = min(end, dt.date.fromisoformat(change.get("end_date", change["date"])))
-    weekdays = json.loads(change["payload"]).get("weekdays")
+    payload = json.loads(change["payload"])
+    weekdays = payload.get("weekdays")
+    if "cross_date_entries" in payload:
+        for value in sorted({entry["date"] for entry in payload["cross_date_entries"]}):
+            date = dt.date.fromisoformat(value)
+            if first <= date <= last:
+                yield date
+        return
     for offset in range((last - first).days + 1):
         date = first + dt.timedelta(days=offset)
         if weekdays is None or date.weekday() in weekdays:
@@ -311,6 +318,11 @@ def apply_day(day: dict, changes) -> None:
                 identity = id(lesson)
                 swaps[identity] = (change["id"], payload)
             continue
+        if "cross_date_entries" in payload:
+            entry = next((entry for entry in payload["cross_date_entries"] if entry["date"] == day["date"]), None)
+            if entry is None:
+                continue
+            payload = {**payload, **entry}
         matching = [lesson for lesson, key in originals if key == payload["lesson_key"]]
         if len(matching) != 1:
             continue

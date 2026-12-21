@@ -382,6 +382,13 @@ async def publish(request):
     try:
         date = dt.date.fromisoformat(data.get("date", ""))
         end_date = dt.date.fromisoformat(data["end_date"]) if data.get("end_date") else date
+        swap_date = dt.date.fromisoformat(data["swap_date"]) if data.get("swap_date") else date
+        if swap_date != date:
+            if kind != "lesson" or not data.get("swap_key") or data.get("end_date"):
+                raise ValueError("Неверная дата перестановки")
+            first_date, last_date = sorted((date, swap_date))
+        else:
+            first_date, last_date = date, end_date
     except (ValueError, TypeError):
         return json_error("Проверьте дату")
     right = {"bells": "bells", "lesson": "lessons", "announce": "announce"}[kind]
@@ -389,9 +396,12 @@ async def publish(request):
     if not scope:
         return json_error("Школа или класс не подтверждены", status=403)
     today = user.today()
-    if not today <= date <= today + dt.timedelta(days=21) or not date <= end_date <= date + dt.timedelta(days=92):
+    latest_start = today + dt.timedelta(days=21)
+    if (not today <= first_date <= latest_start
+            or not first_date <= last_date <= first_date + dt.timedelta(days=92)
+            or (swap_date != date and last_date > latest_start)):
         return json_error("Начните в ближайшие три недели и выберите период до 92 дней")
-    if mod.school_year(end_date) != scope.year:
+    if mod.school_year(first_date) != scope.year or mod.school_year(last_date) != scope.year:
         return json_error("Выберите даты в пределах учебного года")
     if end_date != date and kind == "announce":
         return json_error("Укажите одну дату для объявления")
@@ -418,7 +428,7 @@ async def publish(request):
             school_scope = mod.Scope(*scope.school, scope.year)
             payload["moderator_role"] = "school" if await mod.allowed(app, user.telegram_id, school_scope, right) else "class"
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
-        key = (*scope.cohort, date.isoformat(), end_date.isoformat(), kind, encoded)
+        key = (*scope.cohort, first_date.isoformat(), last_date.isoformat(), kind, encoded)
         existing = await app.db.fetch_one(
             """SELECT id FROM moderation_changes
                WHERE installation=? AND school_id=? AND school_year=? AND class_key=?
@@ -476,7 +486,42 @@ async def _lesson_payload(app, scope, date, data):
     original = await _get_lesson(app, scope, date, key)
     swap_key = data.get("swap_key")
     if swap_key is not None:
-        other = await _get_lesson(app, scope, date, swap_key)
+        swap_date = dt.date.fromisoformat(data["swap_date"]) if data.get("swap_date") else date
+        other = await _get_lesson(app, scope, swap_date, swap_key)
+        if swap_date != date:
+            try:
+                request_id = str(UUID(str(data["request_id"])))
+            except (KeyError, ValueError):
+                raise ValueError("Обновите расписание и повторите перестановку") from None
+            changes = await mod.changes_for(app, scope, min(date, swap_date).isoformat(),
+                                            max(date, swap_date).isoformat())
+            for change in changes:
+                previous = json.loads(change["payload"])
+                if previous.get("request_id") == request_id and "cross_date_entries" in previous:
+                    return {key: value for key, value in previous.items() if key != "moderator_role"}
+            rows = await app.db.fetch_all(
+                """SELECT class_key, date, lesson_key, payload FROM moderation_lessons
+                   WHERE installation=? AND school_id=? AND school_year=? AND class_key=?
+                   AND date IN (?, ?)""",
+                (*scope.cohort, date.isoformat(), swap_date.isoformat()),
+            )
+            lessons = [{**dict(row), **json.loads(row["payload"])} for row in rows]
+            await _add_preview(app, scope, lessons)
+            effective = {(lesson["date"], lesson["lesson_key"]): lesson.get("effective", lesson)
+                         for lesson in lessons}
+            original = effective[date.isoformat(), key]
+            other = effective[swap_date.isoformat(), swap_key]
+            if original.get("moderation_cancelled") or other.get("moderation_cancelled"):
+                raise ValueError("Нельзя переставить отменённый урок")
+            entries = [
+                {"date": source_date.isoformat(), "lesson_key": source_key,
+                 "fields": {field: replacement[field] for field in ("subject", "room")}}
+                for source_date, source_key, replacement in (
+                    (date, key, other), (swap_date, swap_key, original),
+                )
+            ]
+            return {"cross_date_entries": entries, "request_id": request_id, "summary":
+                    f'Перестановка уроков · {date:%d.%m} {original["subject"]} ↔ {swap_date:%d.%m} {other["subject"]}'}
         if key == swap_key:
             raise ValueError("Для перестановки выберите два разных урока")
 
