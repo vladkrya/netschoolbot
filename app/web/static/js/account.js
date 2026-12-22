@@ -1378,9 +1378,33 @@ export function showSgoLogin(info = {}) {
 
 /* ─────────────────────────── Настройки входа ─────────────────────────── */
 
-/** Экран «Вход по почте»: почта и пароль для сайта, Telegram, выход. */
-export async function openAccountSettings() {
-  const body = pushScreen('Вход по почте');
+/** Настройки аккаунта: безопасность, способы входа и управление аккаунтом. */
+export async function openAccountSettings(readonly = false) {
+  const screen = pushScreen('Настройки аккаунта');
+  const securityTools = [
+    { icon: 'shield', title: 'PIN-код', open: async () => (await import('./lock.js')).openLockSettings() },
+    { icon: 'install', title: 'Устройства', open: async () => (await import('./devices.js')).openDevices() },
+  ];
+  if (!readonly) securityTools.push({ icon: 'key', title: 'API и интеграции', open: async () => (await import('./integrations.js')).openIntegrations() });
+  screen.innerHTML = `<section class="card account-security">
+    <div class="card-title">Безопасность аккаунта</div>
+    ${securityTools.map(({ icon, title }) => `<button type="button" class="drawer-link tool-group" data-online>
+      ${ICONS[icon]}<span>${title}</span><span class="tool-group-chevron" aria-hidden="true">›</span>
+    </button>`).join('')}
+  </section><div class="account-login-settings"></div>`;
+  screen.querySelectorAll('.account-security button').forEach((button, index) => {
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await securityTools[index].open();
+      } catch (error) {
+        banner(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+  const body = screen.querySelector('.account-login-settings');
   const draw = async () => {
     body.innerHTML = '<div class="card"><div class="muted">Загрузка…</div></div>';
     let info;

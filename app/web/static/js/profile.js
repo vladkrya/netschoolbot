@@ -21,7 +21,6 @@ import { flushPrefs, getPref, setPref } from './prefs.js';
 import { openRetro, RETRO_AUTHOR_URL } from './retro.js';
 import { closeSheet, openSheet, sheetOpen } from './sheet.js';
 import { openBugReport } from './bugreport.js';
-import { openLockSettings } from './lock.js';
 import { openInBrowser, openInstallGuide } from './install.js';
 import { pendingOps, send } from './outbox.js';
 import { BELL_SHIFTS, bellShift } from './timer.js';
@@ -453,15 +452,19 @@ function render() {
   // осталась бы с теми же id, и обработчики вешались бы на неё — после
   // смены дизайна переключатели переставали работать до перезагрузки.
   $(isNewDesign() ? 'drawerBody' : 'settingsContent').replaceChildren();
+  const studentDetails = `<span class="drawer-name">${esc(data.name)}</span>
+      <span class="muted small" id="studentClass"${studentClass ? '' : ' hidden'}>${esc(studentClass)}</span>
+      <span class="muted small">${esc(data.school)}</span>`;
   settingsRoot().innerHTML = `
     ${demo ? '<div class="demo-badge">Демо-режим · данные выдуманные</div>' : ''}
     ${pushHowto()}
     <section class="drawer-section">
       <div class="drawer-heading">Аккаунт ученика</div>
       ${readonly ? '<div class="view-badge">Просмотр дневника по приглашению · только чтение</div>' : ''}
-      <div class="drawer-name">${esc(data.name)}</div>
-      <div class="muted small" id="studentClass"${studentClass ? '' : ' hidden'}>${esc(studentClass)}</div>
-      <div class="muted small">${esc(data.school)}</div>
+      ${demo ? `<div class="drawer-account-details">${studentDetails}</div>` : `<button type="button" class="drawer-account" id="drawerAccount" aria-label="Настройки аккаунта">
+        <span class="drawer-account-details">${studentDetails}</span>
+        <span class="tool-group-chevron" aria-hidden="true">›</span>
+      </button>`}
       ${views.length > 1 ? `<div class="drawer-sub">Чей дневник открыть</div><div class="view-switch">${views
         .map((v) => `<button class="chip ${v.current ? 'active' : ''}" data-view="${v.id ?? ''}" aria-pressed="${v.current}">${esc(v.name)}</button>`)
         .join('')}</div>` : ''}
@@ -479,13 +482,6 @@ function render() {
       ${toolTile('drawerHistory', 'clock', 'История оценок')}
       ${toolTile('drawerSearch', 'search', 'Поиск за год')}
       </div>
-      ${demo ? '' : `${toolGroupButton('security', 'shield', 'Безопасность аккаунта')}
-      <div data-tool-list="security" hidden>
-      ${toolTile('drawerAccount', 'mail', 'Вход по почте')}
-      ${toolTile('drawerLock', 'shield', 'PIN-код')}
-      ${toolTile('drawerDevices', 'install', 'Устройства')}
-      ${demo || readonly ? '' : toolTile('drawerIntegrations', 'key', 'API и интеграции')}
-      </div>`}
       ${toolGroupButton('tools', 'dots', 'Другие инструменты')}
       <div data-tool-list="tools" hidden>
       ${data.teacher_journal ? toolTile('drawerTeacher', 'book', 'Классный журнал') : ''}
@@ -1063,19 +1059,7 @@ function bindDrawer() {
     const { openReferences } = await import('./events.js');
     openReferences();
   });
-  toolActions.set('drawerLock', () => { closeDrawer(); openLockSettings().catch(error => banner(error.message, true)); });
-  toolActions.set('drawerIntegrations', async () => {
-    closeDrawer();
-    const { openIntegrations } = await import('./integrations.js');
-    openIntegrations();
-  });
   toolActions.set('drawerCalendar', () => { tap(); openCalendar(); });
-  toolActions.set('drawerDevices', async () => {
-    tap();
-    closeDrawer();
-    const { openDevices } = await import('./devices.js');
-    openDevices();
-  });
   $('drawerAppIcon')?.addEventListener('click', async () => {
     tap();
     closeDrawer();
@@ -1093,11 +1077,11 @@ function bindDrawer() {
     const { openAdmin } = await import('./admin.js');
     openAdmin();
   });
-  toolActions.set('drawerAccount', async () => {
+  $('drawerAccount')?.addEventListener('click', async () => {
     tap();
     closeDrawer();
     const { openAccountSettings } = await import('./account.js');
-    openAccountSettings();
+    openAccountSettings(Boolean(state.profile?.readonly));
   });
   $('drawerLogout')?.addEventListener('click', () => { tap(); chooseSignOut(Boolean(state.profile?.readonly)); });
   $('drawerBug')?.addEventListener('click', () => { tap(); closeDrawer(); openBugReport(); });

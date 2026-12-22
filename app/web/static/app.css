@@ -472,8 +472,8 @@ html.offline body, html.offline .screen { padding-bottom: calc(var(--nav-h) + 68
 /* То, что без сети не работает, бледнеет; касание объясняет почему.
    Тот же список — ONLINE_ONLY в core.js. */
 html.offline :is(a.attach, [data-online], #refreshBtn, #composeBtn, #composeSend, #aiFab,
-  .nav-item[data-tab="assistant"], #drawerAccount, #drawerLock,
-  #drawerDevices, #drawerAssistant, #drawerIntegrations, #drawerStatus, #drawerExport, #drawerFamily,
+  .nav-item[data-tab="assistant"], #drawerAccount > .tool-group-chevron,
+  #drawerAssistant, #drawerStatus, #drawerExport, #drawerFamily,
   #drawerCalendar, #drawerEvents, #drawerReferences, #drawerBug, #drawerLogout,
   .view-switch [data-view], [data-student], [data-answer-save], [data-answer-edit], [data-answer-clear],
   [data-answer-delete], [data-reference], .distance-join),
@@ -1316,6 +1316,12 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .drawer-section { padding: 12px 0; border-bottom: 1px solid var(--border); }
 .drawer-heading { font-weight: 700; font-size: 17px; margin-bottom: 8px; }
 .drawer-name { font-size: 15px; }
+.drawer-account { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: var(--text); border-radius: 8px; }
+.drawer-account-details { display: block; min-width: 0; overflow-wrap: anywhere; }
+.drawer-account-details > span:not([hidden]) { display: block; }
+.drawer-account > .tool-group-chevron { flex-shrink: 0; font-size: 26px; }
+.drawer-account:active { opacity: .7; }
+.drawer-account:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 .drawer-children { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
 .drawer-link { display: flex; align-items: center; gap: 8px; color: var(--primary); font-size: 16px; font-weight: 600; padding: 4px 0; }
 /* Инструменты плитками: значок над подписью, по три в ряд. */
@@ -2482,6 +2488,10 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
   to { opacity: 1; transform: translateY(0); }
 }
 
+.account-security .card-title { margin-bottom: 4px; }
+.account-security .drawer-link { color: var(--text); font-weight: 500; }
+.account-security .drawer-link .icon { color: var(--primary); }
+.account-security .drawer-link:not(:last-child) { border-bottom: 1px solid var(--border); }
 .account-settings p { margin: 6px 0; }
 .btn.account-tg-link { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
   background: #2aabee; border-color: #2aabee; color: #fff; font-weight: 600; }
