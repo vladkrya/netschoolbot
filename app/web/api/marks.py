@@ -182,7 +182,7 @@ async def marks(request: web.Request) -> web.Response:
         }
 
     section = f"marks:year:{selected_year_id}" if selected_year_id is not None else "marks:year"
-    return await _cached(request, section, produce)
+    return await _cached(request, section, produce, present=_present_attendance)
 
 
 async def _archived_totals(app: AppContext, user: User, selected: dict, years: list) -> dict:
@@ -267,7 +267,8 @@ async def archived_subject_marks(request: web.Request) -> web.Response:
             "teacher": max(teachers, key=teachers.get) if teachers else "",
         }}
 
-    return await _cached(request, f"marks:subject:{year_id}:{key}:{normalize(subject)}", produce)
+    return await _cached(request, f"marks:subject:{year_id}:{key}:{normalize(subject)}", produce,
+                         present=_present_attendance)
 
 
 async def _archived_period(app: AppContext, user: User, year_id: int, key: str):
@@ -372,6 +373,26 @@ def _reached_end(period: Quarter, days: list) -> bool:
         return False
     last = max(day.day for day in days)
     return (period.lessons_end or period.end) <= last + dt.timedelta(days=6 - last.weekday())
+
+
+def _present_attendance(payload):
+    """Числовой код посещаемости не должен выглядеть как оценка даже в старом клиенте."""
+    def subject(item):
+        if "attendance" not in item:
+            return item
+        attendance = []
+        for entry in item.get("attendance", []):
+            code = str(entry.get("mark") or "").strip()
+            if code.isdecimal():
+                entry = {**entry, "attendance_code": code, "mark": f"П: {code}"}
+            attendance.append(entry)
+        return {**item, "attendance": attendance}
+
+    if "subjects" in payload:
+        return {**payload, "subjects": [subject(item) for item in payload["subjects"]]}
+    if isinstance(payload.get("subject"), dict):
+        return {**payload, "subject": subject(payload["subject"])}
+    return payload
 
 
 def _attendance_to_json(lesson, day, key):

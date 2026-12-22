@@ -68,8 +68,15 @@ def grade_for(average: float, thresholds: dict[str, float]) -> int:
     return 2
 
 
-def needed_marks(records: list[MarkRecord], target: float, value: int = 5) -> int | None:
-    """Сколько оценок `value` (вес 1) нужно, чтобы средний дошёл до `target`."""
+def typical_weight(records: list[MarkRecord]) -> float:
+    counts = Counter(float(r.weight) if r.weight and r.weight > 0 else 1.0
+                     for r in records if parse_mark_float(r.mark) is not None)
+    return max(counts, key=lambda w: (counts[w], w)) if counts else 1.0
+
+
+def needed_marks(records: list[MarkRecord], target: float, value: int = 5, weight: float | None = None) -> int | None:
+    """Сколько оценок нужно с выбранным или наиболее частым весом."""
+    weight = typical_weight(records) if weight is None else weight
     pairs = [
         (v, float(r.weight) if r.weight and r.weight > 0 else 1.0)
         for r in records
@@ -80,7 +87,7 @@ def needed_marks(records: list[MarkRecord], target: float, value: int = 5) -> in
     if weights and total / weights >= target - 1e-9:
         return 0
     for count in range(1, 101):
-        if (total + value * count) / (weights + count) >= target - 1e-9:
+        if (total + value * count * weight) / (weights + count * weight) >= target - 1e-9:
             return count
     return None
 
@@ -95,6 +102,8 @@ class RiskAlert:
     previous_grade: int
     # Сколько пятёрок вернут прежнюю оценку; None — недостижимо.
     fives: int | None
+    weight: float = 1.0
+    options: tuple[tuple[float, int], ...] = ()
 
 
 def grade_drops(
@@ -119,8 +128,16 @@ def grade_drops(
             continue
         grade, previous = grade_for(now, thresholds), grade_for(was, thresholds)
         if grade < previous:
+            target = thresholds[str(previous)]
+            weight = typical_weight(records)
+            configured = (prefs or {}).get("weights") or []
+            observed = {float(r.weight) if r.weight and r.weight > 0 else 1.0
+                        for r in records if parse_mark_float(r.mark) is not None}
+            weights = observed | {float(w) for w in configured if isinstance(w, (int, float)) and not isinstance(w, bool) and 0 < w <= 100}
+            options = tuple((w, count) for w in sorted(weights)
+                            if (count := needed_marks(records, target, weight=w)) is not None)
             alerts.append(RiskAlert(subject, now, grade, previous,
-                                    needed_marks(records, thresholds[str(previous)])))
+                                    needed_marks(records, target, weight=weight), weight, options))
     return alerts
 
 

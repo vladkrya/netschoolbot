@@ -3,7 +3,7 @@
 
 import { winterEmpty } from './winter-empty.js';
 import {
-  $, ABSENCES, api, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
+  $, ABSENCES, absenceText, api, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
   markValue, observedTime, plural, shortDate, showFailure, showLoading, skeleton, state, syncFinished, syncStarted, weightedAverage, motionAtLeast, demo,
 } from './core.js';
 import { markBox, openMark } from './details.js';
@@ -124,7 +124,7 @@ function isAttendance(mark) {
 
 function quarterMarks(subject, key) {
   const attendance = (subject.attendance || []).filter((entry) => !subject.marks.some((mark) =>
-    mark.mark === entry.mark && mark.date === entry.date && mark.lesson_number === entry.lesson_number));
+    isAttendance(mark) && mark.mark === entry.mark && mark.date === entry.date && mark.lesson_number === entry.lesson_number));
   return [...subject.marks, ...attendance].filter((mark) => mark.quarter === key)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -280,8 +280,9 @@ function goalText(row) {
   const thresholds = thresholdsFor(row.subject.subject);
   const target = row.avg >= thresholds[5] ? null : row.avg >= thresholds[4] ? 5 : row.avg >= thresholds[3] ? 4 : 3;
   if (!target) return 'Выходит «5»';
-  const needed = neededWithCarry(row.marks, thresholds[target], 1, row.carried);
-  return needed == null ? '' : `До «${target}» — ещё ${needed} ${plural(needed, ...MARK_WORDS[5])}`;
+  const weight = typicalWeight(row.marks);
+  const needed = neededWithCarry(row.marks, thresholds[target], weight, row.carried);
+  return needed == null ? '' : `До «${target}» — ещё ${needed} ${plural(needed, ...MARK_WORDS[5])} с весом ${formatWeight(weight)}`;
 }
 
 function carryId(data, subject, key) { return `${data.year_id || data.year || 'current'}|${key}|${subject}`; }
@@ -1035,7 +1036,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   const renderTiles = (attendance) => marks
     .map(
       (mark, index) => isAttendance(mark) !== attendance ? '' : `<button class="tile ${isAttendance(mark) ? 'absence' : ''}" data-mark="${index}">
-          ${markBox(mark.mark, 'big', isAttendance(mark) ? null : mark.weight || 1)}
+          ${isAttendance(mark) ? `<span class="mark-box">${esc(absenceText(mark.mark) || 'Код посещаемости: ' + (mark.attendance_code || mark.mark))}</span>` : markBox(mark.mark, 'big', mark.weight || 1)}
           ${!isAttendance(mark) ? `<span class="tile-weight">${esc(mark.weight || 1)}</span>` : ''}
           <span class="tile-date">${esc(shortDate(mark.date))}</span>
         </button>`
@@ -1366,9 +1367,14 @@ function markKeys(marks) {
 }
 
 function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks) {
-  const detected = [...new Set([...marks, ...allMarks].map((mark) => parseWeight(mark.weight)).filter((weight) => weight != null))];
+  const gradedMarks = [...marks, ...allMarks].filter((mark) => !isAttendance(mark) && weightedAverage([mark]) != null);
+  const detected = [...new Set(gradedMarks.map((mark) => parseWeight(mark.weight)).filter((weight) => weight != null))];
+  const weightLabel = (weight) => {
+    const types = [...new Set(gradedMarks.filter((mark) => Number(mark.weight) === weight).map((mark) => mark.type).filter(Boolean))];
+    return types.length === 1 ? `${formatWeight(weight)} · ${types[0]}` : formatWeight(weight);
+  };
   const weights = [...new Set([...savedWeights(detected.length ? detected : DEFAULT_WEIGHTS), ...detected])].sort((a, b) => a - b);
-  if (!whatIf.has(id)) whatIf.set(id, { weight: weights[0], extra: [], removed: [], mode: 'add' });
+  if (!whatIf.has(id)) whatIf.set(id, { weight: typicalWeight(marks), extra: [], removed: [], mode: 'add' });
   const plan = whatIf.get(id);
   // Убрать можно только оценку, которая входит в средний, — не пропуск.
   const keys = markKeys(marks);
@@ -1391,7 +1397,7 @@ function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks) 
     const thresholds = thresholdsFor(subjectName);
     // Последний чип не убрать: без веса нечего добавлять.
     card.querySelector('.whatif-chips').innerHTML = weights
-      .map((w) => `<span class="wchip"><button class="chip ${w === plan.weight ? 'active' : ''}" data-weight="${w}">${formatWeight(w)}</button>${
+      .map((w) => `<span class="wchip"><button class="chip ${w === plan.weight ? 'active' : ''}" data-weight="${w}">${esc(weightLabel(w))}</button>${
         weights.length > 1 ? `<button class="wchip-x" data-drop="${w}" aria-label="Убрать вес ${formatWeight(w)}">×</button>` : ''}</span>`)
       .join('');
     const changed = plan.extra.length || plan.removed.length;

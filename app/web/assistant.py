@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import logging
 import re
+from collections import Counter
 from typing import Any
 from contextlib import aclosing
 
@@ -210,10 +211,12 @@ def _subject_lines(grades: dict, prefs: dict) -> list[str]:
             parts.append(f"; средний {_number(average)}, сейчас выходит «{grade}»")
             if grade < 5:
                 target = thresholds[str(grade + 1)]
-                fives = needed_marks(numbers, target, 5)
-                parts.append(f"; до «{grade + 1}» (от {_number(target)}) нужно пятёрок: {fives if fives is not None else 'недостижимо'}")
+                counts = Counter(w for _, w in numbers)
+                weight = max(counts, key=lambda w: (counts[w], w))
+                fives = needed_marks(numbers, target, 5, weight)
+                parts.append(f"; до «{grade + 1}» (от {_number(target)}) нужно пятёрок: {fives if fives is not None else 'недостижимо'} (вес {weight:g})")
                 if grade + 1 <= 4:
-                    fours = needed_marks(numbers, target, 4)
+                    fours = needed_marks(numbers, target, 4, weight)
                     if fours is not None:
                         parts.append(f" или четвёрок: {fours}")
         if item.get("average") is not None:

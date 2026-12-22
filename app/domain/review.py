@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from .insights import grade_for, needed_marks, thresholds_for, weighted
+from .insights import grade_for, needed_marks, typical_weight, thresholds_for, weighted
 from .records import HomeworkRecord, MarkRecord
 
 SYSTEM_PROMPT = """\
@@ -82,7 +82,7 @@ def review_facts(
             target = thresholds[str(grade + 1)]
             need = needed_marks(items, target)
             if need:
-                line += f"; до «{grade + 1}» нужно ещё {need} {_fives(need)}"
+                line += f"; до «{grade + 1}» нужно ещё {need} {_fives(need)} с весом {typical_weight(items):g}"
         if grade <= 3:
             weak.append(line)
         elif average - thresholds[str(grade)] < 0.15:

@@ -1213,6 +1213,7 @@ export function weightedAverage(marks) {
   let total = 0;
   let weights = 0;
   for (const mark of marks) {
+    if (mark.type === "Посещаемость") continue;
     const value = markValue(mark.mark);
     if (!Number.isFinite(value) || value < 1 || value > 5) continue;
     const weight = Number(mark.weight) > 0 ? Number(mark.weight) : 1;

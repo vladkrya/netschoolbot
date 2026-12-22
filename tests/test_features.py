@@ -45,6 +45,36 @@ class TestInsights:
         assert insights.needed_marks(marks, 4.5) == 4
         assert insights.needed_marks([mark(5)], 4.5) == 0
 
+    def test_physics_forecast_matches_school_weights(self):
+        marks = [mark(value, weight=weight, index=index)
+                 for index, (value, weight) in enumerate([(4, 30), (5, 30), (5, 30), (4, 20), (5, 20), (4, 40)])]
+        assert insights.weighted(marks) == 760 / 170
+        assert insights.typical_weight(marks) == 30
+        assert insights.needed_marks(marks, 4.6, weight=1) == 55
+        assert insights.needed_marks(marks, 4.6) == 2
+
+    def test_weighted_grade_drop_options(self):
+        before = [mark(5, weight=30), mark(5, weight=20, index=1)]
+        after = before + [mark(4, weight=40, index=2)]
+        prefs = {"thresholds": {"all": {"5": 4.6, "4": 3.5, "3": 2.5}},
+                 "weights": [10, 20, 30, 40]}
+        alert, = insights.grade_drops(before, after, prefs)
+        assert alert.weight == 40
+        assert alert.fives == 1
+        assert dict(alert.options) == {10: 1, 20: 1, 30: 1, 40: 1}
+        from app.notifications.outbox import _risk_to_dict, _risk_from_dict
+        assert _risk_from_dict(_risk_to_dict(alert)) == alert
+
+    def test_attendance_codes_render_without_numeric_grade(self):
+        from app.web.api.marks import _present_attendance
+        entry = {"mark": "2", "type": "Посещаемость", "weight": None}
+        payload = {"subjects": [{"marks": [{"mark": "2", "weight": 20}], "attendance": [entry]}]}
+        result = _present_attendance(payload)["subjects"][0]
+        assert result["marks"] == payload["subjects"][0]["marks"]
+        assert result["attendance"][0]["mark"] == "П: 2"
+        assert result["attendance"][0]["attendance_code"] == "2"
+        assert entry["mark"] == "2"
+
     def test_grade_drop_detected(self):
         before = [mark(4), mark(4, index=1), mark(3, index=2)]
         after = before + [mark(2, index=3)]

@@ -295,7 +295,7 @@ async def auth_middleware(request: web.Request, handler):
 
 
 async def _cached(request: web.Request, section: str, producer, *, cacheable=lambda payload: True, fallback_section=None,
-                  fresh_seconds: int | None = None):
+                  fresh_seconds: int | None = None, present=lambda payload: payload):
     """Отдать сохранённые данные сразу, обновив устаревшие в фоне.
 
     Если школьный сервер недоступен, отдаётся устаревший кэш с пометкой —
@@ -320,7 +320,7 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
             # Возраст кэша нужен приложению: при входе оно показывает сохранённое
             # сразу, а заметно устаревшее тут же перепроверяет у школьного сервера.
             age = max(0, int((now_utc - updated).total_seconds()))
-            return web.json_response({"ok": True, "data": payload, "stale": False, "age": age})
+            return web.json_response({"ok": True, "data": present(payload), "stale": False, "age": age})
 
     task = _refresh_cached_section(app, user, section, producer, cacheable)
     if cached is not None:
@@ -330,7 +330,7 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
         completed, _ = await asyncio.wait({task}, timeout=wait)
         if not completed:
             return web.json_response(
-                {"ok": True, "data": cached[0], "stale": True, "refreshing": True}
+                {"ok": True, "data": present(cached[0]), "stale": True, "refreshing": True}
             )
     try:
         # Отмена HTTP-запроса не прерывает общее обновление для других вкладок.
@@ -340,10 +340,10 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
             raise
         logger.info("Отдаю устаревший кэш %s для %s: %s", section, user.telegram_id, exc.reason)
         return web.json_response(
-            {"ok": True, "data": cached[0], "stale": True, "reason": exc.reason.value}
+            {"ok": True, "data": present(cached[0]), "stale": True, "reason": exc.reason.value}
         )
 
-    return web.json_response({"ok": True, "data": payload, "stale": False})
+    return web.json_response({"ok": True, "data": present(payload), "stale": False})
 
 
 def halloween_season(today: dt.date) -> bool:

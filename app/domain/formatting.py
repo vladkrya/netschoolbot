@@ -630,7 +630,10 @@ def risk_alerts(alerts: list) -> str:
                 f"сейчас выходит «{alert.grade}» вместо «{alert.previous_grade}»")
         if alert.fives:
             line += (f". Чтобы вернуть «{alert.previous_grade}», нужно "
-                     f"{alert.fives} {plural(alert.fives, 'пятёрка', 'пятёрки', 'пятёрок')}")
+                     f"{alert.fives} {plural(alert.fives, 'пятёрка', 'пятёрки', 'пятёрок')} с весом {alert.weight:g}")
+        alternatives = [(w, n) for w, n in alert.options if w != alert.weight]
+        if alternatives:
+            line += " (или " + ", ".join(f"{n} × «5» с весом {w:g}" for w, n in alternatives) + ")"
         lines.append(line)
     return "\n".join(lines)
 

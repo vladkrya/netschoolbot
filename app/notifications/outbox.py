@@ -169,7 +169,8 @@ def _schedule_from_dict(data: dict[str, Any]) -> ScheduleChange:
 
 def _risk_to_dict(item: RiskAlert) -> dict[str, Any]:
     return {"subject": item.subject, "average": item.average, "grade": item.grade,
-            "previous_grade": item.previous_grade, "fives": item.fives}
+            "previous_grade": item.previous_grade, "fives": item.fives,
+            "weight": item.weight, "options": item.options}
 
 
 def _risk_from_dict(data: dict[str, Any]) -> RiskAlert:
@@ -177,6 +178,8 @@ def _risk_from_dict(data: dict[str, Any]) -> RiskAlert:
         subject=data["subject"], average=float(data["average"]), grade=int(data["grade"]),
         previous_grade=int(data["previous_grade"]),
         fives=int(data["fives"]) if data.get("fives") is not None else None,
+        weight=float(data.get("weight", 1)),
+        options=tuple((float(w), int(n)) for w, n in data.get("options", [])),
     )
 
 
