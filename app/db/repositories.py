@@ -2094,15 +2094,32 @@ class MiniappRepository:
 
     async def save_prefs(self, telegram_id: int, changes: dict[str, Any]) -> dict[str, Any]:
         """Дописать изменённые ключи к сохранённым и вернуть итог."""
-        merged = {**await self.prefs(telegram_id), **changes}
-        await self._db.execute(
-            """INSERT INTO web_prefs (telegram_id, payload, updated_at)
-               VALUES (?, ?, datetime('now'))
-               ON CONFLICT(telegram_id) DO UPDATE SET
-                   payload = excluded.payload, updated_at = excluded.updated_at""",
-            (telegram_id, json.dumps(merged, ensure_ascii=False)),
-        )
-        return merged
+        async with self._db.transaction() as db:
+            merged = {**await self.prefs(telegram_id), **changes}
+            await db.execute(
+                """INSERT INTO web_prefs (telegram_id, payload, updated_at)
+                   VALUES (?, ?, datetime('now'))
+                   ON CONFLICT(telegram_id) DO UPDATE SET
+                       payload = excluded.payload, updated_at = excluded.updated_at""",
+                (telegram_id, json.dumps(merged, ensure_ascii=False)),
+            )
+            return merged
+
+    async def claim_pref_notice(self, telegram_id: int, key: str) -> bool:
+        """Atomically mark an account-wide notice as shown."""
+        async with self._db.transaction() as db:
+            prefs = await self.prefs(telegram_id)
+            if prefs.get(key):
+                return False
+            prefs[key] = True
+            await db.execute(
+                """INSERT INTO web_prefs (telegram_id, payload, updated_at)
+                   VALUES (?, ?, datetime('now'))
+                   ON CONFLICT(telegram_id) DO UPDATE SET
+                       payload = excluded.payload, updated_at = excluded.updated_at""",
+                (telegram_id, json.dumps(prefs, ensure_ascii=False)),
+            )
+            return True
 
     async def push_subscriptions(self, telegram_id: int) -> list[dict[str, str]]:
         rows = await self._db.fetch_all(

@@ -27,6 +27,7 @@ function cacheKey(request) {
   const url = new URL(request.url);
   url.searchParams.delete('refresh');
   url.searchParams.delete('update');
+  if (url.pathname.endsWith('/api/diary') && url.searchParams.has('week_start')) url.searchParams.delete('week');
   return url.toString();
 }
 
@@ -120,22 +121,56 @@ const offlinePage = (down) => new Response(down ? UPDATING_PAGE : OFFLINE_PAGE, 
   status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Netschool-Offline': down ? 'down' : '1' },
 });
 
+// До перехода на ключи с датой соседние недели сохранялись широкими
+// окнами. Используем их, пока пользователь не успел скачать новые копии.
+async function legacyDiary(cache, request) {
+  const url = new URL(request.url);
+  const start = url.searchParams.get('week_start');
+  if (!start || !url.pathname.endsWith('/api/diary')) return;
+  const end = new Date(start + 'T00:00:00Z');
+  end.setUTCDate(end.getUTCDate() + 6);
+  const last = end.toISOString().slice(0, 10);
+  for (const entry of await cache.keys()) {
+    const savedUrl = new URL(entry.url);
+    if (savedUrl.pathname !== url.pathname || savedUrl.searchParams.has('week_start')) continue;
+    const saved = await cache.match(entry);
+    if (!saved) continue;
+    try {
+      const payload = await saved.clone().json();
+      const days = payload.data?.days?.filter(day => day.date >= start && day.date <= last);
+      if (days?.length) {
+        payload.data.days = days;
+        const headers = new Headers(saved.headers);
+        headers.delete('Content-Encoding');
+        headers.delete('Content-Length');
+        return new Response(JSON.stringify(payload), { headers });
+      }
+    } catch { /* not a diary response */ }
+  }
+}
+
 async function networkFirst(request, event) {
   const cache = await caches.open(CACHE);
   const limit = new URL(request.url).searchParams.has('refresh') ? REFRESH_LIMIT_MS : NETWORK_LIMIT_MS;
   const navigate = request.mode === 'navigate';
-  const network = limitedFetch(request, limit).then((response) => {
+  const network = limitedFetch(request, limit).then(async (response) => {
     // Приложение перезапускается — как без сети: сохранённое или «Обновляем».
     if (appDown(response)) throw Object.assign(new Error('Приложение перезапускается'), { response });
     markOnline();
     if (response.ok) {
-      cache.put(cacheKey(request), response.clone());
-      if (navigate && isShell(new URL(request.url))) cache.put(SHELL_KEY, response.clone());
+      try {
+        const diary = new URL(request.url).pathname.endsWith('/api/diary');
+        const partial = diary && (await response.clone().json()).partial;
+        const key = cacheKey(request);
+        if (!partial || !(await cache.match(key))) await cache.put(key, response.clone());
+        if (navigate && isShell(new URL(request.url))) await cache.put(SHELL_KEY, response.clone());
+      } catch { /* storage unavailable */ }
     }
     return response;
   });
   const fromCache = async (error) => {
     const saved = await cache.match(cacheKey(request))
+      || await legacyDiary(cache, request)
       || (navigate && isShell(new URL(request.url)) ? await cache.match(SHELL_KEY) : undefined);
     const down = Boolean(error?.response);
     if (!saved && navigate && error) return offlinePage(down);

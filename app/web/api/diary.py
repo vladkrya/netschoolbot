@@ -145,6 +145,19 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
     # перебирать сотни недель.
     offset = max(-30, min(30, offset))
 
+    explicit_week = False
+    if week_start is None and request.query.get("week_start"):
+        try:
+            requested = dt.date.fromisoformat(request.query["week_start"])
+            today = current_user(request).today()
+            monday = today - dt.timedelta(days=today.weekday())
+            if requested.weekday() != 0 or abs((requested - monday).days) > 30 * 7:
+                raise ValueError
+            week_start = requested
+            explicit_week = True
+        except ValueError:
+            return json_error("Некорректная дата недели")
+
     if week_start is not None:
         today = current_user(request).today()
         offset = ((week_start - today).days + today.weekday()) // 7
@@ -179,7 +192,7 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
 
     # Каждое окно кэшируется отдельно, иначе соседние недели вытесняли бы
     # друг друга и стрелки снова упирались бы в сеть.
-    section = f"diary:{offset}"
+    section = f"diary:date:{week_start.isoformat()}" if explicit_week else f"diary:{offset}"
     from ..schedule_import import overlay, private_days
     app, user = context(request), current_user(request)
     imported = await private_days(app, user)
@@ -196,7 +209,7 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
             raise
         # Даже при первом открытии без связи со школой своё расписание доступно.
         return web.json_response({'ok': True, 'data': overlay({'days': [], 'week': offset}, imported),
-                                  'stale': True, 'reason': exc.reason.value},
+                                  'stale': True, 'partial': True, 'reason': exc.reason.value},
                                  headers={'Cache-Control': 'no-store'})
     myschool = user.effective_api_mode is ApiMode.MYSCHOOL
     if response.status == 200 and (myschool or imported or await moderation.available_for_school(app, user)):

@@ -65,7 +65,9 @@ export function winterNoticePending() { return enabled && !noticeSeen; }
 
 export function acknowledgeWinterNotice() {
   noticeSeen = true;
-  try { localStorage.setItem(noticeKey, 'seen'); } catch { /* keep the choice for this session */ }
+  // Сервер хранит отметку аккаунта. Удаляем старую локальную отметку,
+  // чтобы при смене аккаунта она не подавляла чужое приветствие.
+  try { localStorage.removeItem(noticeKey); } catch { /* keep the choice for this session */ }
 }
 
 export function setWinterChoice(on) {

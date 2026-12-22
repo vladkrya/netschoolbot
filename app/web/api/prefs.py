@@ -242,6 +242,15 @@ async def visit(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+@routes.post("/api/notices/winter")
+async def winter_notice(request: web.Request) -> web.Response:
+    """Однократное приветствие для аккаунта на всех устройствах."""
+    app, user = context(request), current_user(request)
+    show = await app.miniapp.claim_pref_notice(user.telegram_id, "winter_notice_2026")
+    return web.json_response({"ok": True, "data": {"show": show}},
+                             headers={"Cache-Control": "no-store"})
+
+
 @routes.post("/api/notices/unity")
 async def unity_notice(request: web.Request) -> web.Response:
     """Одно приветствие к празднику на аккаунт, на всех устройствах."""

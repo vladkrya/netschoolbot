@@ -61,8 +61,7 @@ function keepDay(day) {
 
 /** Дней без уроков (каникулы, выходные) в ответе школы нет — заводим их
  *  пустыми, иначе на них не лягут свои уроки (edits.js). */
-function fillWeek(offset) {
-  const monday = addDays(mondayOf(isoToday()), offset * 7);
+function fillWeek(monday) {
   for (let index = 0; index < 7; index += 1) {
     const iso = addDays(monday, index);
     if (!schoolDays.has(iso)) keepDay({ date: iso, weekday: index, lessons: [], marks: [], homework: [], filler: true });
@@ -80,11 +79,12 @@ export function dayData(iso) {
   return days.get(iso) || null;
 }
 
-/** Загрузить окно недель вокруг даты. Сервер отдаёт неделю и соседние. */
+/** Загрузить календарную неделю выбранной даты. */
 export async function ensureWeek(iso, force = false) {
   const offset = weekOffsetOf(iso);
-  if (!force && loadedWeeks.has(offset)) return;
-  if (pending.has(offset)) return pending.get(offset);
+  const week = mondayOf(iso);
+  if (!force && loadedWeeks.has(week)) return;
+  if (pending.has(week)) return pending.get(week);
 
   const keep = ({ data }) => {
     for (const day of data.days || []) keepDay(day);
@@ -94,41 +94,40 @@ export async function ensureWeek(iso, force = false) {
   const source = initial ? initial.then(result => {
     if (result.error) throw result.error;
     return result.payload;
-  }) : api(`/api/diary?week=${offset}&window=current${force ? '&refresh=1' : ''}`, { onFresh: keep });
+  }) : api(`/api/diary?week=${offset}&window=current&week_start=${week}${force ? '&refresh=1' : ''}`, { onFresh: keep });
   const request = source
     .then((payload) => {
       keep(initial && state.initialDiaryFresh ? state.initialDiaryFresh : payload);
-      // Первая загрузка — одна неделя; соседние запрашиваются при переходе.
-      loadedWeeks.add(offset);
-      fillWeek(offset);
+      // Частичный ответ со своим расписанием ещё нужно сверить со школой.
+      if (!payload.partial) loadedWeeks.add(week);
+      fillWeek(week);
     })
-    .finally(() => pending.delete(offset));
-  pending.set(offset, request);
+    .finally(() => pending.delete(week));
+  pending.set(week, request);
   return request;
 }
 
-/** Две недели назад и две вперёд — заранее, в фоне после первого экрана:
- *  тогда листание дней и недель не ждёт школьный сервер. Сервер без
- *  window=current отдаёт неделю с соседями, поэтому хватает двух запросов:
- *  week=-1 (−2…0) и week=1 (0…+2). */
-let prefetched = false;
-export async function prefetchAround() {
-  if (prefetched) return;
-  prefetched = true;
-  for (const center of [1, -1]) {
-    const weeks = [center, center * 2];
-    if (weeks.every((offset) => loadedWeeks.has(offset))) continue;
-    try {
-      const { data } = await api(`/api/diary?week=${center}`);
-      for (const day of data.days || []) keepDay(day);
-      weeks.forEach((offset) => { loadedWeeks.add(offset); fillWeek(offset); });
-    } catch {
-      /* не вышло — неделя загрузится, когда до неё долистают */
+/** Сохраняем те же запросы, которые используются при открытии дня. */
+let prefetching;
+export function prefetchAround() {
+  if (prefetching) return prefetching;
+  prefetching = (async () => {
+    for (const offset of [0, 1, -1, 2, -2]) {
+      try {
+        await ensureWeek(addDays(isoToday(), offset * 7));
+      } catch { /* повторим при восстановлении сети */ }
     }
-  }
-  // Полоса недели и «Звонки» могли ждать этих данных.
-  if (state.tab === 'day') renderHeader();
+    if (state.tab === 'day' && state.date) renderHeader();
+  })().finally(() => { prefetching = null; });
+  return prefetching;
 }
+
+document.addEventListener('netschool:network', ({ detail }) => {
+  if (!detail.offline) {
+    loadedWeeks.clear();
+    prefetchAround();
+  }
+});
 
 // Пока человек сам не выбрал день (стрелки, свайп, календарь), день
 // выбирает приложение: сегодня, а если сегодня спрятанный выходной — первый
@@ -156,19 +155,19 @@ export async function loadDay(force = false) {
   if (!state.date || autoDay) state.date = pickDay();
   renderHeader();
   const container = $('dayContent');
-  if (force || !loadedWeeks.has(weekOffsetOf(state.date))) {
+  if (force || !loadedWeeks.has(mondayOf(state.date))) {
     placeSide(showLoading(container, skeleton(5, 'diary')));
   }
   try {
     // Спрятан ли выходной, ясно только по загруженной неделе: субботу с
     // уроками показываем.
-    if (force || !loadedWeeks.has(weekOffsetOf(state.date))) await ensureWeek(state.date, force);
+    if (force || !loadedWeeks.has(mondayOf(state.date))) await ensureWeek(state.date, force);
     if (requestId !== dayLoadId) return;
     if (autoDay) {
       state.date = pickDay();
       renderHeader();
       const other = weekOffsetOf(state.date) !== weekOffsetOf(isoToday());
-      if (other && (force || !loadedWeeks.has(weekOffsetOf(state.date)))) {
+      if (other && (force || !loadedWeeks.has(mondayOf(state.date)))) {
         placeSide(showLoading(container, skeleton(5, 'diary')));
         await ensureWeek(state.date, force);
       }

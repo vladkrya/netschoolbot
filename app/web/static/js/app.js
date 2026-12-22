@@ -4,7 +4,7 @@
 import {
   $, api, assistantEnabled, forgetRevalidated, banner, base, demo, isMyschool, isOffline, isReadOnly, keepTouch, noConnectionText, school, sgoSaid, state, stillMotion, student, studentFirstName, syncFinished, syncStarted, tg, token,
 } from './core.js';
-import { initDay, loadDay, restoreDay } from './day.js';
+import { initDay, loadDay, restoreDay, prefetchAround } from './day.js';
 import { initUpdates, reopenScreens, takeResume } from './update.js';
 import { initSchedule, loadSchedule } from './schedule.js';
 import { initHomework, loadHomework } from './homework.js';
@@ -602,6 +602,7 @@ function initNetwork() {
     forgetRevalidated();
     if (!state.tab || $('screens').childElementCount || state.refreshing) return;
     quietly(() => TABS[state.tab]());
+    quietly(prefetch);
   });
 }
 
@@ -728,17 +729,24 @@ async function quietly(render) {
  *  «Итогах» и «Д/З» данные уже на месте. Рисуются они в скрытые панели —
  *  при переключении вкладка берёт готовое из state. По одной, чтобы не
  *  забить школьный сервер пачкой запросов. */
-async function prefetch() {
-  for (const name of ['day', 'schedule', 'homework', 'totals', 'teacher', 'mail']) {
-    if (name === state.tab || (name === 'mail' && (isReadOnly() || isMyschool()))) continue;
-    if (name === 'teacher' && !state.profile?.teacher_journal) continue;
-    try {
-      await TABS[name]();
-    } catch {
-      /* вкладка догрузится при заходе */
+let prefetching;
+function prefetch() {
+  if (prefetching) return prefetching;
+  prefetchAround();
+  const history = prefetchHistory();
+  prefetching = (async () => {
+    for (const name of ['totals', 'homework', 'schedule', 'day', 'teacher', 'mail']) {
+      if (name === state.tab || (name === 'mail' && (isReadOnly() || isMyschool()))) continue;
+      if (name === 'teacher' && !state.profile?.teacher_journal) continue;
+      try {
+        await TABS[name]();
+      } catch {
+        /* вкладка догрузится при заходе */
+      }
     }
-  }
-  prefetchHistory();
+    await history;
+  })().finally(() => { prefetching = null; });
+  return prefetching;
 }
 
 function initChrome() {
@@ -981,9 +989,17 @@ function surveyThanks(body, feedback) {
 }
 
 async function showWinterNotice() {
-  if (demo || !winterNoticePending()) return;
+  if (demo || !isWinter() || isReadOnly()) return;
   await sheetFree();
-  if (!winterNoticePending()) return;
+  const alreadySeen = !winterNoticePending();
+  let data;
+  try { ({ data } = await api('/api/notices/winter', { method: 'POST' })); }
+  catch { return; }
+  if (alreadySeen || !data.show) {
+    acknowledgeWinterNotice();
+    return;
+  }
+  await sheetFree();
   const body = openSheet('Скоро Новый год!', `
     <p>Мы включили «Зимнюю ночь» с полярной палитрой. Цвета можно поменять прямо сейчас или позже в настройках оформления.</p>
     <p>Если заметите баг, откройте <b>Настройки</b>, прокрутите до самого низа и нажмите <b>«Сообщить об ошибке или идее»</b>.</p>
@@ -1144,12 +1160,34 @@ function openRequestedInstall() {
 /** Service worker вне Telegram: показ сохранённого без сети и push. */
 function registerWorker() {
   if (tg?.initData || demo || !token || !('serviceWorker' in navigator)) return;
+  const firstVisit = !navigator.serviceWorker.controller;
   navigator.serviceWorker
     // Адрес без токена: сервер его не читает, а новый адрес при каждом новом
     // токене (вход по ссылке, иконка) переустанавливал worker, и на iPhone
     // старый обрывал идущие запросы — «Не удалось подключиться к серверу
     // приложения».
     .register(`${base}/sw.js`, { scope: `${base}/` })
+    .then(async () => {
+      if (!firstVisit || !navigator.onLine || !('caches' in window)) return;
+      // Первый переход состоялся до установки worker. Сохраняем оболочку
+      // и уже загруженную статику, чтобы для офлайна не требовался второй вход.
+      await navigator.serviceWorker.ready;
+      const cache = await caches.open('ns-offline-v2');
+      const shell = await fetch(`${base}/`, { cache: 'no-store' });
+      if (shell.ok && (await shell.clone().text()).includes(`token: ${JSON.stringify(token)}`)) {
+        await cache.put(new URL(`${base}/__app`, location.origin).href, shell);
+      }
+      const resources = performance.getEntriesByType('resource').map(entry => entry.name);
+      const urls = [...new Set(resources)].filter(url => {
+        const staticUrl = new URL(url, location.href);
+        return staticUrl.origin === location.origin && staticUrl.pathname.includes(`${base}/static/v`);
+      });
+      await Promise.allSettled(urls.map(async url => {
+        if (await cache.match(url)) return;
+        const response = await fetch(url);
+        if (response.ok) await cache.put(url, response);
+      }));
+    })
     .catch(() => { /* без worker приложение работает как раньше, только без офлайна */ });
 }
 

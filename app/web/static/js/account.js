@@ -72,7 +72,7 @@ function heroHtml() {
     </li>`).join('');
   return `
     <section class="ld-hero">
-      <div class="ld-brand"><img src="${base}/static/icon-192.png" alt="" width="36" height="36"> СГОшка</div>
+      <div class="ld-brand"><img src="${base}/static/icon-192.png" alt="" width="36" height="36"> СГОшка <button type="button" class="btn outline ld-theme" data-landing-theme aria-label="Сменить тему"></button></div>
       <h1>«СГОшка» —<span class="ld-grad">клиент для&nbsp;Сетевого города и&nbsp;Моей школы</span></h1>
       <p class="ld-lead">Оценки, домашние задания и расписание из вашего электронного дневника
         в одном красивом приложении. Работает в Telegram, в браузере и на домашнем экране телефона.</p>
@@ -105,10 +105,10 @@ function heroHtml() {
  * карточка. При переходе между ними меняется только карточка, а описание с
  * анимациями остаётся на месте и не проигрывается заново. */
 function landing(html) {
-  setHalloweenAccess(false);
   document.getElementById('bootSplash')?.remove();
   let root = document.getElementById('accountScreen');
   if (!root?.classList.contains('landing')) {
+    setHalloweenAccess(false);
     root?.remove();
     root = document.createElement('div');
     root.className = 'app-lock account-screen landing';
@@ -160,6 +160,29 @@ function landing(html) {
 }
 
 async function bindLanding(root) {
+  const html = document.documentElement;
+  const themeButton = root.querySelector('[data-landing-theme]');
+  const darkPalette = html.dataset.winterPalette === 'morning' ? 'polar' : html.dataset.winterPalette;
+  const scheme = matchMedia('(prefers-color-scheme: dark)');
+  const paintTheme = () => {
+    const dark = html.dataset.theme ? html.dataset.theme === 'dark' : scheme.matches;
+    if (html.dataset.holiday === 'winter') html.dataset.winterPalette = dark ? darkPalette || 'polar' : 'morning';
+    html.style.removeProperty('background');
+    html.style.removeProperty('--boot-bg');
+    themeButton.textContent = dark ? '☀' : '☾';
+    themeButton.title = dark ? 'Светлая тема' : 'Тёмная тема';
+    themeButton.setAttribute('aria-label', themeButton.title);
+    const background = getComputedStyle(html).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
+  };
+  themeButton.addEventListener('click', () => {
+    const dark = html.dataset.theme ? html.dataset.theme === 'dark' : scheme.matches;
+    html.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('ns-theme', html.dataset.theme); } catch { /* private mode */ }
+    paintTheme();
+  });
+  paintTheme();
+
   // В iOS WebView обычные ссылки внутри полноэкранного экрана входа иногда
   // остаются без click после касания. Кнопка и явный переход работают и в
   // браузере, и в Telegram, а base сохраняет путь установки приложения.
@@ -835,15 +858,15 @@ export async function showQrWithoutSignIn(code) {
     <h2>Вход на другом устройстве</h2>
     <p class="muted">Этот QR-код подтверждает вход в дневник на другом устройстве, но здесь вы ещё не вошли.
       Отсканируйте его там, где дневник уже открыт: в Telegram — меню → «Устройства» → «Сканировать QR-код».</p>
-    <a class="btn ld-tg-login" data-qr-bot hidden>${TG_ICON} Подтвердить в Telegram</a>
+    <button type="button" class="btn ld-tg-login" data-qr-bot hidden>${TG_ICON} Подтвердить в Telegram</button>
     <div class="account-links"><button class="link" data-go="login">Войти здесь</button></div>`);
   bindLinks(card);
   try {
-    landingConfig ??= (await api('/api/account/config?refresh=1')).data;
+    if (!landingConfig?.bot) landingConfig = (await api('/api/account/config?refresh=1')).data;
   } catch { /* без бота — только сканировать */ }
   const bot = card.querySelector('[data-qr-bot]');
   if (landingConfig?.bot && bot.isConnected) {
-    bot.href = `${landingConfig.bot}?start=web_${encodeURIComponent(code)}`;
+    bot.addEventListener('click', () => location.assign(`${landingConfig.bot}?start=web_${encodeURIComponent(code)}`));
     bot.hidden = false;
   }
   return new Promise(() => {});

@@ -1,5 +1,5 @@
 // Быстрый старт: PIN и проверка доступа не ждут загрузки всех экранов приложения.
-import { api, base, demo, setToken, state, tg, token } from './core.js';
+import { api, base, demo, setToken, state, tg, token, isoToday, mondayOf } from './core.js';
 import { unlockApp } from './lock.js';
 import { initIosHaptics } from './haptics.js';
 
@@ -111,7 +111,7 @@ function wasReady() {
 }
 
 function loadInitialDiary() {
-  state.initialDiary = api('/api/diary?week=0&window=current', {
+  state.initialDiary = api(`/api/diary?week=0&window=current&week_start=${mondayOf(isoToday())}`, {
     onFresh: fresh => {
       state.initialDiaryFresh = fresh;
       window.dispatchEvent(new CustomEvent('netschool:diaryfresh', { detail: fresh }));

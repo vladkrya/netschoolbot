@@ -51,6 +51,25 @@ function setup({ myschool = false, hostname, fetch } = {}) {
     response(value, cachedOffline = false) { reply = value; offline = cachedOffline; } };
 }
 
+test('iOS PWA on the alternate host opens attachments on a different origin', () => {
+  const h = setup({ hostname: 'alt.sgoshka.ru' });
+  const location = new URL('https://alt.sgoshka.ru/');
+  const context = vm.createContext({
+    ...h.globals, URL, location,
+    navigator: { standalone: true, userAgent: 'iPhone' },
+    getComputedStyle: () => ({ colorScheme: 'dark' }),
+    window: {
+      ...h.globals.window,
+      location,
+      NETSCHOOL: { ...h.globals.window.NETSCHOOL, attachmentHosts: ['https://alt.sgoshka.ru', 'https://sgoshka.ru'] },
+    },
+  });
+  const url = vm.runInContext(`${source('core')}\nattachmentUrl(42, 'test.pdf', 'ticket');`, context);
+  assert.equal(new URL(url).origin, 'https://sgoshka.ru');
+  assert.equal(new URL(url).searchParams.get('via'), 'pwa');
+  assert.equal(new URL(url).searchParams.get('ticket'), 'ticket');
+});
+
 test('My School asks for a Telegram login when the cached diary has an expired session', async () => {
   const h = setup({ myschool: true });
   h.response({ ok: true, data: {}, stale: true, reason: 'auth' });

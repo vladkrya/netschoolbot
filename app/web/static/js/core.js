@@ -902,6 +902,21 @@ async function request(path, options = {}) {
     if (!offline) probe();
     return { ...payload, offline: true, stale: false };
   }
+  // Первый запрос при установке и ответы зеркала могут пройти мимо worker.
+  if (!initData && token && method === 'GET' && /^\/api\/(diary|marks|history|homework|schedule)(?:[/?]|$)/.test(path)) {
+    try {
+      const key = new URL(base + path, location.origin);
+      key.searchParams.delete('refresh');
+      if (key.searchParams.has('week_start')) key.searchParams.delete('week');
+      const headers = new Headers(response.headers);
+      headers.delete('Content-Encoding');
+      headers.delete('Content-Length');
+      const cache = await caches.open('ns-offline-v2');
+      if (!payload.partial || !(await cache.match(key.href))) {
+        await cache.put(key.href, new Response(JSON.stringify(payload), { headers }));
+      }
+    } catch { /* storage unavailable */ }
+  }
   // Ответ пришёл по сети — связь есть.
   setOffline(false);
   noticeVersion(response);
@@ -1068,7 +1083,7 @@ async function downloadTicket(resource, report) {
 }
 
 export async function openDownload(resource, buildUrl, report) {
-  const tab = initData && tg?.openLink ? null : window.open('about:blank', '_blank');
+  const tab = (initData && tg?.openLink) || appleStandalone() ? null : window.open('about:blank', '_blank');
   if (tab) tab.opener = null;
   try {
     const ticket = await downloadTicket(resource, report);
@@ -1085,7 +1100,9 @@ export async function openDownload(resource, buildUrl, report) {
 
 export function attachmentUrl(id, name, ticket) {
   const filename = name ? `&name=${encodeURIComponent(name)}` : '';
-  const filesOrigin = ['sgoshka.ru', 'www.sgoshka.ru', 'alt.sgoshka.ru'].includes(location.hostname)
+  const filesOrigin = appleStandalone() && location.hostname === 'alt.sgoshka.ru'
+    ? attachmentHost() || 'https://sgoshka.ru'
+    : ['sgoshka.ru', 'www.sgoshka.ru', 'alt.sgoshka.ru'].includes(location.hostname)
     ? 'https://alt.sgoshka.ru' : undefined;
   return fileUrl(`attachment/${id}`, filename, ticket, filesOrigin);
 }

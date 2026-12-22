@@ -2979,6 +2979,11 @@ html.app-locked body > :not(.app-lock) { visibility: hidden !important; }
 @keyframes ld-rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
 .ld-brand { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+.ld-brand .ld-theme {
+  margin-inline-start: auto; min-width: 40px; min-height: 40px;
+  padding: 6px 12px; font-size: 24px; line-height: 1;
+}
+.landing .ld-brand:has(.ld-theme)::after { margin-inline-start: 0; }
 .ld-brand img { border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
 .ld-hero h1 { margin: 18px 0 12px; font-size: clamp(30px, 7.5vw, 54px); line-height: 1.05; letter-spacing: -.02em; }
 .ld-grad { position: relative; display: block; min-height: 1lh; color: var(--primary); text-wrap: pretty; }

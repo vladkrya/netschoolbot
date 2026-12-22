@@ -280,7 +280,8 @@ async def build_context(app: AppContext, user: User) -> str:
     homework = await app.cache.get(user.telegram_id, "homework")
     lines += _homework_lines(homework[0], today) if homework else ["Домашние задания: ещё не загружены."]
 
-    for section in ("diary:0:current", "diary:0"):
+    monday = today - dt.timedelta(days=today.weekday())
+    for section in (f"diary:date:{monday.isoformat()}:current", "diary:0:current", "diary:0"):
         if diary := await app.cache.get(user.telegram_id, section):
             lines += _schedule_lines(diary[0], today)
             break

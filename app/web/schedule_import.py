@@ -245,7 +245,9 @@ async def cached_reference(app, user, date, mode):
     """Обычные уроки уже загружены миниаппом; сеть школы второй раз не нужна."""
     monday = date - dt.timedelta(days=date.weekday())
     offset = (monday - (user.today() - dt.timedelta(days=user.today().weekday()))).days // 7
-    cached = await app.cache.get(user.telegram_id, f'diary:{offset}:current')
+    cached = await app.cache.get(user.telegram_id, f'diary:date:{monday.isoformat()}:current')
+    if cached is None:
+        cached = await app.cache.get(user.telegram_id, f'diary:{offset}:current')
     if cached is None:
         cached = await app.cache.get(user.telegram_id, f'diary:{offset}')
     payload = cached[0] if cached else {}

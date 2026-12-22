@@ -188,6 +188,20 @@ class TestAuth:
         response = await client.post(f"{BASE}/api/notices/halloween", params={"token": token})
         assert (await response.json())["data"]["show"] is False
 
+    async def test_winter_notice_once_across_devices(self, client, app_context, users, token):
+        import asyncio
+
+        other_device = await app_context.miniapp.issue_token(1)
+        responses = await asyncio.gather(*(
+            client.post(f"{BASE}/api/notices/winter", params={"token": device})
+            for device in (token, other_device)
+        ))
+        assert sorted([(await response.json())["data"]["show"] for response in responses]) == [False, True]
+        await users.save(make_user(2))
+        other_account = await app_context.miniapp.issue_token(2)
+        response = await client.post(f"{BASE}/api/notices/winter", params={"token": other_account})
+        assert (await response.json())["data"]["show"] is True
+
     async def test_unity_season_notice_and_exclusive_choices(self, client, app_context, token, monkeypatch):
         monkeypatch.setattr("app.access.UNITY_ENABLED", True)
         from app.web.api.base import unity_season
@@ -1874,6 +1888,26 @@ class TestFastStartup:
         assert response.status == 200
         assert calls[0]['weeks_back'] == 0
         assert calls[0]['weeks_forward'] == 0
+
+    async def test_dated_diary_cache_uses_the_same_calendar_week_after_rollover(self, client, app_context, users, token):
+        user = await users.get(1)
+        today = user.today()
+        monday = today - dt.timedelta(days=today.weekday())
+        target = monday - dt.timedelta(weeks=1)
+        calls = []
+
+        async def fetch(user, **kwargs):
+            calls.append(kwargs)
+            return []
+
+        app_context.diary.fetch_diary = fetch
+        for offset in (-1, -2):
+            response = await client.get(f'{BASE}/api/diary', params={
+                'token': token, 'week': offset, 'window': 'current', 'week_start': target.isoformat(),
+            })
+            assert response.status == 200
+        assert len(calls) == 1
+        assert calls[0]['today'] - dt.timedelta(days=calls[0]['today'].weekday()) == target
 
     async def test_compact_diary_reuses_full_window_cache(self, client, app_context, token):
         saved = {'days': [{'date': '2026-10-07', 'lessons': []}], 'week': 0}
