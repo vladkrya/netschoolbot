@@ -1036,7 +1036,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   const renderTiles = (attendance) => marks
     .map(
       (mark, index) => isAttendance(mark) !== attendance ? '' : `<button class="tile ${isAttendance(mark) ? 'absence' : ''}" data-mark="${index}">
-          ${isAttendance(mark) ? `<span class="mark-box">${esc(absenceText(mark.mark) || 'Код посещаемости: ' + (mark.attendance_code || mark.mark))}</span>` : markBox(mark.mark, 'big', mark.weight || 1)}
+          ${isAttendance(mark) ? `<span class="mark-box big" aria-label="${esc(absenceText(mark.mark) || 'Код посещаемости: ' + (mark.attendance_code || mark.mark))}">${esc(/^\d+$/.test(String(mark.mark)) ? 'П: ' + mark.mark : mark.mark)}</span>` : markBox(mark.mark, 'big', mark.weight || 1)}
           ${!isAttendance(mark) ? `<span class="tile-weight">${esc(mark.weight || 1)}</span>` : ''}
           <span class="tile-date">${esc(shortDate(mark.date))}</span>
         </button>`
