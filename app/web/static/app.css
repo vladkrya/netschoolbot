@@ -895,7 +895,8 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
 .teacher-grading-form p, .teacher-grading-results p { margin: 0; }
 .teacher-grading-form label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
 .teacher-grading-form label[hidden], .teacher-grading-status:empty, .teacher-grading-results:empty { display: none; }
-.teacher-grading-form input, .teacher-grading-form select {
+.teacher-grading-form .switch-row { display: flex; }
+.teacher-grading-form input:not(.switch), .teacher-grading-form select {
   min-width: 0;
   width: 100%;
   min-height: 44px;
@@ -946,6 +947,7 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
   background: var(--card-2);
   font-weight: 700;
 }
+.teacher-grade-missing { color: var(--g3); font-size: 13px; font-weight: 600; }
 .teacher-grade.g5 { color: var(--g5); }
 .teacher-grade.g4 { color: var(--g4); }
 .teacher-grade.g3 { color: var(--g3); }

@@ -1,4 +1,4 @@
-import { esc, formatAverage, weightedAverage } from './core.js';
+import { esc, formatAverage, markValue, plural, weightedAverage } from './core.js';
 import { defaultThresholds, formatThreshold, validThresholds } from './grading.js';
 
 function marksByStudent(journal) {
@@ -7,6 +7,8 @@ function marksByStudent(journal) {
   for (const mark of journal?.marks || []) {
     const assignment = assignments.get(mark.assignmentId);
     if (!assignment || assignment.isNotAssigned) continue;
+    const value = markValue(mark.mark);
+    if (!Number.isFinite(value) || value < 1 || value > 5) continue;
     if (!marks.has(mark.studentId)) marks.set(mark.studentId, []);
     marks.get(mark.studentId).push({ mark: mark.mark, weight: mark.weight ?? assignment.weight });
   }
@@ -58,6 +60,13 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
                 value="${formatThreshold(defaults[grade])}" required></label>`).join('')}
           </div>
         </fieldset>
+        <label class="switch-row">
+          <span>Минимальное количество оценок</span>
+          <input type="checkbox" switch class="switch" name="minimumEnabled">
+        </label>
+        <label data-minimum hidden>Количество оценок за выбранный период
+          <input type="number" name="minimum" min="1" step="1" value="3" required disabled>
+        </label>
         <button type="submit" class="primary-btn">Рассчитать</button>
       </form>
       <p class="teacher-hint teacher-grading-status" role="status"></p>
@@ -65,7 +74,8 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
     </details>`;
 
   const form = panel.querySelector('form');
-  const { other, method } = form.elements;
+  const { other, method, minimumEnabled, minimum } = form.elements;
+  const minimumLabel = form.querySelector('[data-minimum]');
   const formula = form.querySelector('[data-formula]');
   const methodLabel = form.querySelector('[data-method]');
   const status = panel.querySelector('[role="status"]');
@@ -83,6 +93,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
 
   updateFormula();
   form.addEventListener('input', () => {
+    minimumLabel.hidden = minimum.disabled = !minimumEnabled.checked;
     calculation++;
     submit.disabled = false;
     status.removeAttribute('data-complete');
@@ -98,6 +109,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
       status.textContent = 'Введите пороги от 1 до 5 по возрастанию.';
       return;
     }
+    const minimumCount = minimumEnabled.checked ? minimum.valueAsNumber : 0;
     const request = ++calculation;
     status.removeAttribute('data-complete');
     const otherId = Number(other?.value);
@@ -121,6 +133,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
       const rows = [...students.values()].map((student) => {
         const first = currentMarks.get(student.id) || [];
         const second = otherMarks.get(student.id) || [];
+        const missing = Math.max(0, minimumCount - first.length - second.length);
         let average = weightedAverage([...first, ...second]);
         if (equalPeriods) {
           const a = weightedAverage(first);
@@ -133,7 +146,9 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         return `<tr>
           <th scope="row">${esc(student.fullName || student.name || 'Ученик')}</th>
           <td>${score == null ? '—' : formatAverage(score)}</td>
-          <td><span class="teacher-grade ${grade == null ? '' : 'g' + grade}">${grade ?? '—'}</span></td>
+          <td>${missing > 0
+            ? `<span class="teacher-grade-missing">Не хватает ${missing} ${plural(missing, 'оценки', 'оценок', 'оценок')}</span>`
+            : `<span class="teacher-grade ${grade == null ? '' : 'g' + grade}">${grade ?? '—'}</span>`}</td>
         </tr>`;
       }).join('');
       results.innerHTML = `
