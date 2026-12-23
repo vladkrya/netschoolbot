@@ -72,7 +72,7 @@ function heroHtml() {
     </li>`).join('');
   return `
     <section class="ld-hero">
-      <div class="ld-brand"><img src="${base}/static/icon-192.png" alt="" width="36" height="36"> СГОшка <button type="button" class="btn outline ld-theme" data-landing-theme aria-label="Сменить тему"></button></div>
+      <div class="ld-brand"><img src="${base}/static/icon-192.png" alt="" width="36" height="36"> СГОшка</div>
       <h1>«СГОшка» —<span class="ld-grad">клиент для&nbsp;Сетевого города и&nbsp;Моей школы</span></h1>
       <p class="ld-lead">Оценки, домашние задания и расписание из вашего электронного дневника
         в одном красивом приложении. Работает в Telegram, в браузере и на домашнем экране телефона.</p>
@@ -161,7 +161,6 @@ function landing(html) {
 
 async function bindLanding(root) {
   const html = document.documentElement;
-  const themeButton = root.querySelector('[data-landing-theme]');
   const darkPalette = html.dataset.winterPalette === 'morning' ? 'polar' : html.dataset.winterPalette;
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const paintTheme = () => {
@@ -169,18 +168,16 @@ async function bindLanding(root) {
     if (html.dataset.holiday === 'winter') html.dataset.winterPalette = dark ? darkPalette || 'polar' : 'morning';
     html.style.removeProperty('background');
     html.style.removeProperty('--boot-bg');
-    themeButton.textContent = dark ? '☀' : '☾';
-    themeButton.title = dark ? 'Светлая тема' : 'Тёмная тема';
-    themeButton.setAttribute('aria-label', themeButton.title);
     const background = getComputedStyle(html).getPropertyValue('--bg').trim();
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
   };
-  themeButton.addEventListener('click', () => {
-    const dark = html.dataset.theme ? html.dataset.theme === 'dark' : scheme.matches;
-    html.dataset.theme = dark ? 'light' : 'dark';
-    try { localStorage.setItem('ns-theme', html.dataset.theme); } catch { /* private mode */ }
+  // Лампа на главной меняет data-theme, а зимняя тема использует свою палитру.
+  // Синхронизируем их в том же кадре, в том числе при анимации лампы.
+  const themeObserver = new MutationObserver(() => {
+    if (!root.isConnected) { themeObserver.disconnect(); return; }
     paintTheme();
   });
+  themeObserver.observe(html, { attributes: true, attributeFilter: ['data-theme'] });
   paintTheme();
 
   // В iOS WebView обычные ссылки внутри полноэкранного экрана входа иногда
