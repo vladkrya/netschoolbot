@@ -18,9 +18,9 @@ MAX_APK_BYTES = 200 * 1024 * 1024
 
 @routes.get("/.well-known/assetlinks.json")
 async def asset_links(_: web.Request) -> web.Response:
-    """Prove to Android that the release APK may use sgoshka.ru passkeys."""
+    """Associate the signed app with the site for passkeys and verified links."""
     return web.json_response([{
-        "relation": ["delegate_permission/common.get_login_creds"],
+        "relation": ["delegate_permission/common.get_login_creds", "delegate_permission/common.handle_all_urls"],
         "target": {
             "namespace": "android_app",
             "package_name": "ru.ikrya.sgoshka",

@@ -32,6 +32,21 @@
   --boot-bg: var(--bg);
 }
 
+/* Старые браузеры не вычисляют color-mix() внутри CSS-переменных. */
+@supports not (background: color-mix(in srgb, white, black)) {
+  :root[data-holiday="winter"]:not(#_),
+  .winter-preview-stage {
+    --soft: var(--card-2);
+    --soft-2: var(--card-2);
+    --glass: var(--card);
+    --glass-2: var(--card-2);
+    --glass-edge: var(--border);
+    --glass-shine: var(--border);
+    --lens: var(--card-2);
+    --lens-shine: var(--border);
+  }
+}
+
 :root[data-holiday="winter"]:not(#_) {
   background:
     radial-gradient(ellipse at 82% 0, var(--winter-glow), transparent 70%),
@@ -938,6 +953,13 @@ label.switch-row.winter-decoration-option {
   border: 1px solid color-mix(in srgb, var(--winter-timer-tone) 24%, var(--border));
   border-radius: 17px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--winter-timer-tone) 10%, var(--card)), var(--card));
+}
+
+@supports not (background: color-mix(in srgb, white, black)) {
+  :root[data-holiday="winter"]:not(#_) :is(.lt-card, .countdown-card) {
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
 }
 
 :root[data-holiday="winter"] :is(.lt-card, .countdown-card)::before {

@@ -949,6 +949,7 @@ async def account_info(request: web.Request) -> web.Response:
         "email": account["email"] if account else None,
         "suggested_email": await app.accounts.oauth_email(user.telegram_id) if not account else None,
         "number": await app.accounts.number(user.telegram_id),
+        "name": user.student_name or user.display_name or None,
         "verified": bool(account and account["email_verified_at"]),
         "needs_verify": await _needs_verify(app, user.telegram_id, account),
         "telegram": has_telegram(user.telegram_id),

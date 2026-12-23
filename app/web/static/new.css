@@ -307,6 +307,14 @@
   background: color-mix(in srgb, var(--c) 15%, var(--card));
   color: var(--c);
 }
+@supports not (background: color-mix(in srgb, white, black)) {
+  :root[data-design="new"] .mark-box:is(.m2, .m3, .m4, .m5),
+  :root[data-design="new"] .tile .mark-box:is(.m2, .m3, .m4, .m5),
+  :root[data-design="new"] .grade-row .mark-box:is(.m2, .m3, .m4, .m5),
+  :root[data-design="new"] .whatif .mark-box:is(.m2, .m3, .m4, .m5) {
+    background: var(--card-2);
+  }
+}
 :root[data-design="new"] .tile .mark-box { border: 0; background: var(--card-2); }
 :root[data-design="new"] .whatif-item .mark-box,
 :root[data-design="new"] .whatif-item .mark-box:is(.m2, .m3, .m4, .m5) {

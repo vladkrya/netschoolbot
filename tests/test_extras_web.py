@@ -141,13 +141,14 @@ class TestFamilyViewing:
         from app.domain.models import School
         from tests.test_repositories import make_user
 
-        await users.save(make_user(telegram_id=2, school=School("", ""), enabled=False))
+        await users.save(make_user(telegram_id=2, school=School("", ""), enabled=False, display_name="Анна"))
         viewer = await app_context.miniapp.issue_token(2)
         account = (await (await client.get(f"{BASE}/api/account", headers=auth(viewer))).json())["data"]
         assert account["needs_sgo"] is True
         await self.invite(client, app_context, viewer, notify=False)
         account = (await (await client.get(f"{BASE}/api/account", headers=auth(viewer))).json())["data"]
         assert account["needs_sgo"] is False
+        assert account["name"] == "Анна"
 
         profile = (await (await client.get(f"{BASE}/api/profile", headers=auth(viewer))).json())["data"]
         assert profile["readonly"] is True and profile["name"] == "Иванов И."
