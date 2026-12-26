@@ -947,6 +947,29 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
   background: var(--card-2);
   font-weight: 700;
 }
+.teacher-total-toggle { margin-top: 12px; font-size: 14px; font-weight: 600; }
+.teacher-total-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.teacher-total-dialog::backdrop { background: #14264580; }
+.teacher-total-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.teacher-total-header h2 { font-size: 17px; margin: 0; }
+.teacher-total-close { color: var(--text); background: var(--card-2); border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.teacher-total-dialog table { margin-top: 12px; }
+.teacher-total-dialog select { font-size: 16px; }
 .teacher-total-single { display: block; margin: 6px auto 0; color: var(--accent); font-size: 12px; cursor: pointer; }
 .teacher-total-all { width: 100%; margin-top: 12px; }
 .teacher-grade-missing { color: var(--g3); font-size: 13px; font-weight: 600; }

@@ -135,7 +135,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         if (!students.has(student.id)) students.set(student.id, student);
       }
       let missingAverage = false;
-      const rows = [...students.values()].map((student, index) => {
+      const calculated = [...students.values()].map((student, index) => {
         const first = currentMarks.get(student.id) || [];
         const second = otherMarks.get(student.id) || [];
         const missing = Math.max(0, minimumCount - first.length - second.length);
@@ -148,19 +148,15 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         if (average == null) missingAverage = true;
         const score = average == null ? null : Number(average.toFixed(2));
         const grade = score == null ? null : [5, 4, 3].find((g) => score >= thresholds[g]) ?? 2;
-        const writable = saveTotals && currentStudents.has(student.id) && missing === 0 && grade != null;
-        return `<tr>
-          <th scope="row">${index + 1}. ${esc(student.fullName || student.name || 'Ученик')}</th>
+        return { studentId: student.id, name: `${index + 1}. ${student.fullName || student.name || 'Ученик'}`, score, grade, missing };
+      });
+      const rows = calculated.map(({ name, score, grade, missing }) => `<tr>
+          <th scope="row">${esc(name)}</th>
           <td>${score == null ? '—' : formatAverage(score)}</td>
           <td>${missing > 0
             ? `<span class="teacher-grade-missing">Не хватает ${missing} ${plural(missing, 'оценки', 'оценок', 'оценок')}</span>`
-            : writable ? `<select class="teacher-grade g${grade}" data-student="${student.id}" aria-label="Итоговая оценка ученика ${esc(student.fullName || student.name || '')}">
-                ${[2, 3, 4, 5].map((value) => `<option value="${value}" ${value === grade ? 'selected' : ''}>${value}</option>`).join('')}
-                <option value="">Пропустить</option>
-              </select><button type="button" class="teacher-total-single" data-save="${student.id}">Выставить</button><small data-saved>${savedMarks.has(student.id) ? 'Сохранено: ' + esc(String(savedMarks.get(student.id))) : ''}</small>`
             : `<span class="teacher-grade ${grade == null ? '' : 'g' + grade}">${grade ?? '—'}</span>`}</td>
-        </tr>`;
-      }).join('');
+        </tr>`).join('');
       results.innerHTML = `
         <table>
           <thead><tr><th scope="col">Ученик</th><th scope="col">Ср. балл</th><th scope="col">Предл. оценка</th></tr></thead>
@@ -168,11 +164,40 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         </table>
         ${equalPeriods && missingAverage ? '<p class="teacher-hint">Для среднего двух четвертей нужны оценки в обеих.</p>' : ''}
         <p class="teacher-hint">Пороги применяются после округления до сотых. Оценки выставляет учитель.</p>`;
-      if (saveTotals && results.querySelector('[data-student]')) {
-        results.insertAdjacentHTML('beforeend', `<p class="teacher-hint">${demo ? 'Демо: оценки сохраняются только в этом окне.' : 'Экспериментальная функция. Запись в СГО может работать некорректно. Сначала проверьте на одном ученике, затем сверяйте итоговые оценки в СГО.'}</p>
-          <button type="button" class="primary-btn teacher-total-all">Выставить оценки списком</button>
-          <p class="teacher-hint" role="status" data-save-status></p>`);
-        const saveStatus = results.querySelector('[data-save-status]');
+      if (saveTotals) {
+        const eligible = calculated.filter(({ studentId, missing, grade }) =>
+          currentStudents.has(studentId) && missing === 0 && grade != null);
+        results.insertAdjacentHTML('beforeend', `<label class="switch-row teacher-total-toggle">
+          <span>Авто-выставление (БЕТА!!!!)</span>
+          <input type="checkbox" switch class="switch" aria-label="Авто-выставление (БЕТА!!!!)">
+        </label>
+        <dialog class="teacher-total-dialog" aria-labelledby="teacherTotalTitle">
+          <div class="teacher-total-header"><h2 id="teacherTotalTitle">Авто-выставление (БЕТА!!!!)</h2>
+            <button type="button" class="teacher-total-close" aria-label="Закрыть">✕</button></div>
+          <p class="teacher-hint">${esc([journal.className, journal.subjectGroupName, current?.name].filter(Boolean).join(' · '))}</p>
+          <p class="teacher-hint">${demo ? 'Демо: оценки сохраняются только в этом окне.' : 'Экспериментальная функция. Запись в СГО может работать некорректно. Сначала проверьте на одном ученике, затем сверяйте итоговые оценки в СГО.'}</p>
+          ${eligible.length ? `<table><thead><tr><th scope="col">Ученик</th><th scope="col">Ср. балл</th><th scope="col">Итоговая</th></tr></thead>
+            <tbody>${eligible.map(({ studentId, name, score, grade }) => `<tr>
+              <th scope="row">${esc(name)}</th><td>${formatAverage(score)}</td>
+              <td><select class="teacher-grade g${grade}" data-student="${studentId}" aria-label="Итоговая оценка ученика ${esc(name)}">
+                ${[2, 3, 4, 5].map((value) => `<option value="${value}" ${value === grade ? 'selected' : ''}>${value}</option>`).join('')}
+                <option value="">Пропустить</option>
+              </select><button type="button" class="teacher-total-single" data-save="${studentId}">Выставить</button><small data-saved>${savedMarks.has(studentId) ? 'Сохранено: ' + esc(String(savedMarks.get(studentId))) : ''}</small></td>
+            </tr>`).join('')}</tbody></table>
+            <button type="button" class="primary-btn teacher-total-all">Выставить оценки списком</button>` : '<p class="teacher-hint">Нет учеников с рассчитанной итоговой оценкой за выбранный период.</p>'}
+          <p class="teacher-hint" role="status" data-save-status></p>
+        </dialog>`);
+        const toggle = results.querySelector('.teacher-total-toggle input');
+        const dialog = results.querySelector('.teacher-total-dialog');
+        const close = dialog.querySelector('.teacher-total-close');
+        const saveStatus = dialog.querySelector('[data-save-status]');
+        toggle.addEventListener('change', () => {
+          if (toggle.checked) dialog.showModal();
+          else dialog.close();
+        });
+        close.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => { toggle.checked = false; });
+        dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
         async function save(selected) {
           if (saving || !selected.length) return;
           const marks = selected.filter((select) => select.value).map((select) => ({
@@ -183,14 +208,14 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
             `${select.closest('tr').querySelector('th').textContent.trim()} — ${select.value}`).join('\n');
           if (!window.confirm(`${demo ? 'Демо: сохранить' : 'Выставить в СГО'} за ${current?.name || 'выбранный период'}?\n${description}`)) return;
           saving = true;
-          const controls = [...form.elements, ...results.querySelectorAll('button, select')].filter((control) => !control.disabled);
+          const controls = [...form.elements, toggle, ...dialog.querySelectorAll('button, select')].filter((control) => !control.disabled);
           controls.forEach((control) => { control.disabled = true; });
           saveStatus.textContent = 'Сохраняем…';
           try {
             await saveTotals(marks);
             for (const { studentId, mark } of marks) {
               savedMarks.set(studentId, mark);
-              results.querySelector(`[data-student="${studentId}"]`).closest('td').querySelector('[data-saved]').textContent = `Сохранено: ${mark}`;
+              dialog.querySelector(`[data-student="${studentId}"]`).closest('td').querySelector('[data-saved]').textContent = `Сохранено: ${mark}`;
             }
             saveStatus.textContent = `${demo ? 'Демо: сохранено' : 'Подтверждено в СГО'} — ${marks.length}.`;
           } catch (error) {
@@ -200,10 +225,11 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
             saving = false;
           }
         }
-        for (const button of results.querySelectorAll('[data-save]')) {
+        for (const button of dialog.querySelectorAll('[data-save]')) {
           button.onclick = () => save([button.closest('td').querySelector('select')]);
         }
-        results.querySelector('.teacher-total-all').onclick = () => save([...results.querySelectorAll('[data-student]')]);
+        const saveAll = dialog.querySelector('.teacher-total-all');
+        if (saveAll) saveAll.onclick = () => save([...dialog.querySelectorAll('[data-student]')]);
       }
       status.setAttribute('data-complete', '');
       status.textContent = 'Расчёт готов.';
