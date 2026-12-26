@@ -219,11 +219,17 @@ function showRevokedIcon() {
 
 async function checkInstalledIcon() {
   if (demo || tg?.initData || navigator.standalone !== true || !token) return true;
-  const key = 'ns-installed-icon';
+  // Старая версия запоминала текущую иконку аккаунта как установленную,
+  // даже если пользователь открывал стандартную. Начинаем с достоверной
+  // метки в адресе или с метки, сохранённой новой версией.
+  const key = 'ns-installed-icon-v2';
   let marker = new URLSearchParams(location.search).get('app_icon') || '';
+  let revoked = false;
   try {
+    localStorage.removeItem('ns-installed-icon');
+    localStorage.removeItem('ns-installed-icon-revoked');
     marker ||= localStorage.getItem(key) || '';
-    if (localStorage.getItem(key + '-revoked') === marker) return showRevokedIcon();
+    revoked = Boolean(marker && localStorage.getItem(key + '-revoked') === marker);
   } catch { /* приватный режим */ }
   try {
     const { data } = await api('/api/app-icon/installation', {
@@ -231,13 +237,15 @@ async function checkInstalledIcon() {
     });
     try {
       localStorage.setItem(key, data.icon);
-      if (!data.allowed) localStorage.setItem(key + '-revoked', marker || data.icon);
+      if (data.allowed) localStorage.removeItem(key + '-revoked');
+      else localStorage.setItem(key + '-revoked', data.icon);
     } catch { /* приватный режим */ }
     if (data.allowed) return true;
     return showRevokedIcon();
   } catch {
-    // Без сети оставляем возможность открыть сохранённый дневник.
-    return true;
+    // Уже подтверждённый отзыв действует и без сети. Остальные установки
+    // могут открыть сохранённый дневник.
+    return revoked ? showRevokedIcon() : true;
   }
 }
 

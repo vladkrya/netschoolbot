@@ -210,10 +210,13 @@ async def installation(request: web.Request) -> web.Response:
     active = icons.get("pending") or icons.get("approved")
     marker = (await _body(request)).get("icon")
     current = active["token"] if active else "standard"
-    # У старых установок метки нет. После отказа считаем их отозванными:
-    # iOS не сообщает, какую картинку сохранила на экране «Домой».
-    allowed = marker == "standard" or marker == current or (not marker and "rejected" not in icons)
-    return web.json_response({"ok": True, "data": {"allowed": allowed, "icon": marker or (current if allowed else "legacy-rejected")}},
+    # У старых установок метки нет. Текущая картинка аккаунта не говорит,
+    # какая была сохранена на экране «Домой» при установке приложения.
+    # legacy-rejected — ошибочная метка, которую записывали старые клиенты.
+    if marker in (None, "", "legacy-rejected"):
+        marker = "standard"
+    allowed = marker == "standard" or marker == current
+    return web.json_response({"ok": True, "data": {"allowed": allowed, "icon": marker}},
                              headers={"Cache-Control": "no-store"})
 
 

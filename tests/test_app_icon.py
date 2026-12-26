@@ -98,6 +98,11 @@ async def test_icon_works_at_once_and_reject_revokes(client, app_context, users,
     endpoint = "/mini/api/app-icon/installation"
     before = await post(endpoint, user, {"icon": marker})
     assert (await before.json())["data"]["allowed"] is True
+    # Старая стандартная установка могла впервые открыть проверку, пока
+    # у аккаунта уже есть другая пользовательская картинка.
+    for icon in ("", "standard"):
+        result = await post(endpoint, user, {"icon": icon})
+        assert (await result.json())["data"] == {"allowed": True, "icon": "standard"}
 
     # Отзыв: адрес гаснет, вместо картинки — стандартная иконка.
     response = await post(f"/mini/api/admin/icons/{icon_id}", admin, {"decision": "reject", "comment": 5})
@@ -111,11 +116,11 @@ async def test_icon_works_at_once_and_reject_revokes(client, app_context, users,
     manifest = await (await client.get("/mini/manifest.webmanifest", params={"token": user})).json()
     assert manifest["icons"][0]["src"] == "/mini/static/icon-192.png"
     assert "app_icon=standard" in manifest["start_url"]
-    for icon in (marker, "", "legacy-rejected"):
+    result = await post(endpoint, user, {"icon": marker})
+    assert (await result.json())["data"] == {"allowed": False, "icon": marker}
+    for icon in ("standard", "", "legacy-rejected", None):
         result = await post(endpoint, user, {"icon": icon})
-        assert (await result.json())["data"]["allowed"] is False
-    result = await post(endpoint, user, {"icon": "standard"})
-    assert (await result.json())["data"]["allowed"] is True
+        assert (await result.json())["data"] == {"allowed": True, "icon": "standard"}
 
 
 async def test_reject_with_comment(client, app_context, users, monkeypatch):
