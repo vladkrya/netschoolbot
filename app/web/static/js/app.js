@@ -2,7 +2,7 @@
 'use strict';
 
 import {
-  $, api, assistantEnabled, forgetRevalidated, banner, base, demo, isMyschool, isOffline, isReadOnly, keepTouch, noConnectionText, school, sgoSaid, state, stillMotion, student, studentFirstName, syncFinished, syncStarted, tg, token,
+  $, api, assistantEnabled, forgetRevalidated, banner, base, demo, isMyschool, isOffline, isReadOnly, keepTouch, noConnectionText, pageScroller, school, sgoSaid, state, stillMotion, student, studentFirstName, syncFinished, syncStarted, tg, token,
 } from './core.js';
 import { initDay, loadDay, restoreDay, prefetchAround } from './day.js';
 import { initUpdates, reopenScreens, takeResume } from './update.js';
@@ -133,7 +133,7 @@ function switchTab(name) {
     bar.hidden = bar.dataset.for !== name;
   });
   syncHeaderHeight();
-  window.scrollTo(0, 0);
+  pageScroller().scrollTo(0, 0);
   banner('');
   return TABS[name]();
 }
@@ -245,7 +245,7 @@ function bindPullToRefresh() {
     const screen = topScreen();
     // В чате помощника жест вниз — прокрутка переписки, обновлять нечего.
     // В игре жест вниз — ход.
-    if (screen ? screen.matches('.game-screen') : state.tab === 'assistant' || window.scrollY > 0) return;
+    if (screen ? screen.matches('.game-screen') : state.tab === 'assistant' || pageScroller().scrollTop > 0) return;
     if (scrolledUnder(event.target, screen)) return;
     place(screen);
     start = { x: event.touches[0].clientX, y: event.touches[0].clientY, screen };
@@ -1110,7 +1110,7 @@ async function start() {
   const firstTab = switchTab(requestedSettings && isNewDesign() ? 'settings' : requestedTab || resumeTab || navTabs()[0]);
   if (resume) {
     firstTab.catch(() => {}).then(() => new Promise((resolve) => requestAnimationFrame(resolve))).then(() => {
-      if (resume.scroll) window.scrollTo(0, resume.scroll);
+      if (resume.scroll) pageScroller().scrollTo(0, resume.scroll);
       return reopenScreens(resume.screens);
     });
   }

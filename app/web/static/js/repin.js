@@ -22,12 +22,6 @@
 
 import { tg } from './core.js';
 
-// В браузере панели Safari меняют видимую высоту во время прокрутки.
-const browser = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const iosBrowser = browser && !tg?.initData && navigator.standalone !== true
-  && !window.matchMedia('(display-mode: standalone)').matches;
-
 let frame = 0;
 let later = 0;
 
@@ -46,8 +40,8 @@ function nudge() {
 export function repinFixed() {
   cancelAnimationFrame(frame);
   clearTimeout(later);
-  frame = requestAnimationFrame(() => { if (!iosBrowser) nudge(); pin(); });
-  later = setTimeout(() => { if (!iosBrowser) nudge(); pin(); }, 400);
+  frame = requestAnimationFrame(() => { nudge(); pin(); });
+  later = setTimeout(() => { nudge(); pin(); }, 400);
 }
 
 /** Высота экрана. WebKit со старым окном занижает часть своих чисел, но
@@ -55,7 +49,6 @@ export function repinFixed() {
  *  телефона окно не бывает — этим отсекаем неправдоподобное. */
 function screenHeight() {
   const view = window.visualViewport;
-  if (iosBrowser && view?.height > 0) return view.offsetTop + view.height;
   const heights = [window.innerHeight, document.documentElement.clientHeight, view?.height];
   // Только iPhone: там и бывает старое окно, а другие клиенты считают высоту иначе.
   if (tg?.platform === 'ios' && tg.isExpanded && tg.viewportStableHeight > 0) heights.push(tg.viewportStableHeight);
@@ -99,7 +92,7 @@ let fixedAt = 0;
 function checkAfterScroll() {
   clearTimeout(settle);
   settle = setTimeout(() => {
-    if (!pin() || iosBrowser) return;
+    if (!pin()) return;
     // Съехала — поправили сдвигом и ещё просим WebKit переставить по-честному. Прокрутка из
     // nudge тоже приходит сюда — не зацикливаемся.
     if (Date.now() - fixedAt < 2000) return;
@@ -109,11 +102,13 @@ function checkAfterScroll() {
 }
 
 export function initRepin() {
+  // У iOS-браузера отдельная прокрутка вкладки: браузерные панели не
+  // двигаются вместе с ней, и ручная поправка сама создавала зазоры.
+  if (document.documentElement.classList.contains('ios-browser')) return;
   repinFixed();
   window.addEventListener('scroll', checkAfterScroll, { passive: true });
   window.addEventListener('resize', repinFixed);
   window.visualViewport?.addEventListener('resize', repinFixed);
-  if (iosBrowser) window.visualViewport?.addEventListener('scroll', repinFixed);
   window.addEventListener('pageshow', repinFixed);
   window.addEventListener('orientationchange', repinFixed);
   document.addEventListener('visibilitychange', () => {

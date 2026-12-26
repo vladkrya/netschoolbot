@@ -57,6 +57,12 @@ export const state = {
 
 export const $ = (id) => document.getElementById(id);
 
+/** Прокрутка основной вкладки: у браузеров iOS она внутри приложения. */
+export function pageScroller() {
+  return document.documentElement.classList.contains('ios-browser')
+    ? $('appMain') || document.scrollingElement : document.scrollingElement;
+}
+
 /** Касание, начатое на элементе, который потом перерисовали (переписка
  *  чата, список уроков): его движения и отпускание браузер шлёт этому, уже
  *  убранному, элементу — до document они не всплывают, и жест застревал на

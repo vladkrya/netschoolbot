@@ -307,7 +307,18 @@ async function connectChatGPT() {
 async function boot() {
   if (window.SGOSHKA_MOVING) return;
   // В браузере жест вниз — наше обновление дневника, а не перезагрузка страницы.
-  if (!tg?.initData) document.documentElement.classList.add('in-browser');
+  if (!tg?.initData) {
+    document.documentElement.classList.add('in-browser');
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    if (ios && navigator.standalone !== true && !matchMedia('(display-mode: standalone)').matches) {
+      // Safari 26 рисует адресную строку поверх содержимого при прокрутке
+      // корневой страницы. Прокручиваем вкладку внутри видимой области.
+      document.documentElement.classList.add('ios-browser');
+      document.querySelector('meta[name="viewport"]')?.setAttribute('content',
+        'width=device-width, initial-scale=1, viewport-fit=auto, maximum-scale=1');
+    }
+  }
   // Safari на Mac не крутит колесом мыши блок с overscroll-behavior, пока на
   // странице есть wheel-обработчик с passive: false (трекпад, trackpad.js) —
   // WebKit bug 281300. Трекпад крутит, мышь — нет; на Mac этот запрет не нужен.

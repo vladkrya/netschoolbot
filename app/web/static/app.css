@@ -138,6 +138,31 @@ body {
   overscroll-behavior-y: contain;
 }
 
+/* На iPhone в браузере корневая прокрутка сворачивает системные панели
+   WebKit, из-за чего fixed-шапка и вкладки оказываются в разных viewport.
+   Прокручивается только содержимое вкладки, внутри границ приложения. */
+html.ios-browser, html.ios-browser body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  height: 100%;
+}
+html.ios-browser body {
+  height: 100dvh;
+  padding: var(--header-h) 0 0 var(--rail, 0px);
+}
+html.ios-browser #appMain {
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-bottom: max(24px, calc(var(--nav-h) + 12px));
+  scroll-padding-bottom: var(--nav-h);
+}
+html.ios-browser.offline body { padding-bottom: 0; }
+html.ios-browser.offline #appMain { padding-bottom: calc(var(--nav-h) + 68px); }
+html.ios-browser #appMain .tt-head { top: 0; }
+html.ios-browser #appMain #dayContent .lesson-card { scroll-margin-block-start: 12px; }
+
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: inherit; }
 
 /* hidden всегда побеждает display у любого компонента. */

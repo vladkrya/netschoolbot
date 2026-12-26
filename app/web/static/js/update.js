@@ -6,7 +6,7 @@
 // прокрутка и поля. Начатый ввод, PIN и партию в игре не перебиваем.
 'use strict';
 
-import { state } from './core.js';
+import { pageScroller, state } from './core.js';
 import { ICONS } from './icons.js';
 import { fillFields, keptState, restoreKept, screenTrail, topScreen } from './screens.js';
 import { openHomework, openLesson, openMark } from './details.js';
@@ -52,7 +52,7 @@ function busy() {
 function saveResume() {
   try {
     sessionStorage.setItem(RESUME_KEY, JSON.stringify({
-      tab: state.tab, date: state.date, scheduleWeek: state.scheduleWeek, scroll: window.scrollY, at: Date.now(),
+      tab: state.tab, date: state.date, scheduleWeek: state.scheduleWeek, scroll: pageScroller().scrollTop, at: Date.now(),
       screens: screenTrail(), kept: keptState(),
     }));
   } catch { /* приватный режим — откроется как обычно */ }

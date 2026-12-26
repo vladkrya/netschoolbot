@@ -10,7 +10,7 @@
 'use strict';
 
 import { copyButton, confirmCopy } from './copy-button.js';
-import { $, api, banner, esc, state } from './core.js';
+import { $, api, banner, esc, pageScroller, state } from './core.js';
 import { notify, select, tap } from './haptics.js';
 import { ICONS } from './icons.js';
 import { loadRecipients, openCompose } from './mail.js';
@@ -136,7 +136,10 @@ export function openAssistant() {
 export function loadAssistantTab() {
   const container = $('assistantContent');
   if (!container.childElementCount) mount(container, { tab: true });
-  else requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight }));
+  else requestAnimationFrame(() => {
+    const scroller = pageScroller();
+    scroller.scrollTo({ top: scroller.scrollHeight });
+  });
 }
 
 function mount(body, { tab = false } = {}) {
@@ -162,7 +165,7 @@ function mount(body, { tab = false } = {}) {
   const log = q('aiLog');
   const input = q('aiText');
   // Экран прокручивается сам, вкладка — вместе со страницей.
-  const scroller = () => body.closest('.screen') || document.scrollingElement;
+  const scroller = () => body.closest('.screen') || pageScroller();
   const scroll = () => requestAnimationFrame(() => scroller().scrollTo({ top: scroller().scrollHeight, behavior: 'smooth' }));
   const syncIntro = () => {
     q('aiIntro').hidden = chat.messages.length > 0;
