@@ -143,6 +143,104 @@ async function ownToken() {
   } catch { /* хранилище недоступно или нет сети — попробуем при следующем запуске */ }
 }
 
+/** iOS сохраняет картинку при установке и не обновляет её после отзыва. */
+function showRevokedIcon() {
+  const splash = document.getElementById('bootSplash') || document.createElement('div');
+  if (splash.querySelector('[data-reinstall]')) return false;
+  splash.id = 'bootSplash';
+  splash.className = 'app-lock boot-splash';
+  splash.style.zIndex = '11000';
+  splash.innerHTML = `<div class="install-page-body">
+    <h2>Иконка отозвана</h2>
+    <p>Откройте дневник в Safari и добавьте новую иконку на экран «Домой». После этого удалите старую.</p>
+    <a class="btn" data-reinstall target="_blank" rel="noopener noreferrer" style="text-decoration:none" hidden>Открыть в Safari</a>
+    <button class="btn outline" data-copy type="button" hidden>Скопировать ссылку</button>
+    <button class="btn outline" data-retry type="button" disabled>Готовим ссылку…</button>
+    <p class="small" data-reinstall-note aria-live="polite"></p>
+  </div>`;
+  if (!splash.isConnected) document.body.append(splash);
+
+  const link = splash.querySelector('[data-reinstall]');
+  const copy = splash.querySelector('[data-copy]');
+  const retry = splash.querySelector('[data-retry]');
+  const note = splash.querySelector('[data-reinstall-note]');
+  let refreshTimer;
+  let loading = false;
+
+  async function prepareLink() {
+    if (loading) return;
+    loading = true;
+    clearTimeout(refreshTimer);
+    link.hidden = true;
+    copy.hidden = true;
+    retry.hidden = false;
+    retry.disabled = true;
+    retry.textContent = 'Готовим ссылку…';
+    note.textContent = '';
+    try {
+      const { data } = await api('/api/pwa-link?reinstall=1');
+      link.href = data.url;
+      link.hidden = false;
+      copy.hidden = false;
+      retry.hidden = true;
+      note.textContent = 'Вход уже подготовлен. Если в Safari открыт тот же аккаунт, он сохранится.';
+      // Не оставляем на экране ссылку после истечения её 15 минут.
+      refreshTimer = setTimeout(prepareLink, 14 * 60 * 1000);
+    } catch {
+      retry.textContent = 'Получить ссылку';
+      note.textContent = 'Не удалось подготовить вход. Подключитесь к интернету и попробуйте снова.';
+    } finally {
+      retry.disabled = false;
+      loading = false;
+    }
+  }
+
+  retry.addEventListener('click', prepareLink);
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(link.href);
+      note.textContent = 'Ссылка скопирована. Вставьте её в адресную строку Safari — она действует 15 минут.';
+    } catch {
+      note.textContent = 'Удерживайте кнопку «Открыть в Safari», чтобы скопировать ссылку вручную.';
+    }
+  });
+  // Ссылка одноразовая. После открытия готовим следующую на случай,
+  // если пользователь вернётся со страницы установки.
+  link.addEventListener('click', () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(prepareLink, 1000);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !loading) prepareLink();
+  });
+  prepareLink();
+  return false;
+}
+
+async function checkInstalledIcon() {
+  if (demo || tg?.initData || navigator.standalone !== true || !token) return true;
+  const key = 'ns-installed-icon';
+  let marker = new URLSearchParams(location.search).get('app_icon') || '';
+  try {
+    marker ||= localStorage.getItem(key) || '';
+    if (localStorage.getItem(key + '-revoked') === marker) return showRevokedIcon();
+  } catch { /* приватный режим */ }
+  try {
+    const { data } = await api('/api/app-icon/installation', {
+      method: 'POST', body: JSON.stringify({ icon: marker }),
+    });
+    try {
+      localStorage.setItem(key, data.icon);
+      if (!data.allowed) localStorage.setItem(key + '-revoked', marker || data.icon);
+    } catch { /* приватный режим */ }
+    if (data.allowed) return true;
+    return showRevokedIcon();
+  } catch {
+    // Без сети оставляем возможность открыть сохранённый дневник.
+    return true;
+  }
+}
+
 async function connectChatGPT() {
   const dialog = document.getElementById('chatgpt-consent');
   if (!dialog) return false;
@@ -249,7 +347,19 @@ async function boot() {
   }
   preload(window.NETSCHOOL.appModules);
   await unlockApp();
+  if (!await checkInstalledIcon()) return;
+  if (!demo && !tg?.initData && navigator.standalone !== true && token
+      && (/iPhone|iPad|iPod/.test(navigator.userAgent)
+        || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) {
+    const icon = document.querySelector('link[rel="apple-touch-icon"]')?.href;
+    const url = new URL(location.href);
+    url.searchParams.set('app_icon', icon?.match(/\/app-icon\/([^/]+)\//)?.[1] || 'standard');
+    history.replaceState(history.state, '', url);
+  }
   await ownToken();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkInstalledIcon();
+  });
   if (await connectChatGPT()) return;
   const tglink = /[?&]tglink=/.test(location.search) || location.hash.startsWith('#tglink=');
   if (!demo && !tglink && !pendingInvite() && wasReady()) {

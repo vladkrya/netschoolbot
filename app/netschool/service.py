@@ -465,6 +465,39 @@ class DiaryService:
             payload = await call(client)
             return payload if isinstance(payload, dict) else {}
 
+    async def save_teacher_totals(
+        self, user: User, *, class_id: int, subject_group_id: int, term_id: int,
+        year_id: int, marks: dict[int, int],
+    ) -> None:
+        from .teacher_journal import TeacherJournalConflict, totals_snapshot
+
+        params = {"sgId": subject_group_id, "termId": term_id}
+        async with self._pool.acquire_teacher(user) as client:
+            period = (await client._authed_get("grade/journal", params={
+                "classId": class_id, "grade": -1, "sgId": subject_group_id,
+                "termId": term_id, "v": 1, "yearId": year_id,
+            })).json()
+            try:
+                journal, = period["journals"]
+                roster = {row["id"] for row in journal["students"]}
+            except (KeyError, TypeError, ValueError) as exc:
+                raise TeacherJournalConflict("Не удалось проверить состав класса.") from exc
+            if not marks.keys() <= roster:
+                raise TeacherJournalConflict("Состав класса изменился. Обновите журнал.")
+
+            async def read_totals():
+                response = await client._authed_get("grade/journal/totals/edit", params=params)
+                return totals_snapshot(response.json(), roster)
+
+            previous = await read_totals()
+            expected = previous | marks
+            response = await client._authed_post("grade/journal/totals", params=params, json=[
+                {"studentId": student_id, "mark": mark} for student_id, mark in expected.items()
+            ])
+            response.raise_for_status()
+            if await read_totals() != expected:
+                raise TeacherJournalConflict("Не удалось подтвердить итоговые оценки в СГО. Проверьте журнал вручную.")
+
     async def save_teacher_mark(
         self, user: User, *, class_id: int, subject_group_id: int, term_id: int,
         year_id: int, meeting_id: int, assignment_id: int, student_id: int,

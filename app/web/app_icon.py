@@ -203,6 +203,20 @@ async def my_icon(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "data": await _mine(request)})
 
 
+@routes.post("/api/app-icon/installation")
+async def installation(request: web.Request) -> web.Response:
+    """Проверка картинки, с которой установлено приложение на iPhone."""
+    icons = await repo(request).of_user(current_user(request).telegram_id)
+    active = icons.get("pending") or icons.get("approved")
+    marker = (await _body(request)).get("icon")
+    current = active["token"] if active else "standard"
+    # У старых установок метки нет. После отказа считаем их отозванными:
+    # iOS не сообщает, какую картинку сохранила на экране «Домой».
+    allowed = marker == "standard" or marker == current or (not marker and "rejected" not in icons)
+    return web.json_response({"ok": True, "data": {"allowed": allowed, "icon": marker or (current if allowed else "legacy-rejected")}},
+                             headers={"Cache-Control": "no-store"})
+
+
 @routes.post("/api/app-icon")
 async def upload_icon(request: web.Request) -> web.Response:
     app, user = context(request), current_user(request)
@@ -282,7 +296,7 @@ async def admin_decide(request: web.Request) -> web.Response:
         await repo(request).reject(row["id"], comment)
         _push(app, row["telegram_id"], "Иконку отозвали",
               (f"Причина: {comment}. " if comment else "Она не прошла проверку. ")
-              + "Вернулась стандартная, можно загрузить другую в настройках", "app-icon")
+              + "На iPhone удалите отозванную иконку и добавьте дневник заново из Safari. На Android вернётся стандартная", "app-icon")
     return web.json_response({"ok": True, "data": await _admin_state(request)})
 
 
@@ -310,10 +324,11 @@ async def icon_image(request: web.Request) -> web.StreamResponse:
     row = await repo(request).by_token(request.match_info["token"])
     if row is None:
         base = context(request).settings.web.miniapp_path.rstrip("/")
-        raise web.HTTPFound(f"{base}/static/{'apple-touch-icon' if size == 180 else f'icon-{size}'}.png")
+        raise web.HTTPFound(f"{base}/static/{'apple-touch-icon' if size == 180 else f'icon-{size}'}.png",
+                            headers={"Cache-Control": "no-store"})
     return web.Response(
         body=await asyncio.to_thread(resized, row["image"], size),
         content_type="image/png",
         # Недолго: после отзыва браузер должен быстро увидеть стандартную.
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={"Cache-Control": "no-store"},
     )

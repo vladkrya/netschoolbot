@@ -104,3 +104,27 @@ def assignment_weight_payload(assignment: dict[str, Any], *, weight: int,
         **({"startDate": activity.get("startdate"), "dueDate": activity.get("duedate")}
            if activity else {}),
     }
+
+
+def totals_snapshot(payload, roster: set[int]) -> dict[int, int | None]:
+    """Accept only a complete, explicitly marked roster before replacing totals."""
+    candidates = [payload] if isinstance(payload, list) else (
+        [payload.get(key) for key in ("marks", "students", "totals")] if isinstance(payload, dict) else []
+    )
+    for rows in candidates:
+        if not isinstance(rows, list) or len(rows) != len(roster):
+            continue
+        result = {}
+        for row in rows:
+            if not isinstance(row, dict) or "mark" not in row:
+                break
+            student_id = row.get("studentId", row.get("id"))
+            mark = row["mark"]
+            if (type(student_id) is not int or student_id not in roster or student_id in result
+                    or (mark is not None and (type(mark) is not int or mark not in range(1, 6)))):
+                break
+            result[student_id] = mark
+        else:
+            if result.keys() == roster:
+                return result
+    raise TeacherJournalConflict("Не удалось прочитать все текущие итоговые оценки. Запись недоступна.")

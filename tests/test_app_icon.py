@@ -94,6 +94,11 @@ async def test_icon_works_at_once_and_reject_revokes(client, app_context, users,
     assert mine["checking"] is False and (await client.get(src)).status == 200
     assert (await post(f"/mini/api/admin/icons/{icon_id}", admin, {"decision": "approve"})).status == 409
 
+    marker = src.split("/")[-2]
+    endpoint = "/mini/api/app-icon/installation"
+    before = await post(endpoint, user, {"icon": marker})
+    assert (await before.json())["data"]["allowed"] is True
+
     # Отзыв: адрес гаснет, вместо картинки — стандартная иконка.
     response = await post(f"/mini/api/admin/icons/{icon_id}", admin, {"decision": "reject", "comment": 5})
     assert response.status == 400
@@ -105,6 +110,12 @@ async def test_icon_works_at_once_and_reject_revokes(client, app_context, users,
     assert mine == {"active": None, "checking": False, "rejected": True, "comment": ""}
     manifest = await (await client.get("/mini/manifest.webmanifest", params={"token": user})).json()
     assert manifest["icons"][0]["src"] == "/mini/static/icon-192.png"
+    assert "app_icon=standard" in manifest["start_url"]
+    for icon in (marker, "", "legacy-rejected"):
+        result = await post(endpoint, user, {"icon": icon})
+        assert (await result.json())["data"]["allowed"] is False
+    result = await post(endpoint, user, {"icon": "standard"})
+    assert (await result.json())["data"]["allowed"] is True
 
 
 async def test_reject_with_comment(client, app_context, users, monkeypatch):
@@ -117,7 +128,7 @@ async def test_reject_with_comment(client, app_context, users, monkeypatch):
     await client.post(f"/mini/api/admin/icons/{pending['id']}", params={"token": admin},
                       json={"decision": "reject", "comment": "  Чужой   логотип. "})
     assert (await client.get(src, allow_redirects=False)).status == 302
-    assert sent[-1] == (USER, "Причина: Чужой логотип. Вернулась стандартная, можно загрузить другую в настройках")
+    assert sent[-1] == (USER, "Причина: Чужой логотип. На iPhone удалите отозванную иконку и добавьте дневник заново из Safari. На Android вернётся стандартная")
     mine = (await (await client.get("/mini/api/app-icon", params={"token": user})).json())["data"]
     assert mine["rejected"] is True and mine["comment"] == "Чужой логотип"
     # Новая загрузка — прошлый отзыв с причиной больше не показываем.
@@ -161,3 +172,66 @@ async def test_push_toggle_and_bad_uploads(client, app_context, users, pushes):
     response = await post("/mini/api/app-icon", user, {"image": bad})
     assert response.status == 400 and "PNG" in (await response.json())["error"]
     assert (await client.get("/mini/app-icon/whatever/64.png")).status == 404
+
+
+@pytest.mark.parametrize("existing", ["none", "same", "other"])
+async def test_reinstall_link_handles_browser_session(client, app_context, users, pushes, existing):
+    await users.save(make_user(USER))
+    await users.save(make_user(ADMIN))
+    source = await app_context.miniapp.issue_token(USER, device=True)
+    response = await client.get("/mini/api/pwa-link", params={"token": source, "reinstall": "1"})
+    url = (await response.json())["data"]["url"]
+    assert source not in url and "reinstall=1" in url and "install=1" in url
+    query = url.split("?", 1)[1]
+    code = query.split("device=", 1)[1].split("&", 1)[0]
+    client.session.cookie_jar.clear()
+    headers = {"User-Agent": "Mozilla/5.0 (iPhone) Safari"}
+    cookie = ""
+    if existing != "none":
+        cookie = await app_context.miniapp.issue_token(USER if existing == "same" else ADMIN, device=True)
+        headers["Cookie"] = f"netschool_token={cookie}"
+
+    response = await client.get(f"/mini/?{query}", headers=headers, allow_redirects=False)
+    if existing == "other":
+        assert response.status == 200 and "В Safari открыт другой аккаунт" in await response.text()
+        assert await app_context.miniapp.device_code_owner(code) == USER
+        assert await app_context.miniapp.resolve_token(cookie) == ADMIN
+        response = await client.get(f"/mini/?{query}&switch=1", headers=headers, allow_redirects=False)
+
+    assert response.status == 302 and response.headers["Location"] == "/mini/?install=1"
+    issued = response.cookies["netschool_token"].value
+    assert await app_context.miniapp.resolve_token(issued) == USER
+    if existing == "same":
+        assert issued == cookie
+    else:
+        assert issued != source and issued != cookie
+    if existing == "other":
+        assert await app_context.miniapp.resolve_token(cookie) == ADMIN
+    assert await app_context.miniapp.resolve_token(source) == USER
+    assert await app_context.miniapp.device_code_owner(code) is None
+    expired = await client.get(f"/mini/?{query}", headers=headers, allow_redirects=False)
+    assert expired.status == 200 and "Ссылка уже не действует" in await expired.text()
+    assert expired.headers["Cache-Control"] == "no-store"
+
+
+async def test_reinstall_link_respects_shared_browser_session(client, app_context, users):
+    await users.save(make_user(USER))
+    await users.save(make_user(ADMIN))
+    local = await app_context.miniapp.issue_token(USER, device=True)
+    shared = await app_context.miniapp.issue_token(ADMIN, device=True)
+    response = await client.get("/mini/api/pwa-link", params={"token": local, "reinstall": "1"})
+    query = (await response.json())["data"]["url"].split("?", 1)[1]
+    client.session.cookie_jar.clear()
+    headers = {
+        "Host": "sgoshka.ru",
+        "User-Agent": "Mozilla/5.0 (iPhone) Safari",
+        "Cookie": f"netschool_token={local}; netschool_browser_token={shared}",
+    }
+    response = await client.get(f"/mini/?{query}", headers=headers, allow_redirects=False)
+    assert response.status == 200 and "В Safari открыт другой аккаунт" in await response.text()
+    response = await client.get(f"/mini/?{query}&switch=1", headers=headers, allow_redirects=False)
+    assert response.status == 302
+    issued = response.cookies["netschool_token"].value
+    assert response.cookies["netschool_browser_token"].value == issued
+    assert await app_context.miniapp.resolve_token(issued) == USER
+    assert await app_context.miniapp.resolve_token(shared) == ADMIN

@@ -262,6 +262,9 @@ self.addEventListener('fetch', (event) => {
     ));
     return;
   }
+  // Одноразовый вход и подтверждение смены аккаунта должны пройти через
+  // сервер и не заменять сохранённую страницу дневника.
+  if (url.searchParams.get('reinstall') === '1') return;
   if (SKIP.some((re) => re.test(url.pathname))) return;
   if (STATIC_VERSION.test(url.pathname)) {
     event.respondWith(cacheFirst(request));

@@ -1,4 +1,5 @@
-import { esc, formatAverage, markValue, plural, weightedAverage } from './core.js';
+import { demo, esc, formatAverage, markValue, plural, weightedAverage } from './core.js';
+import { getPref, setPref } from './prefs.js';
 import { defaultThresholds, formatThreshold, validThresholds } from './grading.js';
 
 function marksByStudent(journal) {
@@ -21,7 +22,7 @@ function quarterNumber(name) {
   return Number(number) || ['I', 'II', 'III', 'IV'].indexOf(number) + 1;
 }
 
-export function mountTeacherGrading(panel, journal, periods, currentId, fetchJournal) {
+export function mountTeacherGrading(panel, journal, periods, currentId, fetchJournal, saveTotals) {
   if (!journal.students?.length) return;
   const current = periods.find((period) => period.id === currentId);
   const quarter = quarterNumber(current?.name || '');
@@ -32,7 +33,8 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
   const previous = quarter === 2 || quarter === 4
     ? earlier.find((period) => quarterNumber(period.name) === quarter - 1)
     : null;
-  const defaults = defaultThresholds();
+  const defaults = validThresholds(getPref('teacherThresholds')) || defaultThresholds();
+  const currentStudents = new Set(journal.students.map((student) => student.id));
   panel.innerHTML = `
     <details class="teacher-grading">
       <summary>Рассчитать итоговые оценки</summary>
@@ -83,6 +85,8 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
   const submit = form.querySelector('button');
   const currentMarks = marksByStudent(journal);
   let calculation = 0;
+  let saving = false;
+  const savedMarks = new Map((journal.totalMarks || []).map((row) => [row.studentId, row.mark]));
 
   function updateFormula() {
     if (methodLabel) methodLabel.hidden = !other.value;
@@ -109,6 +113,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
       status.textContent = 'Введите пороги от 1 до 5 по возрастанию.';
       return;
     }
+    setPref('teacherThresholds', thresholds);
     const minimumCount = minimumEnabled.checked ? minimum.valueAsNumber : 0;
     const request = ++calculation;
     status.removeAttribute('data-complete');
@@ -130,7 +135,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         if (!students.has(student.id)) students.set(student.id, student);
       }
       let missingAverage = false;
-      const rows = [...students.values()].map((student) => {
+      const rows = [...students.values()].map((student, index) => {
         const first = currentMarks.get(student.id) || [];
         const second = otherMarks.get(student.id) || [];
         const missing = Math.max(0, minimumCount - first.length - second.length);
@@ -143,11 +148,16 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         if (average == null) missingAverage = true;
         const score = average == null ? null : Number(average.toFixed(2));
         const grade = score == null ? null : [5, 4, 3].find((g) => score >= thresholds[g]) ?? 2;
+        const writable = saveTotals && currentStudents.has(student.id) && missing === 0 && grade != null;
         return `<tr>
-          <th scope="row">${esc(student.fullName || student.name || 'Ученик')}</th>
+          <th scope="row">${index + 1}. ${esc(student.fullName || student.name || 'Ученик')}</th>
           <td>${score == null ? '—' : formatAverage(score)}</td>
           <td>${missing > 0
             ? `<span class="teacher-grade-missing">Не хватает ${missing} ${plural(missing, 'оценки', 'оценок', 'оценок')}</span>`
+            : writable ? `<select class="teacher-grade g${grade}" data-student="${student.id}" aria-label="Итоговая оценка ученика ${esc(student.fullName || student.name || '')}">
+                ${[2, 3, 4, 5].map((value) => `<option value="${value}" ${value === grade ? 'selected' : ''}>${value}</option>`).join('')}
+                <option value="">Пропустить</option>
+              </select><button type="button" class="teacher-total-single" data-save="${student.id}">Выставить</button><small data-saved>${savedMarks.has(student.id) ? 'Сохранено: ' + esc(String(savedMarks.get(student.id))) : ''}</small>`
             : `<span class="teacher-grade ${grade == null ? '' : 'g' + grade}">${grade ?? '—'}</span>`}</td>
         </tr>`;
       }).join('');
@@ -158,6 +168,43 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         </table>
         ${equalPeriods && missingAverage ? '<p class="teacher-hint">Для среднего двух четвертей нужны оценки в обеих.</p>' : ''}
         <p class="teacher-hint">Пороги применяются после округления до сотых. Оценки выставляет учитель.</p>`;
+      if (saveTotals && results.querySelector('[data-student]')) {
+        results.insertAdjacentHTML('beforeend', `<p class="teacher-hint">${demo ? 'Демо: оценки сохраняются только в этом окне.' : 'Экспериментальная функция. Запись в СГО может работать некорректно. Сначала проверьте на одном ученике, затем сверяйте итоговые оценки в СГО.'}</p>
+          <button type="button" class="primary-btn teacher-total-all">Выставить оценки списком</button>
+          <p class="teacher-hint" role="status" data-save-status></p>`);
+        const saveStatus = results.querySelector('[data-save-status]');
+        async function save(selected) {
+          if (saving || !selected.length) return;
+          const marks = selected.filter((select) => select.value).map((select) => ({
+            studentId: Number(select.dataset.student), mark: Number(select.value),
+          }));
+          if (!marks.length) { saveStatus.textContent = 'Выберите оценки.'; return; }
+          const description = selected.filter((select) => select.value).map((select) =>
+            `${select.closest('tr').querySelector('th').textContent.trim()} — ${select.value}`).join('\n');
+          if (!window.confirm(`${demo ? 'Демо: сохранить' : 'Выставить в СГО'} за ${current?.name || 'выбранный период'}?\n${description}`)) return;
+          saving = true;
+          const controls = [...form.elements, ...results.querySelectorAll('button, select')].filter((control) => !control.disabled);
+          controls.forEach((control) => { control.disabled = true; });
+          saveStatus.textContent = 'Сохраняем…';
+          try {
+            await saveTotals(marks);
+            for (const { studentId, mark } of marks) {
+              savedMarks.set(studentId, mark);
+              results.querySelector(`[data-student="${studentId}"]`).closest('td').querySelector('[data-saved]').textContent = `Сохранено: ${mark}`;
+            }
+            saveStatus.textContent = `${demo ? 'Демо: сохранено' : 'Подтверждено в СГО'} — ${marks.length}.`;
+          } catch (error) {
+            saveStatus.textContent = error.message || 'Не удалось сохранить. Проверьте оценки в СГО.';
+          } finally {
+            controls.forEach((control) => { control.disabled = false; });
+            saving = false;
+          }
+        }
+        for (const button of results.querySelectorAll('[data-save]')) {
+          button.onclick = () => save([button.closest('td').querySelector('select')]);
+        }
+        results.querySelector('.teacher-total-all').onclick = () => save([...results.querySelectorAll('[data-student]')]);
+      }
       status.setAttribute('data-complete', '');
       status.textContent = 'Расчёт готов.';
     } catch (error) {

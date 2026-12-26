@@ -108,3 +108,33 @@ async def teacher_journal_column(request: web.Request) -> web.Response:
     except TeacherJournalConflict as exc:
         return json_error(str(exc), status=409)
     return web.json_response({"ok": True, "data": {"id": saved_id}})
+
+
+@routes.post("/api/teacher/journal/totals")
+async def teacher_journal_totals(request: web.Request) -> web.Response:
+    try:
+        body = await request.json()
+    except ValueError:
+        return json_error("Некорректный запрос")
+    ids = ("class_id", "subject_group_id", "term_id", "year_id")
+    if not isinstance(body, dict) or any(type(body.get(key)) is not int or body[key] <= 0 for key in ids):
+        return json_error("Укажите класс, предмет, период и учебный год")
+    rows = body.get("marks")
+    if not isinstance(rows, list) or not rows:
+        return json_error("Выберите оценки для сохранения")
+    marks = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            return json_error("Некорректная оценка")
+        student_id, mark = row.get("studentId"), row.get("mark")
+        if (type(student_id) is not int or student_id <= 0 or student_id in marks
+                or type(mark) is not int or mark not in range(2, 6)):
+            return json_error("Укажите ученика и оценку от 2 до 5")
+        marks[student_id] = mark
+    try:
+        await context(request).diary.save_teacher_totals(
+            current_user(request), **{key: body[key] for key in ids}, marks=marks,
+        )
+    except TeacherJournalConflict as exc:
+        return json_error(str(exc), status=409)
+    return web.json_response({"ok": True})

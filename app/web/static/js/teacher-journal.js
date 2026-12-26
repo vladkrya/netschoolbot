@@ -209,7 +209,9 @@ function renderJournal(payload) {
     mountTeacherGrading($('teacherGrading'), journal, periods, context.term_id, async (termId) => {
       const result = await api('/api/teacher/journal?' + journalParams({ ...context, term_id: termId }));
       return result.data?.journals?.[0];
-    });
+    }, (editable || demo) ? (marks) => api('/api/teacher/journal/totals', {
+      method: 'POST', body: JSON.stringify({ ...context, marks }),
+    }) : null);
   }
   const add = $('teacherAddColumn');
   if (add) add.onclick = () => editColumn(meetings);

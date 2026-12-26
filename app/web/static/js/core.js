@@ -806,7 +806,8 @@ async function request(path, options = {}) {
   const timer = setTimeout(() => {
     if (down) controller.sgoDown = true;
     controller.abort();
-  }, path.startsWith('/api/lock/') ? 10000 : down ? SGO_DOWN_WAIT_MS
+  }, path === '/api/app-icon/installation' ? 4000
+    : path.startsWith('/api/lock/') ? 10000 : down ? SGO_DOWN_WAIT_MS
     : canAlternate && !alternateActive ? 8000 : REQUEST_TIMEOUT_MS);
   if (watched) sgoRequests.add(controller);
   const slow = watched && !down ? setTimeout(sgoHint, SGO_SLOW_MS) : 0;

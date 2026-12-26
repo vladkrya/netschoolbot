@@ -1265,10 +1265,10 @@ class TestNewFeatures:
         # Пока иконку не запустили, манифест отдаёт тот же код.
         again = await (await client.get(f"{BASE}/manifest.webmanifest", params={"token": device})).json()
         assert again["start_url"] == start
-        icon = start.split("icon=")[1]
+        icon = start.split("icon=")[1].split("&")[0]
         client.session.cookie_jar.clear()
-        response = await client.get(f"{BASE}/", params={"icon": icon}, allow_redirects=False)
-        assert response.status == 302 and response.headers["Location"] == f"{BASE}/#own"
+        response = await client.get(f"{BASE}/", params={"icon": icon, "app_icon": "standard"}, allow_redirects=False)
+        assert response.status == 302 and response.headers["Location"] == f"{BASE}/?app_icon=standard#own"
         launched = response.cookies["netschool_token"].value
         assert await app_context.miniapp.resolve_token(launched) == 1 and launched not in (device, other)
         # Второй раз код ничего не открывает: «Поделиться» иконкой безопасно.
@@ -1277,7 +1277,7 @@ class TestNewFeatures:
         assert response.status == 200 and 'token: ""' in await response.text()
         # Старые общие токены — как раньше: в манифесте сам токен.
         old = await (await client.get(f"{BASE}/manifest.webmanifest", params={"token": token})).json()
-        assert old["start_url"].endswith(f"?token={token}")
+        assert old["start_url"].endswith(f"?token={token}&app_icon=standard")
         # /app_reset гасит и ссылки установки.
         await app_context.miniapp.revoke_tokens(1)
         assert await app_context.miniapp.use_enter_code(code) is None

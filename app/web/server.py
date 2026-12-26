@@ -527,7 +527,9 @@ async def index(request: web.Request) -> web.Response:
     # свой токен устройства в cookie, и иконка открывает чистый адрес.
     if (icon := request.query.get("icon")) and (telegram_id := await context.miniapp.use_icon_code(icon)):
         # #own — токен уже свой, заводить его заново незачем (boot.js, ownToken).
-        response = web.HTTPFound(f"{_base(request)}/#own")
+        marker = request.query.get("app_icon", "")
+        suffix = f"?app_icon={marker}" if re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", marker) else ""
+        response = web.HTTPFound(f"{_base(request)}/{suffix}#own")
         _set_token_cookie(request, response, await context.miniapp.issue_token(telegram_id, device=True, method="icon"))
         raise response
     # Ссылка установки прежнего /app_install (новых не выдаём, старые живут
@@ -549,6 +551,8 @@ async def index(request: web.Request) -> web.Response:
         and request.method == "GET"
         and not LINK_PREVIEWS.search(request.headers.get("User-Agent", ""))
     ):
+        if request.query.get("reinstall") == "1":
+            return await _reinstall_icon(request, context, device_code)
         response = web.HTTPFound(f"{_base(request)}/" + ("?install=1" if request.query.get("install") == "1" else ""))
         if issued := await context.miniapp.use_device_code(device_code):
             # Прежний токен этого браузера (уже входили здесь) заменяется новым.
@@ -602,6 +606,49 @@ async def index(request: web.Request) -> web.Response:
         response.del_cookie("netschool_token")
     if token:
         _set_token_cookie(request, response, token)
+    return response
+
+
+async def _reinstall_icon(request: web.Request, context: AppContext, code: str) -> web.Response:
+    """Вход из отозванной иконки в Safari с сохранением действующего сеанса."""
+    base = _base(request)
+    owner = await context.miniapp.device_code_owner(code)
+    current = request.cookies.get(account.COOKIE, "")
+    current_owner = await context.miniapp.resolve_token(current)
+    shared_host = request.host.split(":")[0] in account.SHARED_HOSTS
+    if shared_host:
+        shared = request.cookies.get(account.SHARED_COOKIE, "")
+        if shared_owner := await context.miniapp.resolve_token(shared):
+            # Как при обычном открытии сайта в Safari: общий вход между
+            # основным и резервным адресом имеет приоритет.
+            current, current_owner = shared, shared_owner
+
+    def page(*, expired: bool) -> web.Response:
+        response = aiohttp_jinja2.render_template("reinstall_icon.html", request, {
+            "base": base,
+            "expired": expired,
+            "code": code,
+        })
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Robots-Tag"] = "noindex"
+        return response
+
+    if owner is None:
+        return page(expired=True)
+    if current_owner is not None and current_owner != owner and request.query.get("switch") != "1":
+        return page(expired=False)
+
+    issued = await context.miniapp.use_device_code(code, current_token=current)
+    if not issued:
+        return page(expired=True)
+    await devices.touch(request, issued)
+    response = web.HTTPFound(f"{base}/?install=1", headers={"Cache-Control": "no-store"})
+    _set_token_cookie(request, response, issued)
+    if shared_host:
+        # Иначе загрузка главной страницы могла восстановить вход на другом
+        # домене из старой общей cookie и показать чужой дневник.
+        response.set_cookie(account.SHARED_COOKIE, issued, domain="sgoshka.ru",
+                            max_age=365 * 24 * 3600, httponly=True, samesite="Lax", secure=True)
     return response
 
 
@@ -732,6 +779,10 @@ async def manifest(request: web.Request) -> web.Response:
         start_url = f"{base}/?icon={await context.miniapp.icon_code(user.telegram_id, token)}"
     elif token:
         start_url = f"{base}/?token={token}"
+    if user:
+        marker = await app_icon.AppIconRepository(context.db).active_token(user.telegram_id) or "standard"
+        # Метка установки отличает стандартную иконку от пользовательской.
+        start_url += ("&" if "?" in start_url else "?") + f"app_icon={marker}"
     payload = {
         # Одно имя для всех: Android подписывает иконку то short_name, то name,
         # и с названием школы в name у части пользователей под иконкой была школа.
@@ -761,7 +812,7 @@ async def manifest(request: web.Request) -> web.Response:
             for size in (192, 512)
         ],
     }
-    return web.json_response(payload, content_type="application/manifest+json")
+    return web.json_response(payload, content_type="application/manifest+json", headers={"Cache-Control": "no-store"})
 
 
 @page_routes.get("/time")

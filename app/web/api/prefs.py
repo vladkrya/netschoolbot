@@ -479,6 +479,11 @@ async def save_prefs(request: web.Request) -> web.Response:
         changes["periods"] = setting
         # Таблица «Итогов» посчитана по старым границам.
         await app.cache.clear(user.telegram_id)
+    if "teacherThresholds" in body:
+        thresholds = _clean_grade_thresholds(body["teacherThresholds"])
+        if thresholds is None:
+            return json_error("Некорректные пороги оценок учителя")
+        changes["teacherThresholds"] = thresholds
     if "thresholds" in body:
         thresholds = _clean_thresholds(body["thresholds"])
         if thresholds is None:

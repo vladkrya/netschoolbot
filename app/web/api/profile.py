@@ -307,8 +307,11 @@ async def pwa_link(request: web.Request) -> web.Response:
     from ..devices import _device_url
 
     app, user = context(request), current_user(request)
-    code, _ = await app.miniapp.issue_device_code(user.telegram_id)
-    return web.json_response({"ok": True, "data": {"url": _device_url(app, code)}})
+    code, expires = await app.miniapp.issue_device_code(user.telegram_id)
+    url = _device_url(app, code)
+    if request.query.get("reinstall") == "1":
+        url += "&reinstall=1"
+    return web.json_response({"ok": True, "data": {"url": url, "expires": expires}})
 
 
 @routes.get("/api/migrate-link")

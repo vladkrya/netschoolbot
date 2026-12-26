@@ -105,3 +105,33 @@ async def test_create_control_work_then_save_sheet_and_weight(lesson):
     assert weight_write.args == ("assignments",)
     assert weight_write.kwargs["json"]["weight"] == "3"
     assert weight_write.kwargs["json"]["attachmentGuids"] == ["file"]
+
+
+async def test_save_teacher_totals_preserves_other_students():
+    previous = [{"studentId": 1, "mark": None}, {"studentId": 2, "mark": 4}]
+    expected = [{"studentId": 1, "mark": 5}, {"studentId": 2, "mark": 4}]
+    client = SimpleNamespace(
+        _authed_get=AsyncMock(side_effect=[
+            SimpleNamespace(json=lambda: {"journals": [{"students": [{"id": 1}, {"id": 2}]}]}),
+            SimpleNamespace(json=lambda: previous),
+            SimpleNamespace(json=lambda: expected),
+        ]),
+        _authed_post=AsyncMock(return_value=httpx.Response(200, request=httpx.Request("POST", "https://example.test"))),
+    )
+
+    @asynccontextmanager
+    async def acquire(user):
+        yield client
+
+    service = DiaryService(SimpleNamespace(acquire_teacher=acquire), None)
+    await service.save_teacher_totals(None, class_id=1, subject_group_id=2, term_id=3, year_id=4, marks={1: 5})
+    client._authed_post.assert_awaited_once_with(
+        "grade/journal/totals", params={"sgId": 2, "termId": 3}, json=expected,
+    )
+
+
+def test_totals_snapshot_rejects_missing_students():
+    from app.netschool.teacher_journal import totals_snapshot
+
+    with pytest.raises(TeacherJournalConflict):
+        totals_snapshot([{"studentId": 1, "mark": 5}], {1, 2})

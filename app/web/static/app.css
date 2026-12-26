@@ -947,6 +947,8 @@ html.offline .switch-row:has(#pushToggle, #keepFiles, #sgoUpdates) {
   background: var(--card-2);
   font-weight: 700;
 }
+.teacher-total-single { display: block; margin: 6px auto 0; color: var(--accent); font-size: 12px; cursor: pointer; }
+.teacher-total-all { width: 100%; margin-top: 12px; }
 .teacher-grade-missing { color: var(--g3); font-size: 13px; font-weight: 600; }
 .teacher-grade.g5 { color: var(--g5); }
 .teacher-grade.g4 { color: var(--g4); }

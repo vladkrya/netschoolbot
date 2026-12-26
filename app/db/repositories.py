@@ -1786,8 +1786,17 @@ class MiniappRepository:
             )
         return code, expires
 
-    async def use_device_code(self, code: str) -> str | None:
-        """Первое открытие: код гаснет и сразу даёт токен устройства."""
+    async def device_code_owner(self, code: str) -> int | None:
+        """Владелец ещё действующей ссылки, без её погашения."""
+        row = await self._db.fetch_one(
+            """SELECT telegram_id FROM install_codes WHERE code = ? AND kind = 'device'
+               AND used_at IS NULL AND expires_at > ?""",
+            (code, time.time()),
+        )
+        return int(row["telegram_id"]) if row else None
+
+    async def use_device_code(self, code: str, *, current_token: str = "") -> str | None:
+        """Первое открытие: код гаснет и даёт токен устройства."""
         async with self._db.transaction() as db:
             cursor = await db.execute(
                 """UPDATE install_codes SET used_at = ? WHERE code = ? AND kind = 'device'
@@ -1798,7 +1807,11 @@ class MiniappRepository:
                 return None
             cursor = await db.execute("SELECT telegram_id FROM install_codes WHERE code = ?", (code,))
             telegram_id = int((await cursor.fetchone())[0])
-        token = await self.issue_token(telegram_id, device=True, method="device-link")
+        # При переустановке дневника не заменяем действующий вход Safari
+        # в тот же аккаунт. Общая ссылка из бота всё равно получает свой сеанс.
+        token = current_token
+        if await self.resolve_token(token) != telegram_id or not await self.is_device_token(token):
+            token = await self.issue_token(telegram_id, device=True, method="device-link")
         await self._db.execute("UPDATE install_codes SET token = ? WHERE code = ?", (token_key(token), code))
         return token
 

@@ -263,6 +263,8 @@ async function demoAssistant(messages) {
 }
 const demoAnswers = {};
 
+const demoTeacherTotals = new Map();
+
 export async function demoApi(path, options = {}) {
   // Небольшая задержка — чтобы в демо были видны анимации загрузки.
   await new Promise((resolve) => setTimeout(resolve, 250));
@@ -303,6 +305,12 @@ export async function demoApi(path, options = {}) {
       yearId: 2026,
     });
   }
+  if (route === '/api/teacher/journal/totals' && options.method === 'POST') {
+    for (const { studentId, mark } of body.marks) {
+      demoTeacherTotals.set(`${body.subject_group_id}:${body.term_id}:${studentId}`, mark);
+    }
+    return { ok: true };
+  }
   if (route === '/api/teacher/journal') {
     const students = ['Алексей Воронов', 'Мария Ильина', 'София Петрова'].map((fullName, index) => ({ id: index + 1, fullName }));
     const earlier = ['101', '103'].includes(url.searchParams.get('term_id'));
@@ -310,6 +318,10 @@ export async function demoApi(path, options = {}) {
       className: url.searchParams.get('class_id') === '2' ? '5б' : '5а',
       subjectGroupName: url.searchParams.get('subject_group_id') === '11' ? 'Геометрия' : 'Алгебра',
       students,
+      totalMarks: students.flatMap(({ id }) => {
+        const mark = demoTeacherTotals.get(`${url.searchParams.get('subject_group_id')}:${url.searchParams.get('term_id')}:${id}`);
+        return mark == null ? [] : [{ studentId: id, mark }];
+      }),
       classMeeting: ({ 101: ['2026-10-04', '2026-10-11', '2026-10-18'],
         102: ['2026-11-01', '2026-11-08', '2026-11-15'],
         103: ['2027-02-07', '2027-02-14', '2027-02-21'],

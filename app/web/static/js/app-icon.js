@@ -51,6 +51,12 @@ function refreshSteps() {
 function applyToPage(data) {
   const link = document.querySelector('link[rel="apple-touch-icon"]');
   if (link) link.href = data.active ? data.active.replace(/\/512\.png$/, '/180.png') : `${base}/static/apple-touch-icon.png`;
+  const { platform, place } = openedIn();
+  if (platform === 'ios' && place === 'safari') {
+    const url = new URL(location.href);
+    url.searchParams.set('app_icon', data.active?.match(/\/app-icon\/([^/]+)\//)?.[1] || 'standard');
+    history.replaceState(history.state, '', url);
+  }
 }
 
 /** Середина картинки квадратом 512×512 — на сервер уходит уже она: так
@@ -103,7 +109,7 @@ export function openAppIcon() {
         ${openedIn().platform === 'ios' && openedIn().place === 'telegram' ? '<button class="btn outline app-icon-safari" data-safari>Открыть в Safari</button>' : ''}
       </div>
       <p class="muted small device-note">Иконка начинает работать сразу, а потом её проверяет администратор.
-        Если проверка не пройдёт, иконку отзовут и вернётся стандартная. Чтобы снова поставить стандартную иконку,
+        Если проверка не пройдёт, иконку отзовут. На iPhone потребуется удалить её и добавить дневник заново. Чтобы снова поставить стандартную иконку,
         нажмите «Вернуть стандартную» и обновите иконку на экране так же, как описано выше.</p>`;
     bind(data);
   };
