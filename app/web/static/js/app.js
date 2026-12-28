@@ -650,25 +650,6 @@ function initResume() {
   });
 }
 
-// Сверяемся со школой и при длительной работе на открытой вкладке.
-function initPeriodicRefresh() {
-  setInterval(() => {
-    if (demo || document.hidden || isOffline() || state.refreshing || hasScreens() || sheetOpen() || isDrawerOpen()) return;
-    if (!['day', 'totals', 'teacher'].includes(state.tab)) return;
-    if (state.tab === 'totals' && state.totals?.archived) return;
-    if (state.tab === 'teacher' && (
-      document.querySelector('#teacherGrading details[open], #teacherMarkEditor form, dialog[open]') ||
-      document.activeElement?.matches('input, select, textarea')
-    )) return;
-    state.refreshing = true;
-    syncStarted();
-    quietly(() => TABS[state.tab](true)).catch(() => {}).finally(() => {
-      state.refreshing = false;
-      syncFinished();
-    });
-  }, 120000);
-}
-
 async function refreshCurrentTab(event) {
   const done = event?.detail?.done || (() => {});
   if (state.refreshing) {
@@ -773,7 +754,6 @@ function initChrome() {
   initIosHaptics();
   initFresh();
   initResume();
-  initPeriodicRefresh();
   initLiveDiary();
   initLiveSync();
   initNetwork();

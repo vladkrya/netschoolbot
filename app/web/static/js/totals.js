@@ -40,7 +40,7 @@ export async function loadTotals(force = false) {
   const container = $('totalsContent');
   if (!force) { period = null; manualPeriod = false; }
   // Устаревшее остаётся на экране, пока идёт запрос, — без скелетона.
-  const behind = !force && state.totals && !state.totals.archived && (outdated || Date.now() - (Date.parse(totalsStatus?.updated_at) || 0) >= 60000);
+  const behind = !force && outdated && state.totals && !state.totals.archived;
   if (state.totals && !force && !behind) {
     render();
     return;
