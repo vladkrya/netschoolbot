@@ -1855,6 +1855,23 @@ class TestDiaryScreen:
 
 
 class TestMarksQuarters:
+    async def test_myschool_official_marks_reach_apps(self, client, app_context, users, db, token):
+        from tests.test_myschool import MySchool, myschool_user, service_for
+
+        MySchool.instances.clear()
+        user = myschool_user(selected_student_id=2)
+        app_context.diary = await service_for(db, user)
+        response = await client.get(f"{BASE}/api/marks", params={"token": token})
+        assert response.status == 200
+        data = (await response.json())["data"]
+        assert data["has_totals"] is True
+        assert data["mobile"] is False
+        subjects = {item["subject"]: item for item in data["subjects"]}
+        assert subjects["Физика"]["totals"] == {
+            "terms": {"q1": {"mark": "5", "average": None}}, "year": "4", "final": "5",
+        }
+        assert subjects["История"]["totals"]["terms"]["h1"]["mark"] == "4"
+
     async def test_marks_carry_quarter(self, client, app_context, token):
         app_context.diary.marks = [record(0, date=dt.date(2026, 11, 20))]
         response = await client.get(f"{BASE}/api/marks", params={"token": token})

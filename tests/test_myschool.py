@@ -161,6 +161,26 @@ class MySchool:  # имя важно: пул узнаёт клиента «Мо�
     async def homeworks(self, student, start, end=None):
         return parsed()[2]
 
+    async def current_year(self):
+        return "2026"
+
+    async def period_marks(self, student, year=None):
+        self.calls.append(("period_marks", student.id, year))
+        return [ms.PeriodMarks.model_validate({"class_id": "c", "academ_year": 2026, "periods": [
+            {"period_id": "p1", "period_num": 1, "period_type_value": 1,
+             "period_start_date": "2026-09-01", "period_end_date": "2026-10-25",
+             "subject_name": "Физика", "fact": "5", "recent_plan": "4"},
+            {"period_id": "p2", "period_num": 2, "period_type_value": 1,
+             "subject_name": "Физика", "fact": None, "recent_plan": "5"},
+            {"period_id": "p3", "period_num": 1, "period_type_value": 4,
+             "subject_name": "История", "fact": "4"},
+        ]})]
+
+    async def year_marks(self, student, year=None):
+        self.calls.append(("year_marks", student.id, year))
+        return [ms.YearMark.model_validate({"class_id": "c", "subject_id": "s1",
+                                           "subject_name": "Физика", "fact": "4", "final_fact": "5"})]
+
     async def close(self):
         self.closed = True
 
@@ -192,6 +212,19 @@ async def test_fetch_diary_reads_myschool_with_saved_token(db):
     assert client.imported == '{"mode": "bearer", "access_token": "T"}'
     assert client.calls == [("lessons", "aaa")]  # ученик №1 — первый по id, не по порядку ответа
     assert [m.mark for d in days for m in d.marks] == ["4", "5"]
+
+
+async def test_fetch_official_marks_for_selected_myschool_student(db):
+    user = myschool_user(selected_student_id=2)
+    service = await service_for(db, user)
+    assert await service.fetch_totals(user) == {
+        "Физика": {"terms": {"q1": {"mark": "5", "average": None}}, "year": "4", "final": "5"},
+        "История": {"terms": {"h1": {"mark": "4", "average": None}}, "year": "", "final": ""},
+    }
+    assert MySchool.instances[0].calls == [("period_marks", "bbb", "2026"), ("year_marks", "bbb", "2026")]
+    assert await service.fetch_terms(user, school_year_id=2026) == [
+        {"name": "1 четверть", "startDate": "2026-09-01", "endDate": "2026-10-25"},
+    ]
 
 
 async def test_fetch_diary_includes_sunday_of_last_requested_week():

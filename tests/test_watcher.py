@@ -1348,6 +1348,20 @@ class TestTermMarks:
         await watcher.run_once()
         assert len(notifier.texts) == 1, "уже виденное не повторяется"
 
+    async def test_myschool_first_official_mark_after_empty_snapshot(self, users, marks, diary, notifier):
+        from app.domain.models import ApiMode
+
+        await users.save(make_user(api_mode=ApiMode.MYSCHOOL))
+        clock = [0.0]
+        watcher = self.make_watcher(users, marks, diary, notifier, clock)
+        diary.totals = {}
+        await watcher.run_once()
+        assert notifier.texts == []
+        diary.totals = {"Физика": {"terms": {"q1": {"mark": "5"}}, "year": "", "final": ""}}
+        clock[0] += 3600
+        await watcher.run_once()
+        assert len(notifier.texts) == 1 and "1 четверть Физика" in notifier.texts[0]
+
     async def test_web_mode_does_not_ask_for_totals(self, users, marks, diary, notifier):
         await users.save(make_user())
         watcher = self.make_watcher(users, marks, diary, notifier, [0.0])

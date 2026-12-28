@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
@@ -147,12 +147,16 @@ def term_key(name: Any) -> str | None:
     return key if key in PERIOD_KEYS else None
 
 
-def periods_from_terms(terms: list[dict[str, Any]], today: dt.date) -> list[Quarter] | None:
+def periods_from_terms(
+    terms: list[dict[str, Any]], today: dt.date, *, allow_partial: bool = False,
+) -> list[Quarter] | None:
     """Периоды школы из `/terms` мобильного API.
 
     Школа может вести и четверти, и полугодия сразу (для разных предметов),
     поэтому берётся самая подробная схема, где известны все периоды.
     None — данных не хватает, вызывающий берёт общепринятые даты.
+    В «Моей школе» будущие периоды могут отсутствовать; allow_partial
+    достраивает схему по общепринятым датам для отображения итоговых оценок.
     """
     by_scheme: dict[PeriodScheme, list[tuple[str, str, dt.date, dt.date]]] = {}
     school_year = academic_year_start(today)
@@ -186,6 +190,25 @@ def periods_from_terms(terms: list[dict[str, Any]], today: dt.date) -> list[Quar
                 end = max(end, found[index + 1][2] - dt.timedelta(days=1))
             result.append(Quarter(key, label, start, end, f"{index + 1}/{total}", lessons_end))
         return result
+    if allow_partial and by_scheme:
+        for scheme in sorted(SCHEME_BOUNDS, key=lambda item: -len(by_scheme.get(item, []))):
+            if scheme not in by_scheme:
+                continue
+            known = {key: (label, start, end) for key, label, start, end in by_scheme[scheme]}
+            starts = []
+            previous_end = None
+            for default in periods(today, scheme):
+                label, start, end = known.get(default.key, (default.label, default.start, None))
+                if previous_end and end is None:
+                    start = max(start, previous_end + dt.timedelta(days=1))
+                if previous_end and start <= previous_end:
+                    break
+                starts.append((default.key, label, start))
+                previous_end = end or start
+            if len(starts) == len(SCHEME_BOUNDS[scheme]):
+                return [replace(period, end=max(period.end, known[period.key][2]),
+                                lessons_end=known[period.key][2]) if period.key in known else period
+                        for period in _chain(school_year, starts)]
     return None
 
 

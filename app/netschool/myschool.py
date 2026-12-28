@@ -2,7 +2,7 @@
 
 Библиотека `myschoolpy` отдаёт уроки, оценки и задания по неделям; здесь они
 собираются в те же `DiaryDay`, с которыми работают слежение, бот и мини-приложение.
-Остальное (почта, чат, ответы на задания, средние) в «Моей школе» не реализовано.
+Итоговые оценки и учебные периоды тоже приводятся к общей форме API.
 
 Идентификаторы учеников там строки (UUID), а у пользователя бота
 `selected_student_id` — число. Поэтому учеником считается номер в списке
@@ -24,6 +24,8 @@ from typing import Any
 import httpx
 
 from ..domain.models import School, Student, User
+from ..domain.periods import PERIOD_KEYS
+from .mapping import _mark_code
 from ..domain.records import Attachment, DiaryDay, HomeworkRecord, Lesson, MarkRecord
 from .errors import NetSchoolError, Reason
 
@@ -103,6 +105,58 @@ async def fetch_days(client: Any, user: User, start: dt.date, end: dt.date) -> l
     marks = await client.marks(student, start, end)
     homeworks = await client.homeworks(student, start, end)
     return build_days(lessons, marks, homeworks, owner=(user.telegram_id, str(student.id)))
+
+
+# Коды period_type_value из официального приложения «Моя школа».
+_PERIOD_TYPES = {1: ("q", "четверть"), 3: ("t", "триместр"), 4: ("h", "полугодие")}
+
+
+def _period_key(mark: Any) -> str | None:
+    kind = _PERIOD_TYPES.get(mark.period_type_value)
+    if kind is None:
+        return None
+    key = f"{kind[0]}{mark.period_num}"
+    return key if key in PERIOD_KEYS else None
+
+
+async def fetch_totals(client: Any, user: User, school_year_id: int | None = None) -> dict[str, dict[str, Any]]:
+    student = pick_student(await list_students(client), user)
+    year = school_year_id if school_year_id is not None else await client.current_year()
+    periods = await client.period_marks(student, year)
+    annual = await client.year_marks(student, year)
+    result: dict[str, dict[str, Any]] = {}
+    for group in periods:
+        for item in group.periods:
+            key = _period_key(item)
+            mark = _mark_code(item.fact)
+            name = item.subject_name.strip()
+            if key and name and mark:
+                totals = result.setdefault(name, {"terms": {}, "year": "", "final": ""})
+                totals["terms"][key] = {"mark": mark, "average": None}
+    for item in annual:
+        year_mark, final_mark = _mark_code(item.fact), _mark_code(item.final_fact)
+        name = item.subject_name.strip()
+        if name and (year_mark or final_mark):
+            totals = result.setdefault(name, {"terms": {}, "year": "", "final": ""})
+            totals["year"] = year_mark or totals["year"]
+            totals["final"] = final_mark or totals["final"]
+    return result
+
+
+async def fetch_terms(client: Any, user: User, school_year_id: int | None = None) -> list[dict[str, Any]]:
+    student = pick_student(await list_students(client), user)
+    groups = await client.period_marks(student, school_year_id)
+    terms: dict[str, dict[str, Any]] = {}
+    for group in groups:
+        for item in group.periods:
+            key = _period_key(item)
+            if key and item.period_start_date and item.period_end_date:
+                terms[key] = {
+                    "name": f"{item.period_num} {_PERIOD_TYPES[item.period_type_value][1]}",
+                    "startDate": item.period_start_date.isoformat(),
+                    "endDate": item.period_end_date.isoformat(),
+                }
+    return list(terms.values())
 
 
 def _hhmm(value: dt.datetime | None) -> str:

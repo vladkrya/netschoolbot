@@ -245,7 +245,7 @@ class DiaryService:
                 return None
             return await client.period_events(period_days=period_days)
 
-        payload = await self._mobile_only(user, call, "Лента событий")
+        payload = await self._optional_request(user, call, "Лента событий")
         if payload is None:
             return None
         return recent_events_from(payload)
@@ -258,7 +258,7 @@ class DiaryService:
         async def call(client: Any):
             return await client.education() if hasattr(client, "education") else None
 
-        rows = await self._mobile_only(user, call, "Годы обучения")
+        rows = await self._optional_request(user, call, "Годы обучения")
         if not isinstance(rows, list):
             return None
         result = []
@@ -278,11 +278,15 @@ class DiaryService:
         return result
 
     async def fetch_totals(self, user: User, *, school_year_id: int | None = None) -> dict[str, dict[str, Any]] | None:
-        """Четвертные и годовые оценки по предметам одним запросом — только мобильный режим.
+        """Четвертные и годовые оценки по предметам из мобильного API или «Моей школы».
 
         `None` — данных нет (веб-режим или сбой), экран остаётся на расчётных
         средних. Форма ответа — у `mapping.totals_from_mobile`.
         """
+        if user.effective_api_mode is ApiMode.MYSCHOOL:
+            return await self._optional_request(
+                user, lambda client: myschool.fetch_totals(client, user, school_year_id), "Итоговые оценки",
+            )
         if user.effective_api_mode is not ApiMode.MOBILE:
             return None
 
@@ -292,7 +296,7 @@ class DiaryService:
             kwargs = {"school_year_id": school_year_id} if school_year_id is not None else {}
             return await client.totals(**kwargs), await client.subjects_raw(**kwargs)
 
-        fetched = await self._mobile_only(user, call, "Итоговые оценки")
+        fetched = await self._optional_request(user, call, "Итоговые оценки")
         if fetched is None:
             return None
         rows, subjects = fetched
@@ -311,7 +315,11 @@ class DiaryService:
         return totals_from_mobile(rows, names)
 
     async def fetch_terms(self, user: User, *, school_year_id: int | None = None) -> list[dict[str, Any]] | None:
-        """Учебные периоды школы с датами (`/terms`). Только мобильный режим."""
+        """Учебные периоды школы с датами."""
+        if user.effective_api_mode is ApiMode.MYSCHOOL:
+            return await self._optional_request(
+                user, lambda client: myschool.fetch_terms(client, user, school_year_id), "Учебные периоды",
+            )
         if user.effective_api_mode is not ApiMode.MOBILE:
             return None
 
@@ -320,7 +328,7 @@ class DiaryService:
                 return None
             return await client.terms(school_year_id=school_year_id) if school_year_id is not None else await client.terms()
 
-        payload = await self._mobile_only(user, call, "Учебные периоды")
+        payload = await self._optional_request(user, call, "Учебные периоды")
         return [t for t in payload if isinstance(t, dict)] if isinstance(payload, list) else None
 
     async def fetch_subject_stats(
@@ -346,7 +354,7 @@ class DiaryService:
                 return None
             return await client.subject_performance(found["id"], term["id"])
 
-        payload = await self._mobile_only(user, call, "Аналитика по предмету")
+        payload = await self._optional_request(user, call, "Аналитика по предмету")
         return subject_stats_from(payload) if payload is not None else None
 
     async def fetch_class_averages(self, user: User, quarter: str) -> dict[str, float] | None:
@@ -383,7 +391,7 @@ class DiaryService:
 
             return dict(await asyncio.gather(*(one(s) for s in subjects)))
 
-        result = await self._mobile_only(user, call, "Средние баллы класса")
+        result = await self._optional_request(user, call, "Средние баллы класса")
         if result is None:
             return None
         return {name: value for name, value in result.items() if value is not None}
@@ -746,12 +754,12 @@ class DiaryService:
     async def order_reference(self, user: User, reference_type_id: int) -> None:
         await self._mobile_call(user, "order_parent_reference", reference_type_id)
 
-    async def _mobile_only(
+    async def _optional_request(
         self, user: User, call: Callable[[Any], Awaitable[T]], what: str
     ) -> T | None:
-        """Необязательный мобильный запрос: сбой означает «данных нет», а не ошибку экрана."""
+        """Необязательный запрос: сбой означает «данных нет», а не ошибку экрана."""
         try:
-            return await self._with_session(user, call)
+            return await self._run(user, call)
         except NetSchoolError as exc:
             if exc.reason.needs_relogin:
                 raise
@@ -791,7 +799,7 @@ class DiaryService:
             logger.info("Токен %s продлён до %s", user.telegram_id, renewed.expires_at)
             return TokenCheck(TokenState.RENEWED, renewed.expires_at)
 
-        return await self._mobile_only(user, call, "Срок токена")
+        return await self._optional_request(user, call, "Срок токена")
 
     async def marks_present_in_week(self, user: User, week_day: dt.date) -> set[str]:
         """Свободные ключи работ с оценками за неделю, содержащую `week_day`.

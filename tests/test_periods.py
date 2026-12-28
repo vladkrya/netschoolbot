@@ -147,6 +147,16 @@ class TestSchoolTerms:
 
         assert periods_from_terms(self.TERMS[:2], dt.date(2026, 10, 5)) is None
 
+    def test_partial_myschool_terms_preserve_dates_and_period_scheme(self):
+        from app.domain.periods import periods_from_terms
+
+        terms = [{**self.TERMS[0], "name": "1 триместр", "endDate": "2026-12-05"}]
+        year = periods_from_terms(terms, dt.date(2026, 11, 5), allow_partial=True)
+        assert [p.key for p in year] == ["t1", "t2", "t3"]
+        assert year[0].lessons_end == dt.date(2026, 12, 5)
+        assert year[1].start == dt.date(2026, 12, 6)
+        assert year[1].lessons_end is None
+
     def test_previous_school_year_terms_are_ignored(self):
         from app.domain.periods import period_of, periods_from_terms
 

@@ -13,7 +13,7 @@ aiosqlite>=0.20.0
 # перезаписывали отдельный пакет при установке netschoolpy
 netschoolpy @ git+https://github.com/vladkrya/netschoolpy.git@6343b658d80fefd1231929d8ca1ec8308f111d01
 # «Госуслуги Моя школа»: приватный репозиторий, на сервере https→ssh через deploy key
-myschoolpy @ git+https://github.com/vladkrya/myschoolpy.git@v0.2.3
+myschoolpy @ git+https://github.com/vladkrya/myschoolpy.git@v0.2.4
 httpx[socks]
 aiohttp-socks>=0.8.0
 marshmallow

@@ -902,10 +902,10 @@ class UserWatcher:
     async def _check_term_marks(self, user: User) -> None:
         """Новые четвертные, годовые и итоговые оценки — как пуши «1 четверть Алгебра - 5».
 
-        Только мобильный режим: в веб-дневнике официальных итоговых нет.
+        Для мобильного режима СГО и «Моей школы».
         Первый снимок (и снимок другого ученика) запоминается молча.
         """
-        if user.effective_api_mode is not ApiMode.MOBILE:
+        if user.effective_api_mode not in (ApiMode.MOBILE, ApiMode.MYSCHOOL):
             return
         now = self._clock()
         if self._last_term_marks is not None and now - self._last_term_marks < TERM_MARKS_INTERVAL:
@@ -913,7 +913,7 @@ class UserWatcher:
         self._last_term_marks = now
         try:
             totals = await self._diary.fetch_totals(user)
-            if not totals:
+            if totals is None:
                 return
             current = {
                 f"{subject}\x1f{period}": mark
@@ -931,6 +931,8 @@ class UserWatcher:
             except ValueError:
                 saved = {}
             known = saved.get("marks") if saved.get("student") == student else None
+            if not totals and known:
+                return
             fresh = []
             if isinstance(known, dict):
                 for key, mark in current.items():

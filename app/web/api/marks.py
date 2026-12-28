@@ -111,8 +111,7 @@ async def marks(request: web.Request) -> web.Response:
 
         records = [record for items in by_subject.values() for record in items]
         found_teachers = await _teachers(app, user, days)
-        # Официальные четвертные и годовые оценки — только мобильный режим;
-        # без них таблица остаётся на расчётных средних.
+        # Официальные четвертные и годовые оценки из СГО и «Моей школы».
         totals = await app.diary.fetch_totals(user) or {}
         totals_by_name = {normalize(name): (name, item) for name, item in totals.items()
                           if normalize(name) not in excluded_subjects}
@@ -430,7 +429,7 @@ async def _user_periods(app: AppContext, user: User, today: dt.date) -> tuple[li
         terms = await app.diary.fetch_terms(user)
     except NetSchoolError:
         terms = None
-    found = periods_from_terms(terms or [], today)
+    found = periods_from_terms(terms or [], today, allow_partial=user.api_mode is ApiMode.MYSCHOOL)
     if found:
         return found, "school"
     return periods(today), "default"
