@@ -22,6 +22,7 @@ import datetime as dt
 import json
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
@@ -36,6 +37,12 @@ from .login_audit import LoginMethod, audit_login
 
 logger = logging.getLogger("netschoolbot.netschool")
 
+# После неудачного входа не дёргаем школу на каждом запросе. Пока пауза
+# активна, запросы получают ту же ошибку без сетевого обращения.
+LOGIN_FAILURE_COOLDOWN_S = 30.0
+# Учительский журнал проверяется редко и тяжело — при отказе ждём дольше.
+TEACHER_LOGIN_FAILURE_COOLDOWN_S = 300.0
+
 
 @dataclass(slots=True)
 class _Entry:
@@ -46,6 +53,9 @@ class _Entry:
     # закрываем за простой: пока он жив, keep-alive netschoolpy продлевает
     # сессию на сервере школы.
     keep_alive: bool = False
+    # Последняя неудачная попытка входа и срок, до которого её не повторяем.
+    failure: NetSchoolError | None = None
+    failure_until: float = 0.0
 
 
 class SessionPool:
@@ -84,7 +94,13 @@ class SessionPool:
         """
         entry = await self._entry_for(user.telegram_id)
         async with entry.lock:
-            client = await self._ensure_logged_in(user, entry)
+            self._raise_if_cooling(entry)
+            try:
+                client = await self._ensure_logged_in(user, entry)
+            except NetSchoolError as exc:
+                self._remember_failure(entry, exc, LOGIN_FAILURE_COOLDOWN_S)
+                raise
+            self._clear_failure(entry)
             # Клиент в пуле один на аккаунт, а запросы бывают за разных детей
             # (слежение за всеми детьми): ребёнок выставляется каждый раз.
             _apply_student(client, user)
@@ -101,12 +117,38 @@ class SessionPool:
             raise NetSchoolError(Reason.AUTH, "Для учительского журнала требуется вход по логину и паролю.")
         entry = await self._teacher_entry_for(user.telegram_id)
         async with entry.lock:
-            client = await self._ensure_logged_in_teacher(user, entry)
+            self._raise_if_cooling(entry)
+            try:
+                client = await self._ensure_logged_in_teacher(user, entry)
+            except NetSchoolError as exc:
+                self._remember_failure(entry, exc, TEACHER_LOGIN_FAILURE_COOLDOWN_S)
+                raise
+            self._clear_failure(entry)
             entry.last_used = dt.datetime.now()
             try:
                 yield client
             finally:
                 pass
+
+    @staticmethod
+    def _raise_if_cooling(entry: _Entry) -> None:
+        if entry.failure is not None and time.monotonic() < entry.failure_until:
+            # Та же причина и текст для экранов, но без нового входа в школу.
+            raise NetSchoolError(entry.failure.reason, entry.failure.user_message)
+
+    @staticmethod
+    def _remember_failure(entry: _Entry, error: NetSchoolError, cooldown: float) -> None:
+        if error.reason is Reason.CREDENTIALS:
+            # Неверный пароль уже запоминается в UserRepository и не повторяется
+            # при следующих запросах; пауза здесь не нужна.
+            return
+        entry.failure = error
+        entry.failure_until = time.monotonic() + cooldown
+
+    @staticmethod
+    def _clear_failure(entry: _Entry) -> None:
+        entry.failure = None
+        entry.failure_until = 0.0
 
     async def _teacher_entry_for(self, telegram_id: int) -> _Entry:
         async with self._registry_lock:

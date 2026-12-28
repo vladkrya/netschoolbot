@@ -294,6 +294,48 @@ class TestLoginFailures:
         assert again is client
         assert client.logins == 1
 
+    async def test_failed_login_waits_before_retry(self, pool, users):
+        """Во время сбоя школы запросы не устраивают новый вход на каждый запрос."""
+        user = make_user()
+        await users.save(user)
+
+        def factory(url, proxy):
+            client = FakeClient(url, proxy)
+            client.login_error = Exception("503 Service Unavailable")
+            return client
+
+        pool._client_factory = factory
+        with pytest.raises(NetSchoolError) as first:
+            async with pool.acquire(user):
+                pass
+        with pytest.raises(NetSchoolError) as second:
+            async with pool.acquire(user):
+                pass
+        assert first.value.reason is Reason.SERVER_UNAVAILABLE
+        assert second.value.reason is Reason.SERVER_UNAVAILABLE
+        assert len(FakeClient.instances) == 1
+
+    async def test_login_retries_after_cooldown(self, pool, users):
+        user = make_user()
+        await users.save(user)
+
+        def failing(url, proxy):
+            client = FakeClient(url, proxy)
+            client.login_error = Exception("503 Service Unavailable")
+            return client
+
+        pool._client_factory = failing
+        with pytest.raises(NetSchoolError):
+            async with pool.acquire(user):
+                pass
+        # Истекла пауза: следующий запрос снова пробует войти.
+        pool._entries[1].failure_until = 0.0
+        pool._client_factory = lambda url, proxy: FakeClient(url, proxy)
+        async with pool.acquire(user) as client:
+            pass
+        assert client.logins == 1
+        assert len(FakeClient.instances) == 2
+
 
 class TestEviction:
     async def test_idle_sessions_are_closed(self, pool, users):

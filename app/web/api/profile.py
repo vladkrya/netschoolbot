@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import hashlib
 import hmac
@@ -19,7 +20,14 @@ from ...context import AppContext
 from ...domain import formatting
 from ...domain.models import TIMEZONES, ApiMode, User
 from ...netschool.errors import NetSchoolError
-from .base import _utc_iso, context, current_user, unity_season, json_error, routes
+from .base import _utc_iso, context, current_user, unity_season, json_error, routes, logger
+
+# Учительский журнал — необязательная возможность. Проверять её на каждом
+# открытии настроек через школьный сервер долго: при сбое школы профиль ждал
+# до 20 секунд. Результат держим в общем кэше, а обновляем в фоне.
+_TEACHER_JOURNAL_CACHE = "teacher-journal-available"
+_TEACHER_JOURNAL_TRUE_TTL = dt.timedelta(hours=24)
+_TEACHER_JOURNAL_FALSE_TTL = dt.timedelta(minutes=10)
 
 
 async def _keep_attachments_info(app: AppContext, user: User) -> dict:
@@ -29,15 +37,73 @@ async def _keep_attachments_info(app: AppContext, user: User) -> dict:
     return {"available": True, "on": await app.keep_attachments_wanted(user)}
 
 
+async def _teacher_journal_available(app: AppContext, user: User) -> bool:
+    """Спросить школу, есть ли у роли хотя бы один учительский журнал."""
+    data = await app.diary.fetch_teacher_journal_filter(user)
+    return bool(data.get("classes") or data.get("classGroups") or data.get("classList"))
+
+
+async def _refresh_teacher_journal(app: AppContext, user: User) -> None:
+    try:
+        available = await _teacher_journal_available(app, user)
+        await app.cache.put(user.telegram_id, _TEACHER_JOURNAL_CACHE, {
+            "available": available,
+            "school": user.school.url,
+            "api_mode": user.effective_api_mode.value,
+        })
+    except NetSchoolError:
+        # Не запоминаем отказ входа как «учителя нет»: проверим позже.
+        logger.debug("Учительский журнал для %s не проверен: отказ входа", user.telegram_id)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 — проверка не должна ронять приложение
+        logger.exception("Не удалось проверить учительский журнал %s", user.telegram_id)
+
+
+def _schedule_teacher_journal_check(app: AppContext, user: User) -> None:
+    key = (user.telegram_id, _TEACHER_JOURNAL_CACHE, "")
+    if key in app.cache_refreshes:
+        return
+    task = asyncio.create_task(_refresh_teacher_journal(app, user),
+                               name=f"teacher-journal:{user.telegram_id}")
+    app.cache_refreshes[key] = task
+
+    def done(completed: asyncio.Task) -> None:
+        if app.cache_refreshes.get(key) is completed:
+            app.cache_refreshes.pop(key, None)
+        if not completed.cancelled() and (error := completed.exception()):
+            logger.debug("Проверка учительского журнала не удалась: %s", type(error).__name__)
+
+    task.add_done_callback(done)
+
+
 async def _teacher_journal_info(app: AppContext, user: User) -> bool:
     """Есть ли у текущей роли хотя бы один доступный учительский журнал."""
     if not hasattr(app.diary, "fetch_teacher_journal_filter"):
         return False
-    try:
-        data = await app.diary.fetch_teacher_journal_filter(user)
-    except NetSchoolError:
-        return False
-    return bool(data.get("classes") or data.get("classGroups") or data.get("classList"))
+    # Упрощённые контексты (тесты, CLI) могут не иметь кэша.
+    cache = getattr(app, "cache", None)
+    refreshes = getattr(app, "cache_refreshes", None)
+    if cache is None or refreshes is None:
+        try:
+            return await _teacher_journal_available(app, user)
+        except NetSchoolError:
+            return False
+
+    cached = await cache.get(user.telegram_id, _TEACHER_JOURNAL_CACHE)
+    available = False
+    if cached is not None:
+        payload, updated = cached
+        if (isinstance(payload, dict)
+                and payload.get("school") == user.school.url
+                and payload.get("api_mode") == user.effective_api_mode.value):
+            available = bool(payload.get("available"))
+            ttl = _TEACHER_JOURNAL_TRUE_TTL if available else _TEACHER_JOURNAL_FALSE_TTL
+            now = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+            if now - updated < ttl:
+                return available
+    _schedule_teacher_journal_check(app, user)
+    return available
 
 
 async def _keep_signed_in_info(app: AppContext, user: User) -> dict:
