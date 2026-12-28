@@ -169,17 +169,17 @@ class MySchool:  # имя важно: пул узнаёт клиента «Мо�
         return [ms.PeriodMarks.model_validate({"class_id": "c", "academ_year": 2026, "periods": [
             {"period_id": "p1", "period_num": 1, "period_type_value": 1,
              "period_start_date": "2026-09-01", "period_end_date": "2026-10-25",
-             "subject_name": "Физика", "fact": "5", "recent_plan": "4"},
+             "subject_name": "Физика", "fact": "5.0", "recent_plan": "4"},
             {"period_id": "p2", "period_num": 2, "period_type_value": 1,
              "subject_name": "Физика", "fact": None, "recent_plan": "5"},
             {"period_id": "p3", "period_num": 1, "period_type_value": 4,
-             "subject_name": "История", "fact": "4"},
+             "subject_name": "История", "fact": "4.00"},
         ]})]
 
     async def year_marks(self, student, year=None):
         self.calls.append(("year_marks", student.id, year))
         return [ms.YearMark.model_validate({"class_id": "c", "subject_id": "s1",
-                                           "subject_name": "Физика", "fact": "4", "final_fact": "5"})]
+                                           "subject_name": "Физика", "fact": "4.0", "final_fact": "5.0"})]
 
     async def close(self):
         self.closed = True

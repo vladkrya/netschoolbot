@@ -359,6 +359,8 @@ def _mark_code(value: Any) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     text = str(value).strip()
+    if match := re.fullmatch(r"([0-9]+)\.0+", text):
+        return match.group(1)
     return "" if _STATUS_CODE.match(text) else text
 
 

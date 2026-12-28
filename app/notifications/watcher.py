@@ -31,7 +31,7 @@ from ..domain.vacations import on_vacation, vacations
 from ..domain.records import AbsenceRecord, DiaryDay, HomeworkRecord, MarkEvent, RecentEvents
 from .outage import OutageMonitor
 from ..netschool.errors import CREDENTIALS_MESSAGE, NetSchoolError, Reason
-from ..netschool.mapping import absences_from_days, is_placeholder_name
+from ..netschool.mapping import _mark_code, absences_from_days, is_placeholder_name
 from ..netschool.service import DEFAULT_WEEKS_BACK, DEFAULT_WEEKS_FORWARD, DiaryService, TokenState, msk_today
 from .diff import confirm_deletions, diff_homework, diff_marks
 from .digests import (
@@ -936,7 +936,7 @@ class UserWatcher:
             fresh = []
             if isinstance(known, dict):
                 for key, mark in current.items():
-                    if known.get(key) != mark and user.notifications.wants_mark(mark):
+                    if _mark_code(known.get(key)) != mark and user.notifications.wants_mark(mark):
                         subject, period = key.split("\x1f", 1)
                         fresh.append({"subject": subject, "period": period, "mark": mark})
             outbox = []

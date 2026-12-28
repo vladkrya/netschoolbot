@@ -1362,6 +1362,19 @@ class TestTermMarks:
         await watcher.run_once()
         assert len(notifier.texts) == 1 and "1 четверть Физика" in notifier.texts[0]
 
+    async def test_integral_mark_format_change_does_not_send_duplicate(self, users, marks, diary, notifier):
+        from app.domain.models import ApiMode
+
+        await users.save(make_user(api_mode=ApiMode.MYSCHOOL))
+        clock = [0.0]
+        watcher = self.make_watcher(users, marks, diary, notifier, clock)
+        diary.totals = {"Физика": {"terms": {"q1": {"mark": "5.0"}}, "year": "", "final": ""}}
+        await watcher.run_once()
+        diary.totals["Физика"]["terms"]["q1"]["mark"] = "5"
+        clock[0] += 3600
+        await watcher.run_once()
+        assert notifier.texts == []
+
     async def test_web_mode_does_not_ask_for_totals(self, users, marks, diary, notifier):
         await users.save(make_user())
         watcher = self.make_watcher(users, marks, diary, notifier, [0.0])
