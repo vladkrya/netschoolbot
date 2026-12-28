@@ -471,7 +471,28 @@ class DiaryService:
         acquire = getattr(self._pool, "acquire_teacher", self._pool.acquire)
         async with acquire(user) as client:
             payload = await call(client)
-            return payload if isinstance(payload, dict) else {}
+            if not isinstance(payload, dict):
+                return {}
+            # The journal endpoint can omit the saved quarter grades. Load
+            # them separately so the grading dialog shows actual school marks.
+            journals = payload.get("journals") or []
+            if (isinstance(journals, list) and len(journals) == 1 and isinstance(journals[0], dict)
+                    and journals[0].get("students") and hasattr(client, "_authed_get")):
+                from .teacher_journal import totals_snapshot
+
+                journal = journals[0]
+                try:
+                    roster = {row["id"] for row in journal["students"]}
+                    response = await client._authed_get("grade/journal/totals", params={
+                        "sgId": subject_group_id, "termId": term_id,
+                    })
+                    saved = totals_snapshot(response.json(), roster, subject_group_id=subject_group_id,
+                                            term_id=term_id)
+                    journal["totalMarks"] = [{"studentId": student_id, "mark": mark}
+                                             for student_id, mark in saved.items() if mark is not None]
+                except Exception as exc:
+                    logger.debug("Итоговые оценки журнала недоступны: %s", type(exc).__name__)
+            return payload
 
     async def save_teacher_totals(
         self, user: User, *, class_id: int, subject_group_id: int, term_id: int,
@@ -494,10 +515,20 @@ class DiaryService:
                 raise TeacherJournalConflict("Состав класса изменился. Обновите журнал.")
 
             async def read_totals():
-                response = await client._authed_get("grade/journal/totals/edit", params=params)
-                return totals_snapshot(response.json(), roster)
+                students = (await client._authed_get("grade/studentList", params=params)).json()
+                try:
+                    ids = [row["id"] for row in students]
+                    if len(ids) != len(roster) or set(ids) != roster:
+                        raise TeacherJournalConflict("Состав класса изменился. Обновите журнал.")
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise TeacherJournalConflict("Не удалось проверить состав класса.") from exc
+                response = await client._authed_get("grade/journal/totals", params=params)
+                return totals_snapshot(response.json(), roster, subject_group_id=subject_group_id,
+                                       term_id=term_id)
 
             previous = await read_totals()
+            if any(previous[sid] is not None and previous[sid] < 0 for sid in marks):
+                raise TeacherJournalConflict("У выбранного ученика выставлена специальная итоговая отметка.")
             expected = previous | marks
             response = await client._authed_post("grade/journal/totals", params=params, json=[
                 {"studentId": student_id, "mark": mark} for student_id, mark in expected.items()

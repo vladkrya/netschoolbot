@@ -12,6 +12,8 @@
 
 from __future__ import annotations
 
+from .token_cookie import browser_token
+
 import asyncio
 import datetime as dt
 import hashlib
@@ -121,7 +123,7 @@ async def retro_page(request: web.Request) -> web.Response:
     demo = "demo" in request.query
     token = ""
     if not demo:
-        for candidate in (request.query.get("token"), request.cookies.get("netschool_token")):
+        for candidate in (request.query.get("token"), browser_token(request)):
             candidate = (candidate or "").strip()
             if candidate and await app.miniapp.resolve_token(candidate):
                 token = candidate

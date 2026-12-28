@@ -588,8 +588,8 @@ const LOGIN_TEXTS = {
   auth: 'Вход в «Сетевой город» истёк — нужно войти заново.',
   mfa: 'Нужно подтвердить вход в «Сетевой город».',
 };
-// Пути, которые за этот запуск уже сверили со школьным сервером.
-const revalidated = new Set();
+// Один запрос фоновой сверки на путь, даже если его ждут несколько экранов.
+const revalidated = new Map();
 
 /** Сервер сообщил о новом в дневнике: всё показанное снова сверить
  *  со школьным сервером при следующем открытии вкладки. */
@@ -933,6 +933,18 @@ async function request(path, options = {}) {
   return payload;
 }
 
+/** Время последней успешной загрузки данных из школы. */
+export function dataTimeLabel(payload) {
+  if (demo) return "";
+  const timestamp = payload?.updated_at;
+  const date = timestamp ? new Date(timestamp) : null;
+  const time = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : 'время неизвестно';
+  const status = payload?.refreshing ? ' · обновляем…' : payload?.stale || payload?.offline ? ' · сохранённые данные' : '';
+  return `<p class="muted small" role="status">Данные: ${time}${status}</p>`;
+}
+
 /** Файл с сервера (например, выгрузка оценок) с тем же удостоверением, что у API. */
 export async function apiBlob(path) {
   const headers = {};
@@ -958,7 +970,7 @@ export async function apiBlob(path) {
   return { data: await response.blob(), name: match ? decodeURIComponent(match[1]) : '' };
 }
 
-const withRefresh = (path) => `${path}${path.includes('?') ? '&' : '?'}refresh=1`;
+const withRefresh = (path) => path.includes('refresh=1') ? path : `${path}${path.includes('?') ? '&' : '?'}refresh=1`;
 
 /** Сверить показанные сохранённые данные со школьным сервером.
  *  Новое — отдаём в onFresh и сообщаем экранам событием netschool:fresh. */
@@ -975,25 +987,35 @@ export function syncFinished() {
   if (!syncing) document.documentElement.classList.remove('syncing');
 }
 
-async function revalidate(path, shown, onFresh) {
-  revalidated.add(path);
-  syncStarted();
-  try {
-    await revalidateNow(path, shown, onFresh);
-  } finally {
-    syncFinished();
+function revalidate(path, shown, onFresh, trackStatus) {
+  let task = revalidated.get(path);
+  if (!task) {
+    syncStarted();
+    task = revalidateNow(path).finally(() => {
+      if (revalidated.get(path) === task) revalidated.delete(path);
+      syncFinished();
+    });
+    revalidated.set(path, task);
   }
+  task.then(fresh => {
+    if (!fresh) {
+      if (trackStatus) onFresh({ ...shown, stale: true, refreshing: false });
+      return;
+    }
+    const changed = JSON.stringify(fresh.data) !== JSON.stringify(shown.data);
+    if (changed || trackStatus) onFresh(fresh);
+    if (changed) document.dispatchEvent(new CustomEvent('netschool:fresh', { detail: path }));
+  }).catch(() => {});
 }
 
-async function revalidateNow(path, shown, onFresh) {
+async function revalidateNow(path) {
   const startedAt = Date.now();
   let fresh;
   try {
     fresh = await request(withRefresh(path));
   } catch (error) {
-    revalidated.delete(path);
     staleBanner(true, error.reason, error.source);
-    return;
+    return null;
   }
   // Сервер ещё ждёт школу (refreshing): обновление идёт у него в фоне и
   // скоро ляжет в кэш. Раньше на этом сдавались — новое появлялось только
@@ -1009,20 +1031,17 @@ async function revalidateNow(path, shown, onFresh) {
   }
   // Школьный сервер не ответил — на экране остаются сохранённые данные.
   if (fresh.stale || fresh.offline) {
-    revalidated.delete(path);
     staleBanner(true, fresh.reason);
     // Не дождались свежего и без причины (сервер всё ещё ждал школу) — это
     // тоже «школа не ответила»: пусть sgo.js скажет, что с сервером.
     if (fresh.stale && fresh.reason !== 'server' && fresh.reason !== 'auth') sgoHint(true);
-    return;
+    return null;
   }
   // После фонового обновления сервер может вернуть уже свежий кэш.
   // Он подтверждает восстановление, только если записан после нашей попытки.
   if (touchesSgo(path) && (fresh.age == null || fresh.age <= Math.floor((Date.now() - startedAt) / 1000) + 1)) markSgoUp();
   staleBanner(false);
-  if (JSON.stringify(fresh.data) === JSON.stringify(shown.data)) return;
-  onFresh(fresh);
-  document.dispatchEvent(new CustomEvent('netschool:fresh', { detail: path }));
+  return fresh;
 }
 
 /** Запрос к API. Сохранённые сервером данные показываются сразу; если
@@ -1040,11 +1059,15 @@ export async function api(path, options = {}) {
   // просыпается дольше его ожидания, и он отдаёт сохранённое. Такую копию
   // тоже сверяем: refresh=1 он всегда отправляет в сеть.
   const outdated = payload.stale || payload.offline || (payload.age ?? 0) > REVALIDATE_AFTER_S;
-  const canRevalidate = !options.method && !path.includes('refresh=1') && !revalidated.has(path) && !sgoDown();
-  if (outdated && canRevalidate) {
+  const canRevalidate = !options.method && !sgoDown();
+  if (outdated && canRevalidate && (!path.includes("refresh=1") || payload.refreshing)) {
     if (options.onFresh) {
-      revalidate(path, payload, options.onFresh);
-      return payload;
+      const [route, query] = path.split("?");
+      const params = new URLSearchParams(query);
+      params.delete("refresh");
+      const key = route + (params.size ? "?" + params : "");
+      revalidate(key, payload, options.onFresh, options.trackStatus);
+      return options.trackStatus ? { ...payload, refreshing: true } : payload;
     }
     // Экрану без перерисовки отдаём сразу свежее, если сервер успевает.
     if (payload.stale) {

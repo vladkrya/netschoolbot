@@ -106,25 +106,35 @@ def assignment_weight_payload(assignment: dict[str, Any], *, weight: int,
     }
 
 
-def totals_snapshot(payload, roster: set[int]) -> dict[int, int | None]:
-    """Accept only a complete, explicitly marked roster before replacing totals."""
-    candidates = [payload] if isinstance(payload, list) else (
-        [payload.get(key) for key in ("marks", "students", "totals")] if isinstance(payload, dict) else []
-    )
-    for rows in candidates:
-        if not isinstance(rows, list) or len(rows) != len(roster):
-            continue
-        result = {}
-        for row in rows:
-            if not isinstance(row, dict) or "mark" not in row:
-                break
-            student_id = row.get("studentId", row.get("id"))
-            mark = row["mark"]
-            if (type(student_id) is not int or student_id not in roster or student_id in result
-                    or (mark is not None and (type(mark) is not int or mark not in range(1, 6)))):
-                break
-            result[student_id] = mark
-        else:
-            if result.keys() == roster:
-                return result
+def totals_snapshot(payload, roster: set[int], *, subject_group_id: int | None = None,
+                    term_id: int | None = None) -> dict[int, int | None]:
+    """Read the sparse totals list returned by the school's totals endpoint.
+
+    With a verified roster and period, omitted students have no saved mark.
+    Preserve the original special marks (-1 through -5).
+    """
+    if not isinstance(payload, list):
+        raise TeacherJournalConflict("Не удалось прочитать итоговые оценки.")
+    sparse = subject_group_id is not None and term_id is not None
+    result = {}
+    for row in payload:
+        if not isinstance(row, dict) or "mark" not in row:
+            break
+        student_id = row.get("studentId", row.get("id"))
+        mark = row["mark"]
+        if sparse and (row.get("subjectGroupId") != subject_group_id or row.get("termId") != term_id):
+            raise TeacherJournalConflict("Обнаружены итоговые оценки из другой группы или периода.")
+        if isinstance(mark, str) and mark in {str(n) for n in range(-5, 6) if n}:
+            mark = int(mark)
+        if mark == "":
+            mark = None
+        if (type(student_id) is not int or student_id not in roster or student_id in result
+                or (mark is not None and (type(mark) is not int or mark == 0 or not -5 <= mark <= 5))):
+            break
+        result[student_id] = mark
+    else:
+        if sparse:
+            return dict.fromkeys(sorted(roster)) | result
+        if result.keys() == roster:
+            return result
     raise TeacherJournalConflict("Не удалось прочитать все текущие итоговые оценки. Запись недоступна.")

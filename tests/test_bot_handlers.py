@@ -117,6 +117,30 @@ async def login_state():
     await storage.close()
 
 
+@pytest.mark.parametrize("query", ["9", "школа 9", "Школа №9", "школа номер9"])
+async def test_school_search_number_prioritizes_schools_and_pages(query, app, login_state, monkeypatch):
+    schools = [
+        SimpleNamespace(name=f"Детский сад №{n}9", short_name=f"МБДОУ №{n}9")
+        for n in range(25)
+    ] + [SimpleNamespace(name='МОУ "Средняя школа номер9"', short_name="МОУ СШ №9")]
+    lookup = AsyncMock(return_value=schools)
+    monkeypatch.setattr("netschoolpy.search_schools", lookup)
+    await login_state.set_state(auth.Login.school_query)
+    message = FakeMessage(query)
+    await auth.search_school(message, login_state, app)
+    assert lookup.await_args.args[1] == "9"
+    keyboard = message.answers[-1][1]["reply_markup"].inline_keyboard
+    assert keyboard[0][0].text == "🏫 МОУ СШ №9"
+    assert len((await login_state.get_data())["schools"]) == 26
+    assert keyboard[8][1].text == "1 из 4"
+    callback = FakeCallback("school:page:3", message)
+    await auth.choose_school(callback, login_state, make_user(1))
+    last_page = message.answers[-1][1]["reply_markup"].inline_keyboard
+    assert last_page[0][0].callback_data == "school:24"
+    assert last_page[2][1].text == "4 из 4"
+    assert await login_state.get_state() == auth.Login.school_choice.state
+
+
 class TestQrRetry:
     @pytest.mark.parametrize("error", [asyncio.TimeoutError(), RuntimeError("ESIA QR expired")])
     async def test_expiration_keeps_school_and_retry_logs_in(self, app, users, login_state, monkeypatch, error):

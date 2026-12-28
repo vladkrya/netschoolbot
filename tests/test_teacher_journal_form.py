@@ -108,13 +108,17 @@ async def test_create_control_work_then_save_sheet_and_weight(lesson):
 
 
 async def test_save_teacher_totals_preserves_other_students():
-    previous = [{"studentId": 1, "mark": None}, {"studentId": 2, "mark": 4}]
+    roster = [{"id": 1}, {"id": 2}]
+    previous = [{"studentId": 2, "mark": 4, "subjectGroupId": 2, "termId": 3}]
     expected = [{"studentId": 1, "mark": 5}, {"studentId": 2, "mark": 4}]
+    saved = [{**row, "subjectGroupId": 2, "termId": 3} for row in expected]
     client = SimpleNamespace(
         _authed_get=AsyncMock(side_effect=[
-            SimpleNamespace(json=lambda: {"journals": [{"students": [{"id": 1}, {"id": 2}]}]}),
+            SimpleNamespace(json=lambda: {"journals": [{"students": roster}]}),
+            SimpleNamespace(json=lambda: roster),
             SimpleNamespace(json=lambda: previous),
-            SimpleNamespace(json=lambda: expected),
+            SimpleNamespace(json=lambda: roster),
+            SimpleNamespace(json=lambda: saved),
         ]),
         _authed_post=AsyncMock(return_value=httpx.Response(200, request=httpx.Request("POST", "https://example.test"))),
     )
@@ -125,6 +129,10 @@ async def test_save_teacher_totals_preserves_other_students():
 
     service = DiaryService(SimpleNamespace(acquire_teacher=acquire), None)
     await service.save_teacher_totals(None, class_id=1, subject_group_id=2, term_id=3, year_id=4, marks={1: 5})
+    assert [call.args[0] for call in client._authed_get.await_args_list] == [
+        "grade/journal", "grade/studentList", "grade/journal/totals",
+        "grade/studentList", "grade/journal/totals",
+    ]
     client._authed_post.assert_awaited_once_with(
         "grade/journal/totals", params={"sgId": 2, "termId": 3}, json=expected,
     )
@@ -135,3 +143,33 @@ def test_totals_snapshot_rejects_missing_students():
 
     with pytest.raises(TeacherJournalConflict):
         totals_snapshot([{"studentId": 1, "mark": 5}], {1, 2})
+
+
+def test_totals_snapshot_sparse_period_preserves_special_marks():
+    from app.netschool.teacher_journal import totals_snapshot
+
+    rows = [{"studentId": 2, "subjectGroupId": 7, "termId": 4, "mark": -1}]
+    assert totals_snapshot(rows, {1, 2}, subject_group_id=7, term_id=4) == {1: None, 2: -1}
+    with pytest.raises(TeacherJournalConflict):
+        totals_snapshot(rows, {1, 2}, subject_group_id=7, term_id=5)
+
+async def test_teacher_journal_includes_saved_totals_from_the_school():
+    from tests.test_repositories import make_user
+
+    client = SimpleNamespace(_authed_get=AsyncMock(side_effect=[
+        SimpleNamespace(json=lambda: {"journals": [{"students": [{"id": 1}, {"id": 2}]}]}),
+        SimpleNamespace(json=lambda: [
+            {"studentId": 2, "subjectGroupId": 2, "termId": 3, "mark": 4},
+        ]),
+    ]))
+
+    @asynccontextmanager
+    async def acquire(user):
+        yield client
+
+    service = DiaryService(SimpleNamespace(acquire_teacher=acquire, acquire=acquire), None)
+    payload = await service.fetch_teacher_journal(make_user(), class_id=1, subject_group_id=2,
+                                                  term_id=3, year_id=4)
+    assert payload["journals"][0]["totalMarks"] == [{"studentId": 2, "mark": 4}]
+    assert client._authed_get.await_args.args == ("grade/journal/totals",)
+    assert client._authed_get.await_args.kwargs["params"] == {"sgId": 2, "termId": 3}

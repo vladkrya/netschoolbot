@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
 import secrets
 from dataclasses import replace
 
@@ -49,8 +50,8 @@ router = Router(name="auth")
 
 # Сколько ждём кода подтверждения от человека.
 OTP_TIMEOUT = 300
-# Сколько школ показываем в списке: больше не помещается в клавиатуру.
-MAX_SCHOOLS = 20
+# Сколько организаций показываем на одной странице клавиатуры.
+MAX_SCHOOLS = 8
 # Регионов на одной странице списка: весь список не помещается на экран.
 REGIONS_PER_PAGE = 8
 
@@ -277,9 +278,10 @@ async def search_school(message: Message, state: FSMContext, app: AppContext) ->
     try:
         from netschoolpy import search_schools
 
+        number = re.fullmatch(r"(?:школ[ауы]?\s*)?(?:№|номер\s*)?\s*(\d+)", query, re.I)
         schools = await search_schools(
             url,
-            query,
+            number.group(1) if number else query,
             timeout=app.settings.netschool.http_timeout,
             proxy=app.settings.netschool.proxy_for(url),
         )
@@ -301,23 +303,40 @@ async def search_school(message: Message, state: FSMContext, app: AppContext) ->
         await reply(message, "Ничего не нашлось. Попробуйте другой запрос — например, номер школы.")
         return
 
-    names = [s.short_name or s.name for s in schools[:MAX_SCHOOLS]]
+    if number:
+        def rank(school):
+            name = f"{school.name} {school.short_name}".lower()
+            preschool = bool(re.search(r"детск|сад|доу|дошколь", name))
+            exact = bool(re.search(rf"(?<!\d){number.group(1)}(?!\d)", name))
+            return preschool, not exact
+        schools = sorted(schools, key=rank)
+    names = [s.short_name or s.name for s in schools]
     await state.update_data(schools=names)
     await state.set_state(Login.school_choice)
-
-    rows = [
-        [InlineKeyboardButton(text=f"🏫 {name}", callback_data=f"school:{index}")]
-        for index, name in enumerate(names)
-    ]
-    rows.append([InlineKeyboardButton(text="🔄 Другой запрос", callback_data="school:retry")])
-    rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="login:cancel")])
-
-    suffix = f" (показаны первые {MAX_SCHOOLS})" if len(schools) > MAX_SCHOOLS else ""
     await _step(
         message, state,
-        f"Найдено школ: {len(schools)}{suffix}. Выберите свою:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        f"Найдено организаций: {len(names)}. Выберите свою:",
+        reply_markup=_schools_keyboard(names, 0),
     )
+
+
+def _schools_keyboard(names: list[str], page: int) -> InlineKeyboardMarkup:
+    pages = max(1, -(-len(names) // MAX_SCHOOLS))
+    page = max(0, min(page, pages - 1))
+    start = page * MAX_SCHOOLS
+    rows = [
+        [InlineKeyboardButton(text=f"🏫 {name}", callback_data=f"school:{index}")]
+        for index, name in enumerate(names[start:start + MAX_SCHOOLS], start)
+    ]
+    if pages > 1:
+        rows.append([
+            InlineKeyboardButton(text="◀️", callback_data=f"school:page:{(page - 1) % pages}"),
+            InlineKeyboardButton(text=f"{page + 1} из {pages}", callback_data="school:noop"),
+            InlineKeyboardButton(text="▶️", callback_data=f"school:page:{(page + 1) % pages}"),
+        ])
+    rows.append([InlineKeyboardButton(text="🔄 Другой запрос", callback_data="school:retry")])
+    rows.append([InlineKeyboardButton(text="❌ Отмена", callback_data="login:cancel")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @router.callback_query(Login.school_choice, F.data == "school:retry")
@@ -332,8 +351,21 @@ async def choose_school(callback: CallbackQuery, state: FSMContext, user: User) 
     await callback.answer()
     data = await state.get_data()
     names: list[str] = data.get("schools") or []
+    choice = callback.data.split(":", 1)[1]
+    if choice == "noop":
+        return
+    if choice.startswith("page:"):
+        try:
+            await callback.message.edit_reply_markup(
+                reply_markup=_schools_keyboard(names, int(choice.split(":", 1)[1])))
+        except (ValueError, TelegramBadRequest):
+            pass
+        return
     try:
-        school = names[int(callback.data.split(":", 1)[1])]
+        index = int(choice)
+        if index < 0:
+            raise IndexError
+        school = names[index]
     except (ValueError, IndexError):
         await reply(callback, "Не понял, какая школа. Начните заново: /login")
         await state.clear()

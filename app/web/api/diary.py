@@ -203,7 +203,7 @@ async def diary(request: web.Request, *, week_start: dt.date | None = None) -> w
     imported = [day for day in imported if start.isoformat() <= day['date'] <= end.isoformat()]
     try:
         response = await _cached(request, f"{section}:current" if compact else section, produce,
-                                 fallback_section=section if compact else None)
+                                 fallback_section=section if compact else None, fresh_seconds=60)
     except NetSchoolError as exc:
         if not imported:
             raise

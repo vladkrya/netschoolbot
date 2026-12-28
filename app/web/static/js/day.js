@@ -12,7 +12,7 @@
 import { winterCalendarMarker, winterCalendarOccasion } from './winter-calendar.js';
 import { winterEmpty } from './winter-empty.js';
 import {
-  $, banner, addDays, api, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf, initData, tg, openExternal,
+  $, banner, addDays, api, dataTimeLabel, dayMonth, errorCard, esc, fullDate, isoOf, isoToday, keepTouch, lessonNo, mondayOf, initData, tg, openExternal,
   parseIso, plural, showFailure, showLoading, skeleton, state, WEEKDAYS, WEEKDAYS_FULL, weekdayIndex, weekOffsetOf, stillMotion, escRich,
 } from './core.js';
 import { ICONS } from './icons.js';
@@ -40,11 +40,15 @@ const days = new Map();
 /** Те же дни, как их отдал дневник, — без своих правок (edits.js). */
 const schoolDays = new Map();
 const loadedWeeks = new Set();
+const weekStatus = new Map();
 const pending = new Map();
 
 // Ответ фоновой сверки мог прийти до загрузки этого модуля или после неё.
 window.addEventListener('netschool:diaryfresh', event => {
-  for (const day of event.detail.data.days || []) keepDay(day);
+  for (const day of event.detail.data.days || []) {
+    weekStatus.set(mondayOf(day.date), event.detail);
+    keepDay(day);
+  }
   if (state.date && state.tab === 'day') renderDay();
 });
 
@@ -83,18 +87,20 @@ export function dayData(iso) {
 export async function ensureWeek(iso, force = false) {
   const offset = weekOffsetOf(iso);
   const week = mondayOf(iso);
-  if (!force && loadedWeeks.has(week)) return;
+  if (!force && loadedWeeks.has(week) && Date.now() - (Date.parse(weekStatus.get(week)?.updated_at) || 0) < 60000) return;
   if (pending.has(week)) return pending.get(week);
 
-  const keep = ({ data }) => {
-    for (const day of data.days || []) keepDay(day);
+  const keep = (payload) => {
+    weekStatus.set(week, payload);
+    for (const day of payload.data.days || []) keepDay(day);
+    if (state.tab === 'day' && state.date && mondayOf(state.date) === week) renderDay();
   };
   const initial = !force && offset === 0 ? state.initialDiary : null;
   if (initial) state.initialDiary = null;
   const source = initial ? initial.then(result => {
     if (result.error) throw result.error;
     return result.payload;
-  }) : api(`/api/diary?week=${offset}&window=current&week_start=${week}${force ? '&refresh=1' : ''}`, { onFresh: keep });
+  }) : api(`/api/diary?week=${offset}&window=current&week_start=${week}${force ? '&refresh=1' : ''}`, { onFresh: keep, trackStatus: true });
   const request = source
     .then((payload) => {
       keep(initial && state.initialDiaryFresh ? state.initialDiaryFresh : payload);
@@ -114,7 +120,8 @@ export function prefetchAround() {
   prefetching = (async () => {
     for (const offset of [0, 1, -1, 2, -2]) {
       try {
-        await ensureWeek(addDays(isoToday(), offset * 7));
+        const date = addDays(isoToday(), offset * 7);
+        if (!loadedWeeks.has(mondayOf(date))) await ensureWeek(date);
       } catch { /* повторим при восстановлении сети */ }
     }
     if (state.tab === 'day' && state.date) renderHeader();
@@ -161,7 +168,7 @@ export async function loadDay(force = false) {
   try {
     // Спрятан ли выходной, ясно только по загруженной неделе: субботу с
     // уроками показываем.
-    if (force || !loadedWeeks.has(mondayOf(state.date))) await ensureWeek(state.date, force);
+    await ensureWeek(state.date, force);
     if (requestId !== dayLoadId) return;
     if (autoDay) {
       state.date = pickDay();
@@ -385,6 +392,7 @@ function renderDay(quiet = false) {
   const container = $('dayContent');
   renderedDayDate = state.date;
   const notices = visibleNotices(day?.moderation_notices);
+  const freshness = dataTimeLabel(weekStatus.get(mondayOf(state.date)));
 
   updateTimer(lessons.filter(lesson => !lesson.moderation_cancelled), state.date === isoToday());
   loadCountdown(() => renderDay(true));
@@ -393,7 +401,7 @@ function renderDay(quiet = false) {
   const notes = (state.notes || []).filter((note) => note.date === state.date);
   if (!lessons.length) {
     const vacation = day && state.date !== isoToday() ? winterVacationDay(displayedWinterVacation(), state.date) : '';
-    const html = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdown
+    const html = freshness + installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly)) + promo + countdown
       + (vacation || winterEmpty('day', weekdayIndex(state.date) >= 5 ? 'Выходной' : 'Уроков нет'))
       + notesBlock(notes) + hiddenHtml(day) + addLessonButton();
     const key = `${state.date}|empty|${html}`;
@@ -421,14 +429,14 @@ function renderDay(quiet = false) {
   const routeKey = route ? route.rows.map(({ status, hasHomework }) => `${status}:${hasHomework}`).join(';') : '';
 
   const homeworkStatuses = lessons.map((lesson) => homeworkStatus(lesson.homework));
-  const key = `${state.date}|${promo.length}|${countdown}|${statuses}|${routeKey}|${notes.map((n) => `${n.id}${n.done}${n.time}${n.remind}${n.text}${n.subject}`).join()}|${editsKey(day)}|${notices.map(notice => notice.id).join(',')}`;
+  const key = `${state.date}|${freshness}|${promo.length}|${countdown}|${statuses}|${routeKey}|${notes.map((n) => `${n.id}${n.done}${n.time}${n.remind}${n.text}${n.subject}`).join()}|${editsKey(day)}|${notices.map(notice => notice.id).join(',')}`;
   if (quiet && key === renderedKey && container.children.length) return;
   renderedKey = key;
   freshMarks = takeFresh(lessons.flatMap((lesson) => realMarks(lesson.marks)
     .map((m) => ({ key: markKey(m, lesson.subject, state.date), date: m.date || state.date }))));
   container.classList.toggle('quiet', quiet);
   const summary = daySummary(lessons);
-  container.innerHTML = installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly))
+  container.innerHTML = freshness + installCardHtml() + noticesHtml(notices, Boolean(state.profile?.readonly))
     + promo + (route ? routeBoardHtml(route, summary) : summary) + countdown
     + lessons.map((lesson, index) => lessonCard(lesson, index, homeworkStatuses[index])).join('')
     + notesBlock(notes) + hiddenHtml(day) + addLessonButton();
@@ -1075,6 +1083,7 @@ export function initDay() {
 // Личная замена уже сохранена на сервере: перечитать окно, без обхода кэша школы.
 window.addEventListener('netschool:scheduleimported', async () => {
   loadedWeeks.clear();
+  weekStatus.clear();
   days.clear();
   schoolDays.clear();
   try {

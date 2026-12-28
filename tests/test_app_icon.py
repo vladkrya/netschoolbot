@@ -204,7 +204,7 @@ async def test_reinstall_link_handles_browser_session(client, app_context, users
         response = await client.get(f"/mini/?{query}&switch=1", headers=headers, allow_redirects=False)
 
     assert response.status == 302 and response.headers["Location"] == "/mini/?install=1"
-    issued = response.cookies["netschool_token"].value
+    issued = response.cookies["sgoshka_token"].value
     assert await app_context.miniapp.resolve_token(issued) == USER
     if existing == "same":
         assert issued == cookie
@@ -236,7 +236,7 @@ async def test_reinstall_link_respects_shared_browser_session(client, app_contex
     assert response.status == 200 and "В Safari открыт другой аккаунт" in await response.text()
     response = await client.get(f"/mini/?{query}&switch=1", headers=headers, allow_redirects=False)
     assert response.status == 302
-    issued = response.cookies["netschool_token"].value
-    assert response.cookies["netschool_browser_token"].value == issued
+    issued = response.cookies["sgoshka_token"].value
+    assert response.cookies["sgoshka_browser_token"].value == issued
     assert await app_context.miniapp.resolve_token(issued) == USER
     assert await app_context.miniapp.resolve_token(shared) == ADMIN

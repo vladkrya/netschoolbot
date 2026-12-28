@@ -49,7 +49,7 @@ async def teacher_journal(request: web.Request) -> web.Response:
         )
 
     section = "teacher:journal:" + ":".join(str(values[name]) for name in values) + f":{grade}:{int(is_iup)}"
-    return await _cached(request, section, produce)
+    return await _cached(request, section, produce, fresh_seconds=60)
 
 
 @routes.post("/api/teacher/journal/mark")

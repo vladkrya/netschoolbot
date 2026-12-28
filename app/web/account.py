@@ -8,6 +8,9 @@
 
 from __future__ import annotations
 
+from .token_cookie import (COOKIE, SHARED_COOKIE, browser_token, clear_browser_token,
+                           clear_shared_token, set_browser_token, shared_token)
+
 import asyncio
 import base64
 import io
@@ -44,8 +47,6 @@ routes = web.RouteTableDef()
 logger = logging.getLogger("netschoolbot.web")
 
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
-COOKIE = "netschool_token"
-SHARED_COOKIE = "netschool_browser_token"
 SHARED_HOSTS = frozenset({"sgoshka.ru", "alt.sgoshka.ru"})
 # Ставит страница входа, если «Запомнить меня» снято: вход тогда живёт до закрытия браузера.
 SESSION_ONLY_COOKIE = "ns_session_only"
@@ -118,7 +119,7 @@ async def _signed_in(request: web.Request, telegram_id: int, method: str, *, nam
     # токен этого браузера новый перезапишет в cookie — он больше ничей и
     # только висел бы лишним Safari в «Устройствах».
     await context(request).miniapp.revoke_device_token(
-        (request.headers.get("X-Netschool-Token") or request.cookies.get(COOKIE) or "").strip())
+        (request.headers.get("X-Netschool-Token") or browser_token(request) or "").strip())
     token = await context(request).miniapp.issue_token(telegram_id, device=True, method=method)
     # Новый сеанс — в «Устройствах» на остальных; после сброса пароля
     # отозванные устройства выходят сразу.
@@ -129,8 +130,7 @@ async def _signed_in(request: web.Request, telegram_id: int, method: str, *, nam
         data["name"] = name
     response = web.json_response({"ok": True, "data": data})
     session_only = request.cookies.get(SESSION_ONLY_COOKIE) == "1"
-    response.set_cookie(COOKIE, token, max_age=None if session_only else 365 * 24 * 3600, httponly=True,
-                        samesite="Lax", secure=request.url.scheme == "https")
+    set_browser_token(request, response, token, max_age=None if session_only else 365 * 24 * 3600)
     if (request.host.split(":")[0] in SHARED_HOSTS
             and request.headers.get("X-Netschool-Client", "web") == "web"):
         response.set_cookie(SHARED_COOKIE, token, domain="sgoshka.ru",
@@ -145,14 +145,14 @@ async def shared_session(request: web.Request) -> web.Response:
     if request.host.split(":")[0] not in SHARED_HOSTS:
         return web.json_response({"ok": True, "data": {"changed": False}})
     app = context(request)
-    shared = request.cookies.get(SHARED_COOKIE, "")
-    local = request.cookies.get(COOKIE, "")
+    shared = shared_token(request)
+    local = browser_token(request)
     from_main = (request.host.split(":")[0] == "alt.sgoshka.ru"
                  and request.headers.get("Origin") == "https://sgoshka.ru")
     forwarded = request.headers.get("X-Netschool-Token", "") if from_main else ""
     if forwarded and await app.miniapp.resolve_token(forwarded):
         response = web.json_response({"ok": True, "data": {"changed": False}})
-        response.set_cookie(COOKIE, forwarded, httponly=True, samesite="Lax", secure=True)
+        set_browser_token(request, response, forwarded, max_age=None, secure=True)
         response.set_cookie(SHARED_COOKIE, forwarded, domain="sgoshka.ru",
                             max_age=365 * 24 * 3600, httponly=True, samesite="Lax", secure=True)
         return response
@@ -166,7 +166,7 @@ async def shared_session(request: web.Request) -> web.Response:
         changed = shared != local
         response = web.json_response({"ok": True, "data": {"changed": changed}})
         if changed:
-            response.set_cookie(COOKIE, shared, httponly=True, samesite="Lax", secure=True)
+            set_browser_token(request, response, shared, max_age=None, secure=True)
         return response
     response = web.json_response({"ok": True, "data": {"changed": False}})
     if local and await app.miniapp.resolve_token(local):
@@ -1129,12 +1129,12 @@ async def logout(request: web.Request) -> web.Response:
     """Выйти на этом устройстве. Токен входа с этого устройства отзывается;
     общий токен (ссылки из бота, подписка на календарь) остаётся — его
     страница просто забывает (см. boot.js, ns-signed-out)."""
-    token = (request.headers.get("X-Netschool-Token") or request.cookies.get(COOKIE) or "").strip()
+    token = (request.headers.get("X-Netschool-Token") or browser_token(request) or "").strip()
     revoked = await context(request).miniapp.revoke_device_token(token)
     response = web.json_response({"ok": True, "data": {"revoked": revoked}})
-    response.del_cookie(COOKIE)
+    clear_browser_token(response)
     if request.headers.get("X-Netschool-Client", "web") == "web":
-        response.del_cookie(SHARED_COOKIE, domain="sgoshka.ru")
+        clear_shared_token(response)
     return response
 
 
@@ -1155,9 +1155,9 @@ async def delete_account(request: web.Request) -> web.Response:
     await app.delete_user_data(user.telegram_id)
     LOGIN_FAILURES.reset(key)
     response = web.json_response({"ok": True})
-    response.del_cookie(COOKIE)
+    clear_browser_token(response)
     if request.headers.get("X-Netschool-Client", "web") == "web":
-        response.del_cookie(SHARED_COOKIE, domain="sgoshka.ru")
+        clear_shared_token(response)
     return response
 
 

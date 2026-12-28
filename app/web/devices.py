@@ -15,6 +15,8 @@ Telegram, завершить его отсюда нельзя (выход из T
 
 from __future__ import annotations
 
+from .token_cookie import browser_token, set_browser_token
+
 import base64
 import calendar
 import ipaddress
@@ -94,7 +96,7 @@ def request_token(request: web.Request) -> str:
     return (
         request.headers.get("X-Netschool-Token")
         or request.query.get("token")
-        or request.cookies.get("netschool_token")
+        or browser_token(request)
         or ""
     ).strip()
 
@@ -249,8 +251,7 @@ async def own_token(request: web.Request) -> web.Response:
     method = await app.miniapp.token_method(current)
     token = await app.miniapp.issue_token(user.telegram_id, device=True, method=method or "icon")
     response = web.json_response({"ok": True, "data": {"token": token}})
-    response.set_cookie("netschool_token", token, max_age=365 * 24 * 3600, httponly=True, samesite="Lax",
-                        secure=request.url.scheme == "https")
+    set_browser_token(request, response, token)
     return response
 
 

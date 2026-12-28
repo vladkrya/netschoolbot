@@ -181,7 +181,7 @@ async def marks(request: web.Request) -> web.Response:
         }
 
     section = f"marks:year:{selected_year_id}" if selected_year_id is not None else "marks:year"
-    return await _cached(request, section, produce, present=_present_attendance)
+    return await _cached(request, section, produce, present=_present_attendance, fresh_seconds=60)
 
 
 async def _archived_totals(app: AppContext, user: User, selected: dict, years: list) -> dict:

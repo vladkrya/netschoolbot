@@ -10,6 +10,7 @@ import { winterEmpty } from './winter-empty.js';
 let filters;
 let lastPayload;
 let lastUpdated;
+let lastStatus = "";
 let journalContext;
 let loadId = 0;
 let saving = false;
@@ -119,7 +120,7 @@ function renderFilter() {
 
   updateSubjects(prefSubject);
 
-  $('teacherLoad').addEventListener('click', loadJournal);
+  $('teacherLoad').addEventListener('click', () => loadJournal(true));
   $('teacherClass').addEventListener('change', () => {
     updateSubjects();
     loadJournal();
@@ -190,7 +191,7 @@ function renderJournal(payload) {
       }).join('') +
       '<td class="teacher-average ' + avgCls + '">' + (formatAverage(avgVal) || '—') + '</td></tr>';
   }).join('');
-  const updatedText = formatUpdated(lastUpdated || Date.now());
+  const updatedText = formatUpdated(lastUpdated) + lastStatus;
   const caption = [journal.className, journal.subjectGroupName].filter(Boolean).map(esc);
   box.innerHTML = '<div class="teacher-caption-row"><p class="teacher-caption">' +
     caption.map((part) => '<span>' + part + '</span>').join('<span class="teacher-caption-separator"> · </span>') + '</p>'  + (updatedText ? '<span class="teacher-updated">' + esc(updatedText) + '</span>' : '') +
@@ -365,8 +366,10 @@ async function loadJournal(refresh = false) {
   const box = $('teacherJournalResult');
   if (!box) return;
   const currentLoad = ++loadId;
-  journalContext = null;
-  lastPayload = null;
+  if (refresh !== true) {
+    journalContext = null;
+    lastPayload = null;
+  }
   const classId = selected('teacherClass');
   const subjectId = selected('teacherSubject');
   const termId = selected('teacherTerm');
@@ -381,13 +384,18 @@ async function loadJournal(refresh = false) {
     term_id: termId, year_id: yearIdVal, iup: isIup };
   const params = journalParams(context);
   if (refresh === true) params.set('refresh', '1');
-  showLoading(box, skeleton(5, 'journal'));
+  if (refresh !== true || !box.children.length) showLoading(box, skeleton(5, 'journal'));
+  else {
+    const status = box.querySelector('.teacher-updated');
+    if (status) status.textContent = formatUpdated(lastUpdated) + ' · Обновляем…';
+  }
   try {
     const res = await api('/api/teacher/journal?' + params);
     if (currentLoad !== loadId) return;
     journalContext = context;
     lastPayload = res.data;
-    lastUpdated = Date.now();
+    lastUpdated = Date.parse(res.updated_at) || (demo ? Date.now() : 0);
+    lastStatus = res.refreshing ? " · Обновляем…" : res.offline || res.stale ? " · Сохранённые данные" : "";
     renderJournal(res.data);
   } catch (error) {
     if (currentLoad !== loadId) return;
@@ -395,14 +403,16 @@ async function loadJournal(refresh = false) {
   }
 }
 
-export async function loadTeacherJournal() {
+export async function loadTeacherJournal(force = false) {
   const container = $('teacherJournalContent');
   if (!container) return;
   if (filters && lastPayload) {
+    if (saving) return;
     if (!$('teacherClass')) {
       renderFilter();
     }
     renderJournal(lastPayload);
+    if (force || Date.now() - lastUpdated >= 60000) await loadJournal(true);
     return;
   }
   showLoading(container, skeleton(6, 'journal'));

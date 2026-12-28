@@ -3,7 +3,7 @@
 
 import { winterEmpty } from './winter-empty.js';
 import {
-  $, ABSENCES, absenceText, api, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
+  $, ABSENCES, absenceText, api, dataTimeLabel, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
   markValue, observedTime, plural, shortDate, showFailure, showLoading, skeleton, state, syncFinished, syncStarted, weightedAverage, motionAtLeast, demo,
 } from './core.js';
 import { markBox, openMark } from './details.js';
@@ -33,13 +33,14 @@ let yearContext = null;
 // Дневник принёс новую оценку (day.js) или о ней сообщил сервер (app.js):
 // год, загруженный раньше, при следующем открытии сверяется со школой.
 let outdated = false;
+let totalsStatus = null;
 window.addEventListener('netschool:marksoutdated', () => { outdated = true; });
 
 export async function loadTotals(force = false) {
   const container = $('totalsContent');
   if (!force) { period = null; manualPeriod = false; }
   // Устаревшее остаётся на экране, пока идёт запрос, — без скелетона.
-  const behind = !force && outdated && state.totals && !state.totals.archived;
+  const behind = !force && state.totals && !state.totals.archived && (outdated || Date.now() - (Date.parse(totalsStatus?.updated_at) || 0) >= 60000);
   if (state.totals && !force && !behind) {
     render();
     return;
@@ -56,16 +57,20 @@ export async function loadTotals(force = false) {
   if (selectedYear != null) params.set('year', selectedYear);
   if (force || behind) params.set('refresh', '1');
   const path = `/api/marks${params.size ? `?${params}` : ''}`;
-  const accept = (data) => {
+  const accept = (payload) => {
     if (version !== loadVersion) return;
+    const { data } = payload;
+    totalsStatus = payload;
+
     state.totals = data;
     yearContext = data;
     if (!data.archived) state.grades = data;
     render();
   };
   try {
-    const { data } = await api(path, { onFresh: (fresh) => accept(fresh.data) });
-    accept(data);
+    const payload = await api(path, { onFresh: accept, trackStatus: true });
+    const { data } = payload;
+    accept(payload);
     if (!force && data.years == null && version === loadVersion) loadTotals(true);
   } catch (error) {
     if (version !== loadVersion) return;
@@ -499,7 +504,7 @@ function renderCards(data, quarters) {
   period = pickPeriod(data, quarters);
   const index = Math.max(0, quarters.findIndex((q) => q.key === period));
   const container = $('totalsContent');
-  container.innerHTML = yearPicker(data) + (data.subjects.length
+  container.innerHTML = dataTimeLabel(totalsStatus) + yearPicker(data) + (data.subjects.length
     ? `<div class="totals-cards">
         <div data-hero></div>
         <div class="period-row">
@@ -721,7 +726,7 @@ function render() {
   const showHero = isNewDesign() && data.subjects.length && quarters.length;
   period = pickPeriod(data, quarters);
   const activeQuarter = quarters.find((q) => q.key === period);
-  container.innerHTML = yearPicker(data) + (showHero ? `<div data-hero>${heroHtml(periodRows(data), activeQuarter)}</div>` : '')
+  container.innerHTML = dataTimeLabel(totalsStatus) + yearPicker(data) + (showHero ? `<div data-hero>${heroHtml(periodRows(data), activeQuarter)}</div>` : '')
     + (isNewDesign() ? `<div class="period-row table-tools">${showHero ? `<select class="field" id="tablePeriod" aria-label="Период сводки">${quarters.map((q) => `<option value="${q.key}" ${q.key === period ? 'selected' : ''}>${esc(q.label || segLabel(q))}</option>`).join('')}</select>` : ''}
         ${viewToggle('Карточки', 'cards')}</div>` : '') + (data.subjects.length
     ? `<div class="totals-table" style="--totals-columns:${quarters.length + Number(hasYear) + Number(hasFinal)}">${head}${rows.join('')}</div>`
@@ -762,11 +767,11 @@ async function openArchivedSubject(subject, key, data = state.totals, existingBo
     const params = new URLSearchParams({ year: data.year_id, subject: subject.subject, quarter: key });
     if (force) params.set('refresh', '1');
     const accept = (fresh) => {
-      if (body.isConnected) openSubject({ ...subject, ...fresh.subject }, key, body, data);
+      if (body.isConnected) openSubject({ ...subject, ...fresh.data.subject }, key, body, { ...data, freshness: fresh });
     };
     try {
-      const result = await api(`/api/marks/subject?${params}`, { onFresh: (fresh) => accept(fresh.data) });
-      accept(result.data);
+      const result = await api(`/api/marks/subject?${params}`, { onFresh: accept, trackStatus: true });
+      accept(result);
     } catch (error) {
       if (!body.isConnected) return;
       showFailure(body, error, errorCard(error, 'archiveMarksRetry'));
@@ -784,11 +789,15 @@ export async function openSubjectForDate(name, iso) {
   reopenOnRefresh(body, () => openSubjectForDate(name, iso));
   showLoading(body, skeleton(3));
   try {
-    let data = state.grades || (await api('/api/marks')).data;
+    const response = await api('/api/marks');
+    let data = { ...response.data, freshness: response };
     let quarter = data.quarters?.find((q) => q.start <= iso && iso <= q.end);
     if (!quarter) {
       const year = data.years?.find((y) => y.start <= iso && iso <= y.end);
-      if (year && !year.current) data = (await api(`/api/marks?year=${year.id}`)).data;
+      if (year && !year.current) {
+        const response = await api(`/api/marks?year=${year.id}`);
+        data = { ...response.data, freshness: response };
+      }
       quarter = data.quarters?.find((q) => q.start <= iso && iso <= q.end);
     }
     const subject = data.subjects.find((s) => s.subject.trim().toLowerCase() === name.trim().toLowerCase());
@@ -1048,6 +1057,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   body.innerHTML = `
     <div class="card winter-detail winter-detail-subject">
       <div class="subject-title">${esc(subject.subject)}</div>
+      ${dataTimeLabel(data.freshness || totalsStatus)}
       ${segments}
       ${subject.teacher ? `<div class="muted small" style="margin-top:8px">Учитель: <span class="link">${esc(subject.teacher)}</span></div>` : ''}
     </div>

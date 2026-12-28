@@ -50,6 +50,20 @@ async def register(client, email="kid@example.com", password="длинный-п�
 
 
 class TestRegisterAndLogin:
+    async def test_legacy_cookie_migrates_and_android_keeps_compatibility(self, client, app_context):
+        await app_context.users.save(make_user(501))
+        token = await app_context.miniapp.issue_token(501, device=True, method="email")
+        page = await client.get(f"{BASE}/", headers={"Cookie": f"netschool_token={token}"})
+        assert page.status == 200
+        assert page.cookies["sgoshka_token"].value == token
+
+        page = await client.get(f"{BASE}/", headers={
+            "Cookie": f"netschool_token={token}",
+            "User-Agent": "SGOshkaAndroid/1.0",
+        })
+        assert "sgoshka_token" not in page.cookies
+        assert page.cookies["netschool_token"].value == token
+
     async def test_browser_session_is_shared_between_primary_and_alt(self, client, app_context):
         await app_context.users.save(make_user(501))
         await app_context.users.save(make_user(502))
@@ -60,38 +74,38 @@ class TestRegisterAndLogin:
             "Cookie": f"netschool_browser_token={primary}; netschool_token={stale_alt}",
         })
         assert (await response.json())["data"]["changed"] is True
-        assert response.cookies["netschool_token"].value == primary
+        assert response.cookies["sgoshka_token"].value == primary
 
         response = await client.post(f"{BASE}/api/account/shared-session", headers={
             "Host": "sgoshka.ru", "Cookie": f"netschool_token={primary}",
         })
-        assert response.cookies["netschool_browser_token"].value == primary
-        assert response.cookies["netschool_browser_token"]["domain"] == "sgoshka.ru"
+        assert response.cookies["sgoshka_browser_token"].value == primary
+        assert response.cookies["sgoshka_browser_token"]["domain"] == "sgoshka.ru"
 
         login = await client.post(f"{BASE}/api/account/register", json={
             "email": "shared@example.com", "password": "длинный-пароль",
         }, headers={"Host": "alt.sgoshka.ru", "X-Netschool-Client": "web"})
         assert login.status == 200
-        assert login.cookies["netschool_browser_token"].value == login.cookies["netschool_token"].value
+        assert login.cookies["sgoshka_browser_token"].value == login.cookies["sgoshka_token"].value
 
         pwa = await client.post(f"{BASE}/api/account/register", json={
             "email": "pwa@example.com", "password": "длинный-пароль",
         }, headers={"Host": "alt.sgoshka.ru", "X-Netschool-Client": "pwa"})
         assert pwa.status == 200
-        assert "netschool_browser_token" not in pwa.cookies
+        assert "sgoshka_browser_token" not in pwa.cookies
 
         bridge = await client.post(f"{BASE}/api/account/shared-session", headers={
             "Host": "alt.sgoshka.ru", "Origin": "https://sgoshka.ru",
             "X-Netschool-Token": primary,
         })
-        assert bridge.cookies["netschool_browser_token"].value == primary
-        assert bridge.cookies["netschool_token"].value == primary
+        assert bridge.cookies["sgoshka_browser_token"].value == primary
+        assert bridge.cookies["sgoshka_token"].value == primary
         assert bridge.headers["Access-Control-Allow-Origin"] == "https://sgoshka.ru"
         assert bridge.headers["Access-Control-Allow-Credentials"] == "true"
 
     async def test_register_gives_token_for_web_user(self, client, app_context):
         status, body, response = await register(client)
-        assert status == 200 and "netschool_token" in response.cookies
+        assert status == 200 and "sgoshka_token" in response.cookies
         token = body["data"]["token"]
         uid = await app_context.miniapp.resolve_token(token)
         assert uid > WEB_ID_BASE and not has_telegram(uid)
@@ -500,7 +514,7 @@ class TestSiteLoginThroughBot:
         data, response = await poll()
         token = data["data"]["token"]
         assert await app_context.miniapp.resolve_token(token) == 4242
-        assert response.cookies["netschool_token"].value == token
+        assert response.cookies["sgoshka_token"].value == token
         # Код одноразовый.
         assert (await poll())[0]["data"] == {"status": "expired"}
 
@@ -538,7 +552,7 @@ class TestSiteLoginThroughWidget:
         assert status == 200
         token = body["data"]["token"]
         assert await app_context.miniapp.resolve_token(token) == 4243
-        assert response.cookies["netschool_token"].value == token
+        assert response.cookies["sgoshka_token"].value == token
         assert (await app_context.users.get(4243)).display_name == "Иван"
 
     async def test_widget_can_live_on_another_bot(self, client, app_context, widget_on):
@@ -582,7 +596,7 @@ class TestSiteLoginThroughWidget:
     async def test_forged_data_rejected(self, client, app_context, widget_on):
         data = {**make_widget_data(WIDGET_TOKEN), "id": "1"}
         status, body, response = await post(client, "/api/account/tg-widget", data)
-        assert status == 401 and "netschool_token" not in response.cookies
+        assert status == 401 and "sgoshka_token" not in response.cookies
         assert await app_context.users.get(1) is None
 
 
@@ -660,7 +674,7 @@ class TestSignOut:
         await app_context.miniapp.revoke_device_token(device)
         fresh = await app_context.miniapp.issue_token(uid, device=True)
         client.session.cookie_jar.clear()
-        response = await client.get(f"{BASE}/", params={"token": device}, cookies={"netschool_token": fresh})
+        response = await client.get(f"{BASE}/", params={"token": device}, cookies={"sgoshka_token": fresh})
         page = await response.text()
         assert f'"token": "{fresh}"' in page or f'token: "{fresh}"' in page
         assert device not in page
@@ -735,7 +749,7 @@ async def test_delete_email_account_requires_password_and_revokes_all_sessions(c
     assert await users.get(uid) is not None
     status, data, response = await post(client, "/api/account/delete", {"password": "длинный-пароль"}, token)
     assert status == 200 and data["ok"]
-    assert response.cookies["netschool_token"]["max-age"] == "0"
+    assert response.cookies["sgoshka_token"]["max-age"] == "0"
     assert await users.get(uid) is None
     assert await app_context.accounts.by_email("kid@example.com") is None
     assert await app_context.miniapp.resolve_token(token) is None
@@ -774,7 +788,7 @@ async def test_query_token_logout_keeps_cookie_deleted(client, app_context):
     token = body["data"]["token"]
     status, _, response = await post(client, "/api/account/logout", {}, token)
     assert status == 200
-    assert response.cookies["netschool_token"]["max-age"] == "0"
+    assert response.cookies["sgoshka_token"]["max-age"] == "0"
 
 
 async def test_merge_retains_custom_lessons_from_both_accounts(client, app_context, users):

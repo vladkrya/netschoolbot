@@ -13,6 +13,8 @@ HTML-каркас.
 
 from __future__ import annotations
 
+from .token_cookie import browser_token, shared_token, clear_browser_token, set_browser_token
+
 import asyncio
 import hashlib
 import logging
@@ -538,9 +540,9 @@ async def index(request: web.Request) -> web.Response:
     # тоже должен сработать (сутки, каждый раз свой токен устройства).
     entered = ""
     if (enter := request.query.get("enter")) and (telegram_id := await context.miniapp.use_enter_code(enter)):
-        current = await context.miniapp.resolve_token(request.cookies.get("netschool_token", ""))
-        if current == telegram_id and await context.miniapp.is_device_token(request.cookies["netschool_token"]):
-            entered = request.cookies["netschool_token"]  # обновили страницу — токен уже есть
+        current = await context.miniapp.resolve_token(browser_token(request))
+        if current == telegram_id and await context.miniapp.is_device_token(browser_token(request)):
+            entered = browser_token(request)  # обновили страницу — токен уже есть
         else:
             entered = await context.miniapp.issue_token(telegram_id, device=True, method="install")
     # Ссылка с экрана «Добавить устройство»: открывается один раз — токен
@@ -556,14 +558,14 @@ async def index(request: web.Request) -> web.Response:
         response = web.HTTPFound(f"{_base(request)}/" + ("?install=1" if request.query.get("install") == "1" else ""))
         if issued := await context.miniapp.use_device_code(device_code):
             # Прежний токен этого браузера (уже входили здесь) заменяется новым.
-            await context.miniapp.revoke_device_token(request.cookies.get("netschool_token", ""))
+            await context.miniapp.revoke_device_token(browser_token(request))
             await devices.touch(request, issued)
             _set_token_cookie(request, response, issued)
         raise response
     # Ссылка с токеном важнее cookie, но отозванный токен в ссылке (старая
     # иконка на домашнем экране после «Выйти») не мешает войти по cookie.
     token, user = "", None
-    for candidate in (entered, request.query.get("token"), request.cookies.get("netschool_token")):
+    for candidate in (entered, request.query.get("token"), browser_token(request)):
         candidate = (candidate or "").strip()
         if candidate and (telegram_id := await context.miniapp.resolve_token(candidate)):
             token, user = candidate, await context.users.get(telegram_id)
@@ -602,8 +604,8 @@ async def index(request: web.Request) -> web.Response:
     # (а его могли где-то опубликовать) не индексируется.
     if token or request.query_string:
         response.headers["X-Robots-Tag"] = "noindex"
-    if not token and request.cookies.get("netschool_token"):
-        response.del_cookie("netschool_token")
+    if not token and browser_token(request):
+        clear_browser_token(response)
     if token:
         _set_token_cookie(request, response, token)
     return response
@@ -613,11 +615,11 @@ async def _reinstall_icon(request: web.Request, context: AppContext, code: str) 
     """Вход из отозванной иконки в Safari с сохранением действующего сеанса."""
     base = _base(request)
     owner = await context.miniapp.device_code_owner(code)
-    current = request.cookies.get(account.COOKIE, "")
+    current = browser_token(request)
     current_owner = await context.miniapp.resolve_token(current)
     shared_host = request.host.split(":")[0] in account.SHARED_HOSTS
     if shared_host:
-        shared = request.cookies.get(account.SHARED_COOKIE, "")
+        shared = shared_token(request)
         if shared_owner := await context.miniapp.resolve_token(shared):
             # Как при обычном открытии сайта в Safari: общий вход между
             # основным и резервным адресом имеет приоритет.
@@ -653,14 +655,7 @@ async def _reinstall_icon(request: web.Request, context: AppContext, code: str) 
 
 
 def _set_token_cookie(request: web.Request, response: web.StreamResponse, token: str) -> None:
-    response.set_cookie(
-        "netschool_token",
-        token,
-        max_age=365 * 24 * 3600,
-        httponly=True,
-        samesite="Lax",
-        secure=request.url.scheme == "https",
-    )
+    set_browser_token(request, response, token)
 
 
 @page_routes.get("/attachment/{attachment_id:\\d+}")

@@ -166,7 +166,7 @@ export function mountTeacherGrading(panel, journal, periods, currentId, fetchJou
         <p class="teacher-hint">Пороги применяются после округления до сотых. Оценки выставляет учитель.</p>`;
       if (saveTotals) {
         const eligible = calculated.filter(({ studentId, missing, grade }) =>
-          currentStudents.has(studentId) && missing === 0 && grade != null);
+          currentStudents.has(studentId) && missing === 0 && grade != null && !(savedMarks.get(studentId) < 0));
         results.insertAdjacentHTML('beforeend', `<label class="switch-row teacher-total-toggle">
           <span>Авто-выставление (БЕТА!!!!)</span>
           <input type="checkbox" switch class="switch" aria-label="Авто-выставление (БЕТА!!!!)">

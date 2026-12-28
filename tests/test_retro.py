@@ -60,8 +60,8 @@ async def test_legacy_retro_link_moves_token_into_cookie(client, token):
     assert response.status == 302
     assert response.headers["Location"] == f"{BASE}/retro"
     assert response.headers["Referrer-Policy"] == "no-referrer"
-    assert response.cookies["netschool_token"].value == token
-    assert response.cookies["netschool_token"]["httponly"]
+    assert response.cookies["sgoshka_token"].value == token
+    assert response.cookies["sgoshka_token"]["httponly"]
 
     page = await client.get(response.headers["Location"])
     assert page.status == 200

@@ -231,7 +231,7 @@ class TestAuth:
     async def test_token_moves_into_cookie(self, client, token):
         response = await client.get(f"{BASE}/api/profile", params={"token": token})
         # Дальше токен не нужен в URL — он не утекает в историю и Referer.
-        assert "netschool_token" in response.cookies
+        assert "sgoshka_token" in response.cookies
 
     async def test_revoked_token_stops_working(self, client, app_context, token):
         await app_context.miniapp.revoke_tokens(1)
@@ -1242,7 +1242,7 @@ class TestNewFeatures:
         for _ in range(2):
             client.session.cookie_jar.clear()
             page = await client.get(f"{BASE}/", params={"enter": code, "install": "1"})
-            assert page.status == 200 and "netschool_token" in client.session.cookie_jar.filter_cookies(client.make_url("/"))
+            assert page.status == 200 and "sgoshka_token" in client.session.cookie_jar.filter_cookies(client.make_url("/"))
 
     async def test_install_link_puts_device_token_and_clean_icon(self, client, token, app_context):
         """Ссылка установки → свой токен устройства в cookie; в иконке вместо
@@ -1253,7 +1253,7 @@ class TestNewFeatures:
         page = await (await client.get(f"{BASE}/", params={"enter": code})).text()
         device = re.search(r'token: "([^"]+)"', page).group(1)
         assert device != token and await app_context.miniapp.is_device_token(device)
-        assert client.session.cookie_jar.filter_cookies(client.make_url("/"))["netschool_token"].value == device
+        assert client.session.cookie_jar.filter_cookies(client.make_url("/"))["sgoshka_token"].value == device
         # Ссылку открыли ещё раз в другом браузере (из Telegram — «в Safari»).
         client.session.cookie_jar.clear()
         other = re.search(r'token: "([^"]+)"', await (await client.get(f"{BASE}/", params={"enter": code})).text()).group(1)
@@ -1269,7 +1269,7 @@ class TestNewFeatures:
         client.session.cookie_jar.clear()
         response = await client.get(f"{BASE}/", params={"icon": icon, "app_icon": "standard"}, allow_redirects=False)
         assert response.status == 302 and response.headers["Location"] == f"{BASE}/?app_icon=standard#own"
-        launched = response.cookies["netschool_token"].value
+        launched = response.cookies["sgoshka_token"].value
         assert await app_context.miniapp.resolve_token(launched) == 1 and launched not in (device, other)
         # Второй раз код ничего не открывает: «Поделиться» иконкой безопасно.
         client.session.cookie_jar.clear()
@@ -1367,6 +1367,7 @@ class TestCache:
             assert body["data"] == saved
             assert body["stale"] is True
             assert body["refreshing"] is True
+            assert body["updated_at"].endswith("Z")
         assert calls == 1
         tasks = list(app_context.cache_refreshes.values())
         assert len(tasks) == 1

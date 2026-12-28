@@ -80,7 +80,7 @@ class TestFlow:
     async def test_email_is_suggested_without_taking_existing_account(self, client, app_context, monkeypatch):
         owner_id = await app_context.accounts.create_web_user("ivan@yandex.ru", "existing-hash")
         response = await sign_in(client, monkeypatch, email="ivan@yandex.ru")
-        token = response.cookies["netschool_token"].value
+        token = response.cookies["sgoshka_token"].value
         user_id = await app_context.miniapp.resolve_token(token)
         assert user_id != owner_id
         info = (await (await client.get(f"{BASE}/api/account", params={"token": token})).json())["data"]
@@ -106,25 +106,25 @@ class TestFlow:
     async def test_new_user_then_same_user(self, client, app_context, monkeypatch):
         response = await sign_in(client, monkeypatch)
         assert response.status == 302 and response.headers["Location"] == f"{BASE}/?refresh=1"
-        user_id = await app_context.miniapp.resolve_token(response.cookies["netschool_token"].value)
+        user_id = await app_context.miniapp.resolve_token(response.cookies["sgoshka_token"].value)
         assert user_id >= 8_000_000_000_000_000
         assert (await app_context.users.get(user_id)).display_name == "Иван Петров"
         # Второй вход — тот же аккаунт, а не новый.
         again = await sign_in(client, monkeypatch)
-        assert await app_context.miniapp.resolve_token(again.cookies["netschool_token"].value) == user_id
+        assert await app_context.miniapp.resolve_token(again.cookies["sgoshka_token"].value) == user_id
         info = (await (await client.get(f"{BASE}/api/account",
-                                        params={"token": again.cookies["netschool_token"].value})).json())["data"]
+                                        params={"token": again.cookies["sgoshka_token"].value})).json())["data"]
         assert info["yandex"] == {"enabled": True, "linked": True} and info["email"] is None
 
     async def test_state_is_one_time_and_bound_to_browser(self, client, monkeypatch):
         response = await sign_in(client, monkeypatch)
-        assert "netschool_token" in response.cookies
+        assert "sgoshka_token" in response.cookies
         state, _ = account_web.YANDEX_LOGINS.start(CLIENT_ID, "http://127.0.0.1/cb")
         client.session.cookie_jar.clear()
         response = await client.get(f"{BASE}/api/account/yandex/callback",
                                     params={"code": "c", "state": state}, allow_redirects=False)
         assert response.headers["Location"].endswith("#yaLoginError=expired")
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
 
     async def test_cancel_and_failure(self, client, monkeypatch):
         response = await client.get(f"{BASE}/api/account/yandex/callback",
@@ -140,7 +140,7 @@ class TestFlow:
         response = await client.get(f"{BASE}/api/account/yandex/callback",
                                     params={"code": "c", "state": state}, allow_redirects=False)
         assert response.headers["Location"].endswith("#yaLoginError=failed")
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
 
     async def test_off_without_keys_or_on_other_domain(self, client, app_context):
         app_context.settings = replace(app_context.settings, web=replace(
@@ -177,9 +177,9 @@ class TestLink:
         token, web_id = await self.register(client, app_context)
         response = await self.link(client, monkeypatch, token, "777")
         assert response.headers["Location"] == f"{BASE}/#yalink=ok"
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
         response = await sign_in(client, monkeypatch, subject="777")
-        assert await app_context.miniapp.resolve_token(response.cookies["netschool_token"].value) == web_id
+        assert await app_context.miniapp.resolve_token(response.cookies["sgoshka_token"].value) == web_id
 
     async def test_taken_by_other_account(self, client, app_context, monkeypatch):
         await sign_in(client, monkeypatch, subject="888")
@@ -190,7 +190,7 @@ class TestLink:
 
     async def test_unlink_keeps_last_way_in(self, client, app_context, monkeypatch):
         response = await sign_in(client, monkeypatch, subject="999")
-        only = response.cookies["netschool_token"].value
+        only = response.cookies["sgoshka_token"].value
         response = await client.post(f"{BASE}/api/account/yandex/unlink", params={"token": only})
         assert response.status == 400
         token, web_id = await self.register(client, app_context, email="other@example.com")
@@ -201,7 +201,7 @@ class TestLink:
 
     async def test_delete_without_password_when_only_yandex(self, client, app_context, monkeypatch):
         response = await sign_in(client, monkeypatch, subject="321")
-        token = response.cookies["netschool_token"].value
+        token = response.cookies["sgoshka_token"].value
         user_id = await app_context.miniapp.resolve_token(token)
         response = await client.post(f"{BASE}/api/account/delete", params={"token": token}, json={})
         assert response.status == 200
@@ -215,7 +215,7 @@ class TestTelegramLinkKeepsYandex:
         через Яндекс ведёт уже в аккаунт Telegram."""
         from app.accounts.service import link_account
         response = await sign_in(client, monkeypatch, subject="4444")
-        web_id = await app_context.miniapp.resolve_token(response.cookies["netschool_token"].value)
+        web_id = await app_context.miniapp.resolve_token(response.cookies["sgoshka_token"].value)
         assert await link_account(app_context, web_id, 4260) is None
         assert await app_context.accounts.oauth_user("yandex", "4444") == 4260
 
@@ -252,12 +252,12 @@ async def test_finish_exchanges_code_and_reads_profile(monkeypatch):
 class TestRemember:
     async def test_cookie_lives_long_by_default(self, client, monkeypatch):
         response = await sign_in(client, monkeypatch)
-        assert response.cookies["netschool_token"]["max-age"] == str(365 * 24 * 3600)
+        assert response.cookies["sgoshka_token"]["max-age"] == str(365 * 24 * 3600)
 
     async def test_session_only_without_remember(self, client, monkeypatch):
         client.session.cookie_jar.update_cookies({"ns_session_only": "1"})
         response = await sign_in(client, monkeypatch)
-        assert response.cookies["netschool_token"]["max-age"] == ""
+        assert response.cookies["sgoshka_token"]["max-age"] == ""
 
 
 @pytest.mark.parametrize("provider,auth_host", [("yandex", "oauth.yandex.ru"), ("google", "accounts.google.com")])

@@ -127,7 +127,7 @@ class TestFlow:
         response = await client.get(f"{BASE}/api/account/tg-oidc/callback",
                                     params={"code": "the-code", "state": state}, allow_redirects=False)
         assert response.status == 302 and response.headers["Location"] == f"{BASE}/?refresh=1"
-        token = response.cookies["netschool_token"].value
+        token = response.cookies["sgoshka_token"].value
         assert await app_context.miniapp.resolve_token(token) == 4246
         # state одноразовый.
         response = await client.get(f"{BASE}/api/account/tg-oidc/callback",
@@ -144,7 +144,7 @@ class TestFlow:
         response = await client.get(f"{BASE}/api/account/tg-oidc/callback",
                                     params={"code": "c", "state": state}, allow_redirects=False)
         assert response.headers["Location"].endswith("#tgLoginError=expired")
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
 
     async def test_cancel_and_failure(self, client, monkeypatch):
         response = await client.get(f"{BASE}/api/account/tg-oidc/callback",
@@ -161,7 +161,7 @@ class TestFlow:
         response = await client.get(f"{BASE}/api/account/tg-oidc/callback",
                                     params={"code": "c", "state": state}, allow_redirects=False)
         assert response.headers["Location"].endswith("#tgLoginError=failed")
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
 
     async def test_off_on_other_domains(self, client, app_context):
         app_context.settings = replace(app_context.settings, web=replace(
@@ -247,7 +247,7 @@ class TestLink:
                                     params={"code": "c", "state": state}, allow_redirects=False)
         assert response.headers["Location"] == f"{BASE}/?refresh=1#tglink=ok"
         # Вход не новый: прежний токен переехал на Telegram вместе с аккаунтом.
-        assert "netschool_token" not in response.cookies
+        assert "sgoshka_token" not in response.cookies
         assert await app_context.miniapp.resolve_token(token) == 4250
         assert (await app_context.accounts.by_email("kid@example.com"))["telegram_id"] == 4250
 

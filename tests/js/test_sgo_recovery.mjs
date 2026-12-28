@@ -17,7 +17,7 @@ function setup({ myschool = false, hostname, fetch } = {}) {
   const document = new EventTarget();
   document.getElementById = (id) => elements.get(id) || null;
   document.documentElement = { classList: {
-    toggle() {},
+    toggle() {}, add() {}, remove() {},
     contains: (name) => myschool && name === 'myschool-mode',
   } };
   document.createElement = () => {
@@ -28,7 +28,7 @@ function setup({ myschool = false, hostname, fetch } = {}) {
   elements.set('banner', { dataset: { dismiss: '1' }, style: {}, classList: { toggle() {} } });
   elements.set('sgoDown', { dataset: {}, remove() { removed += 1; elements.delete('sgoDown'); } });
   const globals = {
-    document, Event, CustomEvent: class extends Event {}, AbortController,
+    document, Event, CustomEvent: class extends Event {}, AbortController, URLSearchParams,
     location: Object.assign(new URL('https://sgoshka.ru'), { assign: (url) => { telegramUrl = url; } }),
     window: { location: { hostname }, NETSCHOOL: { base: '', token: hostname ? 'test-token' : '', demo: false }, matchMedia: () => ({ matches: false }), addEventListener() {} },
     navigator: {}, sessionStorage: {
@@ -45,7 +45,7 @@ function setup({ myschool = false, hostname, fetch } = {}) {
     }),
   };
   const context = vm.createContext({ ...globals, ICONS: {} });
-  const core = vm.runInContext(`${source('core')}\n({ api, markSgoDown, markSgoUp, relogin, sgoDown });`, context);
+  const core = vm.runInContext(`${source('core')}\n({ api, dataTimeLabel, markSgoDown, markSgoUp, relogin, sgoDown });`, context);
   return { core, globals, storage, elements, calls, removed: () => removed,
     telegramUrl: () => telegramUrl,
     response(value, cachedOffline = false) { reply = value; offline = cachedOffline; } };
@@ -295,4 +295,29 @@ test('the school outage notice is shown once, not after every request', async ()
   h.core.markSgoUp();
   await h.core.api('/api/diary?refresh=1');
   assert.equal(shown.length, 2);
+});
+
+test('concurrent screens receive a fresh timestamp even when grades did not change', async () => {
+  let finish;
+  const refreshed = new Promise(resolve => { finish = resolve; });
+  const old = { ok: true, data: { marks: [5] }, stale: true, refreshing: true, updated_at: '2026-12-25T10:00:00Z' };
+  const fresh = { ...old, stale: false, refreshing: false, updated_at: '2026-12-25T10:05:00Z' };
+  let refreshRequests = 0;
+  const h = setup({ fetch: async path => {
+    const payload = path.includes('refresh=1')
+      ? (refreshRequests++, await refreshed) : old;
+    return { ok: true, headers: { get: () => null }, json: async () => payload };
+  } });
+  const received = [];
+  const first = await h.core.api('/api/marks', { onFresh: p => received.push(p), trackStatus: true });
+  const second = await h.core.api('/api/marks', { onFresh: p => received.push(p), trackStatus: true });
+  assert.equal(first.refreshing, true);
+  assert.equal(second.refreshing, true);
+  finish(fresh);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshRequests, 1);
+  assert.equal(received.length, 2);
+  assert.equal(received[0].updated_at, fresh.updated_at);
+  assert.match(h.core.dataTimeLabel(old), /обновляем/);
+  assert.doesNotMatch(h.core.dataTimeLabel(fresh), /обновляем/);
 });

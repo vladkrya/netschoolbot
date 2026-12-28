@@ -650,6 +650,25 @@ function initResume() {
   });
 }
 
+// Сверяемся со школой и при длительной работе на открытой вкладке.
+function initPeriodicRefresh() {
+  setInterval(() => {
+    if (demo || document.hidden || isOffline() || state.refreshing || hasScreens() || sheetOpen() || isDrawerOpen()) return;
+    if (!['day', 'totals', 'teacher'].includes(state.tab)) return;
+    if (state.tab === 'totals' && state.totals?.archived) return;
+    if (state.tab === 'teacher' && (
+      document.querySelector('#teacherGrading details[open], #teacherMarkEditor form, dialog[open]') ||
+      document.activeElement?.matches('input, select, textarea')
+    )) return;
+    state.refreshing = true;
+    syncStarted();
+    quietly(() => TABS[state.tab](true)).catch(() => {}).finally(() => {
+      state.refreshing = false;
+      syncFinished();
+    });
+  }, 120000);
+}
+
 async function refreshCurrentTab(event) {
   const done = event?.detail?.done || (() => {});
   if (state.refreshing) {
@@ -672,7 +691,7 @@ async function refreshCurrentTab(event) {
     if ($('screens').childElementCount) {
       await api('/api/diary?refresh=1');
       await refreshScreen();
-    } else if (['day', 'schedule', 'homework', 'totals', 'mail'].includes(state.tab)) {
+    } else if (['day', 'schedule', 'homework', 'totals', 'mail', 'teacher'].includes(state.tab)) {
       await quietly(() => TABS[state.tab](true));
     } else {
       await api('/api/diary?refresh=1');
@@ -754,6 +773,7 @@ function initChrome() {
   initIosHaptics();
   initFresh();
   initResume();
+  initPeriodicRefresh();
   initLiveDiary();
   initLiveSync();
   initNetwork();

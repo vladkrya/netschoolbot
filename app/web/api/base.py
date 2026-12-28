@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..token_cookie import browser_cookie_name, browser_token, set_browser_token
+
 import asyncio
 import datetime as dt
 import hashlib
@@ -147,7 +149,7 @@ async def resolve_identity(request: web.Request) -> tuple[int | None, str]:
     token = (
         request.headers.get("X-Netschool-Token")
         or request.query.get("token")
-        or request.cookies.get("netschool_token")
+        or browser_token(request)
         or ""
     ).strip()
     if token:
@@ -282,15 +284,8 @@ async def auth_middleware(request: web.Request, handler):
 
     # Токен из ссылки переносим в cookie, чтобы он не тянулся в каждом URL
     # и не утекал в историю браузера и в заголовок Referer.
-    if method == "token" and request.query.get("token") and "netschool_token" not in response.cookies:
-        response.set_cookie(
-            "netschool_token",
-            request.query["token"],
-            max_age=365 * 24 * 3600,
-            httponly=True,
-            samesite="Lax",
-            secure=request.url.scheme == "https",
-        )
+    if method == "token" and request.query.get("token") and browser_cookie_name(request) not in response.cookies:
+        set_browser_token(request, response, request.query["token"])
     return response
 
 
@@ -320,7 +315,7 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
             # Возраст кэша нужен приложению: при входе оно показывает сохранённое
             # сразу, а заметно устаревшее тут же перепроверяет у школьного сервера.
             age = max(0, int((now_utc - updated).total_seconds()))
-            return web.json_response({"ok": True, "data": present(payload), "stale": False, "age": age})
+            return web.json_response({"ok": True, "data": present(payload), "stale": False, "age": age, "updated_at": _utc_iso(updated)})
 
     task = _refresh_cached_section(app, user, section, producer, cacheable)
     if cached is not None:
@@ -330,7 +325,7 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
         completed, _ = await asyncio.wait({task}, timeout=wait)
         if not completed:
             return web.json_response(
-                {"ok": True, "data": present(cached[0]), "stale": True, "refreshing": True}
+                {"ok": True, "data": present(cached[0]), "stale": True, "refreshing": True, "updated_at": _utc_iso(cached[1])}
             )
     try:
         # Отмена HTTP-запроса не прерывает общее обновление для других вкладок.
@@ -340,10 +335,11 @@ async def _cached(request: web.Request, section: str, producer, *, cacheable=lam
             raise
         logger.info("Отдаю устаревший кэш %s для %s: %s", section, user.telegram_id, exc.reason)
         return web.json_response(
-            {"ok": True, "data": present(cached[0]), "stale": True, "reason": exc.reason.value}
+            {"ok": True, "data": present(cached[0]), "stale": True, "reason": exc.reason.value, "updated_at": _utc_iso(cached[1])}
         )
 
-    return web.json_response({"ok": True, "data": present(payload), "stale": False})
+    return web.json_response({"ok": True, "data": present(payload), "stale": False,
+                              "updated_at": _utc_iso(dt.datetime.now(dt.timezone.utc).replace(tzinfo=None))})
 
 
 def halloween_season(today: dt.date) -> bool:
