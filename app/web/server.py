@@ -302,6 +302,9 @@ def create_app(context: AppContext, bot=None) -> web.Application:
         # Приложение отдаётся с корня домена — вложенность не нужна.
         inner.middlewares.insert(0, _legacy_prefix_middleware)
         inner.middlewares.insert(1, page_not_found)
+        inner.router.add_get(LEGACY_PREFIX, index)
+        inner.router.add_get(LEGACY_PREFIX + "/", index)
+        inner.router.add_get(LEGACY_PREFIX + "/sw.js", service_worker)
         inner.router.add_route("*", "/.well-known/caldav", caldav.discovery)
         inner.router.add_get("/.well-known/assetlinks.json", android_updates.asset_links)
         inner.router.add_get("/health", health)
@@ -340,6 +343,7 @@ async def _revalidate_static(request: web.Request, response: web.StreamResponse)
     """
     if "/static/" not in request.path:
         return
+    response.headers["X-Netschool-Static-Version"] = STATIC_VERSION
     if f"/static/v{STATIC_VERSION}/" in request.path and response.status == 200:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     else:
@@ -380,8 +384,10 @@ async def _legacy_prefix_middleware(request: web.Request, handler):
     path = request.path
     if path != LEGACY_PREFIX and not path.startswith(LEGACY_PREFIX + "/"):
         return await handler(request)
-    if path == f"{LEGACY_PREFIX}/sw.js":
-        return await service_worker(request)
+    if path in (LEGACY_PREFIX, LEGACY_PREFIX + "/", LEGACY_PREFIX + "/sw.js") and request.method in ("GET", "HEAD"):
+        # These routes preserve the old Home Screen navigation scope and run
+        # through all ordinary page middleware.
+        return await handler(request)
     target = path[len(LEGACY_PREFIX):] or "/"
     if request.query_string:
         target = f"{target}?{request.query_string}"
@@ -520,18 +526,18 @@ async def index(request: web.Request) -> web.Response:
     Здесь достаточно отдать каркас — данные страница запрашивает сама,
     и там же происходит настоящая проверка доступа.
     """
-    if request.path == "/" and not request.query_string and request.host.split(":")[0].lower() in {
-        "ns.ikrya.ru", "ns2.ikrya.ru",
-    }:
-        raise web.HTTPFound("https://sgoshka.ru/", headers={"Cache-Control": "no-store"})
+    # The browser can distinguish a normal tab from an installed PWA in moved.js.
+    # A server redirect here would leave the old icon's origin and its cookies.
     context: AppContext = request.app[CONTEXT]
+    page_path = (LEGACY_PREFIX + "/" if request.path in (LEGACY_PREFIX, LEGACY_PREFIX + "/")
+                 else f"{_base(request)}/")
     # Иконка на экране «Домой», первый запуск: код из start_url меняется на
     # свой токен устройства в cookie, и иконка открывает чистый адрес.
     if (icon := request.query.get("icon")) and (telegram_id := await context.miniapp.use_icon_code(icon)):
         # #own — токен уже свой, заводить его заново незачем (boot.js, ownToken).
         marker = request.query.get("app_icon", "")
         suffix = f"?app_icon={marker}" if re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", marker) else ""
-        response = web.HTTPFound(f"{_base(request)}/{suffix}#own")
+        response = web.HTTPFound(f"{page_path}{suffix}#own")
         _set_token_cookie(request, response, await context.miniapp.issue_token(telegram_id, device=True, method="icon"))
         raise response
     # Ссылка установки прежнего /app_install (новых не выдаём, старые живут
@@ -555,7 +561,7 @@ async def index(request: web.Request) -> web.Response:
     ):
         if request.query.get("reinstall") == "1":
             return await _reinstall_icon(request, context, device_code)
-        response = web.HTTPFound(f"{_base(request)}/" + ("?install=1" if request.query.get("install") == "1" else ""))
+        response = web.HTTPFound(page_path + ("?install=1" if request.query.get("install") == "1" else ""))
         if issued := await context.miniapp.use_device_code(device_code):
             # Прежний токен этого браузера (уже входили здесь) заменяется новым.
             await context.miniapp.revoke_device_token(browser_token(request))
@@ -565,7 +571,18 @@ async def index(request: web.Request) -> web.Response:
     # Ссылка с токеном важнее cookie, но отозванный токен в ссылке (старая
     # иконка на домашнем экране после «Выйти») не мешает войти по cookie.
     token, user = "", None
-    for candidate in (entered, request.query.get("token"), browser_token(request)):
+    linked = request.query.get("token")
+    stored = browser_token(request)
+    # A legacy start_url may contain the account-wide token forever. Prefer
+    # a device session for this same account so each launch keeps its own login.
+    if linked and stored and linked != stored and not entered:
+        linked_owner = await context.miniapp.resolve_token(linked)
+        stored_owner = await context.miniapp.resolve_token(stored)
+        if (linked_owner is not None and linked_owner == stored_owner
+                and not await context.miniapp.is_device_token(linked)
+                and await context.miniapp.is_device_token(stored)):
+            linked = None
+    for candidate in (entered, linked, stored):
         candidate = (candidate or "").strip()
         if candidate and (telegram_id := await context.miniapp.resolve_token(candidate)):
             token, user = candidate, await context.users.get(telegram_id)
@@ -600,6 +617,8 @@ async def index(request: web.Request) -> web.Response:
         },
     )
     response.headers["Permissions-Policy"] = f"camera=(self), {DISABLED_PERMISSIONS}"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Netschool-Version"] = STATIC_VERSION
     # В поиск — только чистая главная: адрес с токеном или кодом входа
     # (а его могли где-то опубликовать) не индексируется.
     if token or request.query_string:
@@ -821,14 +840,17 @@ async def server_time(request: web.Request) -> web.Response:
 
 
 @page_routes.get("/sw.js")
-async def service_worker(request: web.Request) -> web.FileResponse:
-    # Service worker обязан отдаваться с корня своей области видимости,
-    # поэтому у него отдельный маршрут, а не путь внутри /static.
-    return web.FileResponse(
-        STATIC_DIR / "sw.js",
+async def service_worker(request: web.Request) -> web.Response:
+    # Change the worker on every static release. An old cached shell can then
+    # recover even when its boot module cannot import the new module graph.
+    script = (STATIC_DIR / "sw.js").read_text(encoding="utf-8")
+    return web.Response(
+        text=f'"use strict";\nself.NETSCHOOL_STATIC_VERSION = "{STATIC_VERSION}";\n' + script,
         headers={
             "Content-Type": "application/javascript; charset=utf-8",
             "Service-Worker-Allowed": _base(request) + "/",
+            "Cache-Control": "no-cache, no-store",
+            "X-Netschool-Version": STATIC_VERSION,
         },
     )
 

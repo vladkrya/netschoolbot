@@ -680,6 +680,23 @@ class TestSignOut:
         assert device not in page
 
 
+    async def test_legacy_start_url_keeps_same_account_device_cookie(self, client, app_context, users):
+        await users.save(make_user(201))
+        shared = await app_context.miniapp.issue_token(201)
+        device = await app_context.miniapp.issue_token(201, device=True)
+        client.session.cookie_jar.clear()
+        page = await client.get(f"{BASE}/", params={"token": shared}, cookies={"netschool_token": device})
+        assert page.status == 200
+        assert page.cookies["sgoshka_token"].value == device
+        assert f'token: "{device}"' in await page.text()
+
+        await users.save(make_user(202))
+        other = await app_context.miniapp.issue_token(202)
+        # An explicit link to a different account still has priority.
+        page = await client.get(f"{BASE}/", params={"token": other}, cookies={"sgoshka_token": device})
+        assert page.cookies["sgoshka_token"].value == other
+
+
 async def test_attach_existing_email_merges_only_after_password_proof(client, app_context, users):
     _, registration, _ = await register(client)
     web_token = registration["data"]["token"]

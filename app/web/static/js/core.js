@@ -479,6 +479,7 @@ export function probe() {
         return false;
       }
       alternateActive = false;
+      noticeVersion(response);
       const wasOffline = offline;
       setOffline(false);
       // Сеть есть, а показана копия worker (при запуске сеть проснулась позже
@@ -770,11 +771,12 @@ async function readAssistantStream(response, onDelta, timeout = 100000) {
 /** Сервер уже на другой версии (выкатили обновление) — update.js
  *  перезапустит приложение. Копии worker сюда не попадают: в них версия
  *  того дня, когда их сохранили. */
-let newVersionSeen = false;
+let newVersionSeen = "";
+export function observedVersion() { return newVersionSeen; }
 function noticeVersion(response) {
   const version = response.headers.get('X-Netschool-Version');
-  if (newVersionSeen || demo || !version || !window.NETSCHOOL?.version || version === window.NETSCHOOL.version) return;
-  newVersionSeen = true;
+  if (demo || !version || !window.NETSCHOOL?.version || version === window.NETSCHOOL.version || version === newVersionSeen) return;
+  newVersionSeen = version;
   document.dispatchEvent(new CustomEvent('netschool:newversion', { detail: { version } }));
 }
 
@@ -802,7 +804,10 @@ async function request(path, options = {}) {
   if (down) path = withoutRefresh(path);
   const method = options.method || 'GET';
   const canAlternate = ALTERNATE_ORIGIN && (method === 'GET' || method === 'HEAD');
-  const routeWrite = ALTERNATE_ORIGIN && path.startsWith('/api/')
+  // These startup requests are bounded and the device token must be set on
+  // this origin, not returned from the alternate with credentials omitted.
+  const localStartup = ['/api/devices/own', '/api/app-icon/installation'].includes(path);
+  const routeWrite = ALTERNATE_ORIGIN && !localStartup && path.startsWith('/api/')
     && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
   // Определяем адрес до отправки изменения: после обрыва сервер уже мог его сохранить.
   if (routeWrite && !alternateActive && !(await probe())) {
@@ -812,7 +817,7 @@ async function request(path, options = {}) {
   const timer = setTimeout(() => {
     if (down) controller.sgoDown = true;
     controller.abort();
-  }, path === '/api/app-icon/installation' ? 4000
+  }, localStartup ? 4000
     : path.startsWith('/api/lock/') ? 10000 : down ? SGO_DOWN_WAIT_MS
     : canAlternate && !alternateActive ? 8000 : REQUEST_TIMEOUT_MS);
   if (watched) sgoRequests.add(controller);

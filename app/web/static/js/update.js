@@ -6,7 +6,7 @@
 // прокрутка и поля. Начатый ввод, PIN и партию в игре не перебиваем.
 'use strict';
 
-import { pageScroller, state } from './core.js';
+import { observedVersion, pageScroller, state } from './core.js';
 import { ICONS } from './icons.js';
 import { fillFields, keptState, restoreKept, screenTrail, topScreen } from './screens.js';
 import { openHomework, openLesson, openMark } from './details.js';
@@ -24,6 +24,7 @@ const UPDATE_PARAM = 'update';
 // На какую версию уже перезапускались. Медленная сеть могла отдать старую
 // страницу из копии worker — второй раз по кругу не перезапускаем.
 const TRIED_KEY = 'ns-update-tried';
+const RETRY_AFTER_MS = 60000;
 // Точка возврата нужна только сразу после перезапуска, а не через час.
 const RESUME_TTL_MS = 60000;
 const COUNTDOWN = 3;
@@ -60,6 +61,8 @@ function saveResume() {
 
 function restart() {
   saveResume();
+  try { sessionStorage.setItem(TRIED_KEY, JSON.stringify({ version: target, at: Date.now() })); } catch {}
+
   const url = new URL(location.href);
   url.searchParams.set(UPDATE_PARAM, target);
   location.replace(url.href);
@@ -186,16 +189,23 @@ function waitIdle() {
 /** Подписка на «вышла новая версия» — из app.js при запуске. */
 export function initUpdates() {
   dropUpdateParam();
-  document.addEventListener('netschool:newversion', ({ detail }) => {
+  const available = (version) => {
+    if (!version || version === window.NETSCHOOL?.version || (pending && version === target)) return;
     try {
-      if (sessionStorage.getItem(TRIED_KEY) === detail.version) return;
-      sessionStorage.setItem(TRIED_KEY, detail.version);
-    } catch { /* приватный режим */ }
+      const tried = JSON.parse(sessionStorage.getItem(TRIED_KEY) || 'null');
+      if (tried?.version === version && Date.now() - tried.at < RETRY_AFTER_MS) {
+        setTimeout(() => available(version), RETRY_AFTER_MS);
+        return;
+      }
+    } catch { /* старый формат записи или приватный режим */ }
     pending = true;
-    target = detail.version;
+    target = version;
     if (document.hidden && !busy()) restart();
     else waitIdle();
-  });
+  };
+  document.addEventListener('netschool:newversion', ({ detail }) => available(detail.version));
+  // Lock/account requests can discover an update before app.js is imported.
+  available(observedVersion());
   // Свёрнутое приложение перезапускаем тихо: к возвращению всё уже новое.
   // «Позже» действует до этого момента.
   document.addEventListener('visibilitychange', () => {

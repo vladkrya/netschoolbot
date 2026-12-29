@@ -1167,7 +1167,11 @@ function registerWorker() {
     // старый обрывал идущие запросы — «Не удалось подключиться к серверу
     // приложения».
     .register(`${base}/sw.js`, { scope: `${base}/` })
-    .then(async () => {
+    .then(async registration => {
+      // This release has successfully loaded; only now may the worker tidy
+      // up old versioned assets.
+      const worker = navigator.serviceWorker.controller || registration.active;
+      worker?.postMessage({ type: 'app-ready', version: window.NETSCHOOL.version });
       if (!firstVisit || !navigator.onLine || !('caches' in window)) return;
       // Первый переход состоялся до установки worker. Сохраняем оболочку
       // и уже загруженную статику, чтобы для офлайна не требовался второй вход.

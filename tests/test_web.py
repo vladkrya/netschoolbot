@@ -374,18 +374,28 @@ class TestPages:
             for host in ("ns.ikrya.ru", "ns2.ikrya.ru"):
                 headers = {"Host": host}
                 response = await client.get("/", headers=headers, allow_redirects=False)
-                assert response.status == 302
-                assert response.headers["Location"] == "https://sgoshka.ru/"
+                # Even a clean start_url may belong to a Home Screen icon.
+                # The client-side moved.js distinguishes it from a browser tab.
+                assert response.status == 200
+                assert "moved.js" in await response.text()
                 response = await client.get("/", headers=headers, params={"token": token}, allow_redirects=False)
                 assert response.status == 200
+                assert response.cookies["sgoshka_token"].value == token
+                response = await client.get("/", headers={**headers, "Cookie": f"netschool_token={token}"}, allow_redirects=False)
+                assert response.status == 200
+                assert f'token: "{token}"' in await response.text()
                 response = await client.get("/api/account/config", headers=headers, allow_redirects=False)
                 assert response.status == 200
 
             response = await client.get(
                 "/mini/netschool", params={"token": token}, allow_redirects=False
             )
-            assert response.status == 302
-            assert response.headers["Location"] == f"/?token={token}"
+            assert response.status == 200
+            assert response.cookies["sgoshka_token"].value == token
+            assert f'token: "{token}"' in await response.text()
+            response = await client.get("/mini/netschool/", cookies={"netschool_token": token}, allow_redirects=False)
+            assert response.status == 200
+            assert f'token: "{token}"' in await response.text()
 
             response = await client.post("/mini/netschool/api/x?a=1", allow_redirects=False)
             assert response.status == 307
@@ -409,6 +419,10 @@ class TestPages:
         assert response.status == 200
         # Область видимости — префикс приложения, а не корень домена.
         assert response.headers["Service-Worker-Allowed"] == f"{BASE}/"
+        from app.web.server import STATIC_VERSION
+        assert response.headers["X-Netschool-Version"] == STATIC_VERSION
+        assert f'NETSCHOOL_STATIC_VERSION = "{STATIC_VERSION}"' in await response.text()
+        assert "no-store" in response.headers["Cache-Control"]
 
     async def test_server_time_without_login(self, client, monkeypatch):
         from app.web import clock
@@ -492,9 +506,13 @@ class TestPageLinksResolve:
 
         response = await client.get(f"{BASE}/static/v{STATIC_VERSION}/js/details.js")
         assert "immutable" in response.headers["Cache-Control"]
+        assert response.headers["X-Netschool-Static-Version"] == STATIC_VERSION
         # Версия — по содержимому: перезапуск без изменений её не меняет.
         assert _static_version() == STATIC_VERSION
-        page = await (await client.get(f"{BASE}/", params={"token": token})).text()
+        page_response = await client.get(f"{BASE}/", params={"token": token})
+        assert page_response.headers["Cache-Control"] == "no-store"
+        assert page_response.headers["X-Netschool-Version"] == STATIC_VERSION
+        page = await page_response.text()
         assert f'rel="modulepreload" href="{BASE}/static/v{STATIC_VERSION}/js/core.js"' in page
 
     async def test_old_open_page_can_load_lazy_integration_module(self, client):
@@ -502,6 +520,8 @@ class TestPageLinksResolve:
         response = await client.get(f"{BASE}/static/v000000000000/js/integrations.js")
         assert response.status == 200
         assert "no-cache" == response.headers["Cache-Control"]
+        from app.web.server import STATIC_VERSION
+        assert response.headers["X-Netschool-Static-Version"] == STATIC_VERSION
         assert "openIntegrations" in await response.text()
         assert (await client.get(f"{BASE}/static/v000000000000/../server.py")).status == 404
 

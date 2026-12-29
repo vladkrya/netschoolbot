@@ -9,17 +9,13 @@
 'use strict';
 
 const CACHE = 'ns-offline-v2';
+const APP_VERSION = self.NETSCHOOL_STATIC_VERSION || '';
 // Вложения и служебные запросы не храним: большие и бессмысленные без сети.
 // Страницу ожидания вложения тоже: в её адресе билет, а без сети она не нужна.
 const SKIP = [/\/api\/moderation(?:\/|$)/, /\/api\/live(?:\/|$)/, /\/api\/account(?:\/|$)/, /\/api\/sgo\//, /\/api\/lock\//, /\/(?:api\/)?attachment/, /\/api\/push\//, /\/api\/pwa-link/, /\/api\/migrate-link/, /\/api\/migrate-status/, /\/api\/caldav-/, /\/api\/export/, /\/api\/family/];
 
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil((async () => {
-  for (const name of await caches.keys()) {
-    if (name !== CACHE) await caches.delete(name);
-  }
-  await self.clients.claim();
-})()));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
 /** Ключ кэша без `refresh=1` и `update=`: принудительное обновление и
  *  перезапуск на новую версию — тот же экран. */
@@ -50,14 +46,26 @@ const seemsOffline = () => Date.now() < offlineUntil;
 const markOffline = () => { offlineUntil = Date.now() + OFFLINE_HOLD_MS; };
 const markOnline = () => { offlineUntil = 0; };
 // Приложение достучалось до сервера мимо worker (проверка связи, core.js).
-self.addEventListener('message', (event) => { if (event.data === 'online') markOnline(); });
+self.addEventListener('message', event => {
+  if (event.data === 'online') markOnline();
+  if (event.data?.type === 'app-ready' && event.data.version === APP_VERSION) {
+    event.waitUntil(pruneStaticVersions(APP_VERSION).catch(() => {}));
+  }
+});
 
 // Последняя открытая страница приложения — под одним ключом, какой бы адрес
 // ни открыли. Раньше копия бралась только по точному адресу: иконка «Домой»,
 // ссылка с токеном или ?install=1 открывали другой адрес, и без сети
 // показывалось «Сохранённых данных нет», хотя дневник на устройстве был.
 const SHELL_KEY = new URL('./__app', self.registration.scope).href;
-const isShell = (url) => url.pathname === new URL(self.registration.scope).pathname;
+const isShell = url => url.pathname === new URL(self.registration.scope).pathname
+  || /^\/mini\/netschool\/?$/.test(url.pathname);
+
+// Old workers saved HTML before the version header was introduced.
+async function shellVersion(response) {
+  return response.headers.get('X-Netschool-Version')
+    || (await response.clone().text()).match(/\/static\/v([0-9a-f]{12})\//)?.[1] || '';
+}
 
 // Предел самому запросу в сеть. Он продолжается в фоне после того, как
 // показана копия, а белые списки держат соединение минутами: зависшие
@@ -150,28 +158,38 @@ async function legacyDiary(cache, request) {
 }
 
 async function networkFirst(request, event) {
-  const cache = await caches.open(CACHE);
+  const cache = await caches.open(CACHE).catch(() => null);
   const limit = new URL(request.url).searchParams.has('refresh') ? REFRESH_LIMIT_MS : NETWORK_LIMIT_MS;
   const navigate = request.mode === 'navigate';
   const network = limitedFetch(request, limit).then(async (response) => {
     // Приложение перезапускается — как без сети: сохранённое или «Обновляем».
     if (appDown(response)) throw Object.assign(new Error('Приложение перезапускается'), { response });
     markOnline();
-    if (response.ok) {
-      try {
+    if (response.ok && cache) {
+      const copy = response.clone();
+      const save = (async () => {
         const diary = new URL(request.url).pathname.endsWith('/api/diary');
-        const partial = diary && (await response.clone().json()).partial;
+        const partial = diary && (await copy.clone().json()).partial;
         const key = cacheKey(request);
-        if (!partial || !(await cache.match(key))) await cache.put(key, response.clone());
-        if (navigate && isShell(new URL(request.url))) await cache.put(SHELL_KEY, response.clone());
-      } catch { /* storage unavailable */ }
+        if (!partial || !(await cache.match(key))) await cache.put(key, copy.clone());
+        if (navigate && isShell(new URL(request.url))) await cache.put(SHELL_KEY, copy);
+      })();
+      event.waitUntil(save.catch(() => {}));
     }
     return response;
   });
-  const fromCache = async (error) => {
-    const saved = await cache.match(cacheKey(request))
-      || await legacyDiary(cache, request)
-      || (navigate && isShell(new URL(request.url)) ? await cache.match(SHELL_KEY) : undefined);
+  const fromCache = async (error, preferCurrent = false) => {
+    const saved = cache && await (async () => {
+      return await cache.match(cacheKey(request))
+        || await legacyDiary(cache, request)
+        || (navigate && isShell(new URL(request.url)) ? await cache.match(SHELL_KEY) : undefined);
+    })().catch(() => undefined);
+    if (saved && navigate && preferCurrent && APP_VERSION && isShell(new URL(request.url))
+        && await shellVersion(saved) !== APP_VERSION) {
+      // A newer worker is already installed. Give the network time to deliver
+      // the matching HTML; don't start a stale module graph on a slow link.
+      throw new Error('Waiting for current shell');
+    }
     const down = Boolean(error?.response);
     if (!saved && navigate && error) return offlinePage(down);
     // Копии нет — отдаём ответ nginx как есть: приложение по нему скажет, что обновляется.
@@ -192,7 +210,7 @@ async function networkFirst(request, event) {
   if (seemsOffline() && wait) {
     event.waitUntil(network.catch(() => {}));
     try {
-      return await fromCache(null);
+      return await fromCache(null, true);
     } catch {
       /* копии нет — ждём сеть как обычно */
     }
@@ -203,7 +221,7 @@ async function networkFirst(request, event) {
   event.waitUntil(network.catch(() => {}));
   let timer;
   const slow = new Promise((resolve) => { timer = setTimeout(resolve, wait); })
-    .then(() => { markOffline(); return fromCache(null).catch(() => network); });
+    .then(() => { markOffline(); return fromCache(null, true).catch(() => network); });
   try {
     return await Promise.race([network, slow]);
   } catch (error) {
@@ -214,28 +232,41 @@ async function networkFirst(request, event) {
   }
 }
 
-const STATIC_VERSION = /\/static\/(v[^/]+)\//;
-let seenVersion = null;
+const STATIC_VERSION = /\/static\/v([0-9a-f]{12})\//;
 
-/** Новая версия статики — файлы прежних версий больше не понадобятся. */
-async function dropOtherVersions(cache, version) {
-  if (version === seenVersion) return;
-  seenVersion = version;
-  for (const request of await cache.keys()) {
-    const match = new URL(request.url).pathname.match(STATIC_VERSION);
-    if (match && match[1] !== version) await cache.delete(request);
+async function pruneStaticVersions(version) {
+  // A second tab may still be using an older release. Retain the current
+  // graph plus the two most recently cached graphs even with one client.
+  if ((await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length > 1) return;
+  const cache = await caches.open(CACHE);
+  const keys = await cache.keys();
+  const versions = [...new Set(keys.map(key => new URL(key.url).pathname.match(STATIC_VERSION)?.[1]).filter(Boolean))];
+  const keep = new Set([version, ...versions.filter(item => item !== version).slice(-2)]);
+  for (const key of keys) {
+    const cachedVersion = new URL(key.url).pathname.match(STATIC_VERSION)?.[1];
+    if (cachedVersion && !keep.has(cachedVersion)) await cache.delete(key);
   }
 }
 
-async function cacheFirst(request) {
-  const cache = await caches.open(CACHE);
-  const saved = await cache.match(request);
-  if (saved) return saved;
+function matchesStaticVersion(response, wanted) {
+  const actual = response.headers.get('X-Netschool-Static-Version');
+  return !actual || actual === wanted;
+}
+
+async function cacheFirst(request, event) {
+  const wanted = new URL(request.url).pathname.match(STATIC_VERSION)[1];
+  const cache = await caches.open(CACHE).catch(() => null);
+  const saved = cache && await cache.match(request).catch(() => undefined);
+  if (saved && matchesStaticVersion(saved, wanted)) return saved;
   const response = await limitedFetch(request, NETWORK_LIMIT_MS);
-  if (response.ok) {
-    await cache.put(request, response.clone());
-    await dropOtherVersions(cache, new URL(request.url).pathname.match(STATIC_VERSION)[1]);
+  if (!matchesStaticVersion(response, wanted)) {
+    // A module from the new deployment under an old URL would mix exports.
+    // Fail explicitly instead of poisoning the old graph; boot recovery then
+    // fetches the latest shell. Old non-code assets can still be displayed.
+    if (/\.(?:js|mjs|css)$/.test(new URL(request.url).pathname)) return Response.error();
+    return response;
   }
+  if (response.ok && cache) event.waitUntil(cache.put(request, response.clone()).catch(() => {}));
   return response;
 }
 
@@ -267,7 +298,7 @@ self.addEventListener('fetch', (event) => {
   if (url.searchParams.get('reinstall') === '1') return;
   if (SKIP.some((re) => re.test(url.pathname))) return;
   if (STATIC_VERSION.test(url.pathname)) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(cacheFirst(request, event));
   } else if (request.mode === 'navigate' || url.pathname.includes('/api/')) {
     event.respondWith(networkFirst(request, event));
   }

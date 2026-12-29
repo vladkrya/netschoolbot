@@ -421,20 +421,33 @@
   };
 </script>
 <script>
-  // Cloudflare иногда не достукивается до сервера (522), и обрыв любого
-  // модуля ломал всё приложение. Пробуем перезагрузить страницу пару раз.
+  // A stale cached shell can fail to import a module from its own release.
+  // Request a network reload (including when sessionStorage is unavailable).
   function netschoolBootFailed() {
     var tries = 0;
-    try { tries = Number(sessionStorage.getItem('bootRetries') || 0); } catch (e) {}
+    var url = new URL(location.href);
+    var retry = /^boot-([12])$/.exec(url.searchParams.get('update') || '');
+    if (retry) tries = Number(retry[1]);
+    try { tries = Math.max(tries, Number(sessionStorage.getItem('bootRetries') || 0)); } catch (e) {}
+    function recover(attempt) {
+      url.searchParams.set('update', 'boot-' + attempt);
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (registration) {
+          if (registration) return registration.update();
+        }).catch(function () {});
+      }
+      location.replace(url.href);
+    }
     if (tries < 2) {
       try { sessionStorage.setItem('bootRetries', String(tries + 1)); } catch (e) {}
-      setTimeout(function () { location.reload(); }, 1500 * (tries + 1));
+      setTimeout(function () { recover(tries + 1); }, 1500 * (tries + 1));
       return;
     }
     try { sessionStorage.removeItem('bootRetries'); } catch (e) {}
     var el = document.getElementById('bootSplash');
     if (el) {
-      el.innerHTML = '<div><p>Не удалось загрузить приложение.</p><button type="button" onclick="location.reload()">Повторить</button></div>';
+      el.innerHTML = '<div><p>Не удалось загрузить приложение.</p><button type="button">Повторить</button></div>';
+      el.querySelector('button').onclick = function () { recover(1); };
       return;
     }
     var el = document.getElementById('banner');

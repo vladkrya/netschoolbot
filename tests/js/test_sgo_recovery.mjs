@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = (name) => readFileSync(new URL(`../../app/web/static/js/${name}.js`, import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
 
-function setup({ myschool = false, hostname, fetch } = {}) {
+function setup({ myschool = false, hostname, version, fetch } = {}) {
   const elements = new Map();
   const storage = new Map();
   let removed = 0;
@@ -30,7 +30,7 @@ function setup({ myschool = false, hostname, fetch } = {}) {
   const globals = {
     document, Event, CustomEvent: class extends Event {}, AbortController, URLSearchParams,
     location: Object.assign(new URL('https://sgoshka.ru'), { assign: (url) => { telegramUrl = url; } }),
-    window: { location: { hostname }, NETSCHOOL: { base: '', token: hostname ? 'test-token' : '', demo: false }, matchMedia: () => ({ matches: false }), addEventListener() {} },
+    window: { location: { hostname }, NETSCHOOL: { base: '', token: hostname ? 'test-token' : '', demo: false, version }, matchMedia: () => ({ matches: false }), addEventListener() {} },
     navigator: {}, sessionStorage: {
       getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value),
       removeItem: (key) => storage.delete(key),
@@ -45,7 +45,7 @@ function setup({ myschool = false, hostname, fetch } = {}) {
     }),
   };
   const context = vm.createContext({ ...globals, ICONS: {} });
-  const core = vm.runInContext(`${source('core')}\n({ api, dataTimeLabel, markSgoDown, markSgoUp, relogin, sgoDown });`, context);
+  const core = vm.runInContext(`${source('core')}\n({ api, dataTimeLabel, markSgoDown, markSgoUp, observedVersion, relogin, sgoDown });`, context);
   return { core, globals, storage, elements, calls, removed: () => removed,
     telegramUrl: () => telegramUrl,
     response(value, cachedOffline = false) { reply = value; offline = cachedOffline; } };
@@ -204,6 +204,27 @@ test('homework updates use the verified alternate during a primary outage', asyn
   assert.equal(calls[2].init.body, body);
   assert.equal(calls[2].init.credentials, 'omit');
   assert.equal(calls[2].init.headers['X-Netschool-Token'], 'test-token');
+});
+
+test('old installed icon obtains its cookie on the current origin', async () => {
+  const requests = [];
+  const { core } = setup({ hostname: 'sgoshka.ru', async fetch(url, init) {
+    requests.push({ url, init });
+    return { ok: true, url, headers: new Headers(), json: async () => ({ ok: true, data: { token: 'new-token' } }) };
+  } });
+  await core.api('/api/devices/own', { method: 'POST', body: '{}' });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, '/api/devices/own');
+  assert.notEqual(requests[0].init.credentials, 'omit');
+});
+
+test('a version observed during boot is retained before update.js is loaded', async () => {
+  const { core } = setup({ hostname: 'sgoshka.ru', version: 'old', async fetch(url) {
+    return { ok: true, url, headers: new Headers({ 'X-Netschool-Version': 'new' }),
+      json: async () => ({ ok: true, data: {} }) };
+  } });
+  await core.api('/api/account');
+  assert.equal(core.observedVersion(), 'new');
 });
 
 test('a write whose connection drops is not sent to the other host', async () => {

@@ -134,12 +134,12 @@ async function ownToken() {
       history.replaceState(null, '', location.pathname + location.search);
       return;
     }
-    if (localStorage.getItem(OWN_KEY) === token || sessionStorage.getItem(OWN_KEY)) return;
-    sessionStorage.setItem(OWN_KEY, '1');
+    if (localStorage.getItem(OWN_KEY) === token) return;
+    sessionStorage.removeItem(OWN_KEY);
     const { data } = await api('/api/devices/own', { method: 'POST', body: '{}' });
     // Общий токен старых ссылок не трогаем — запоминаем, чтобы не спрашивать снова.
-    localStorage.setItem(OWN_KEY, data.token || token);
     if (data.token) setToken(data.token);
+    localStorage.setItem(OWN_KEY, token);
   } catch { /* хранилище недоступно или нет сети — попробуем при следующем запуске */ }
 }
 
