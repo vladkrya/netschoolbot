@@ -3,7 +3,7 @@
 
 import { winterEmpty } from './winter-empty.js';
 import {
-  $, ABSENCES, absenceText, api, dataTimeLabel, avgClass, errorCard, esc, formatAverage, isAbsence, isoToday, dayMonth,
+  $, ABSENCES, absenceText, api, dataTimeLabel, avgClass, errorCard, esc, formatAverage, isAbsence, isMyschool, isoToday, dayMonth,
   markValue, observedTime, plural, shortDate, showFailure, showLoading, skeleton, state, syncFinished, syncStarted, weightedAverage, motionAtLeast, demo,
 } from './core.js';
 import { markBox, openMark } from './details.js';
@@ -1380,6 +1380,7 @@ function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks) 
   const gradedMarks = [...marks, ...allMarks].filter((mark) => !isAttendance(mark) && weightedAverage([mark]) != null);
   const detected = [...new Set(gradedMarks.map((mark) => parseWeight(mark.weight)).filter((weight) => weight != null))];
   const weightLabel = (weight) => {
+    if (isMyschool()) return formatWeight(weight);
     const types = [...new Set(gradedMarks.filter((mark) => Number(mark.weight) === weight).map((mark) => mark.type).filter(Boolean))];
     return types.length === 1 ? `${formatWeight(weight)} · ${types[0]}` : formatWeight(weight);
   };

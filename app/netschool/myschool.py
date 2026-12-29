@@ -26,7 +26,7 @@ import httpx
 from ..domain.models import School, Student, User
 from ..domain.periods import PERIOD_KEYS
 from .mapping import _mark_code
-from ..domain.records import Attachment, DiaryDay, HomeworkRecord, Lesson, MarkRecord
+from ..domain.records import ABSENCE_LABELS, Attachment, DiaryDay, HomeworkRecord, Lesson, MarkRecord
 from .errors import NetSchoolError, Reason
 
 MYSCHOOL_URL = "https://www.gosuslugi.ru/api/myschool"
@@ -170,6 +170,31 @@ def _int(value: Any, default: int = 1) -> int:
         return default
 
 
+def _absence(lesson: Any) -> str:
+    """Convert datamart attendance codes using their accompanying description."""
+    code = _mark_code(lesson.skip_type).upper()
+    if code in ABSENCE_LABELS:
+        return code
+    description = (lesson.skip_description or "").strip().lower()
+    if description.startswith(("присутств", "посетил", "явка")):
+        return ""
+    if "опозда" in description:
+        return "ОП"
+    if "освобожд" in description:
+        return "ОСВ"
+    if "болезн" in description or "болел" in description:
+        return "Б"
+    if "неуваж" in description or "без уваж" in description or "без причины" in description:
+        return "НП"
+    if "уваж" in description:
+        return "УП"
+    if code.isdecimal():
+        return "Н" if int(code) else ""
+    if description and any(word in description for word in ("пропуск", "отсутств", "неявка")):
+        return "Н"
+    return code
+
+
 def build_days(
     lessons: list[Any], marks: list[Any], homeworks: list[Any], *, owner: tuple[int, str] | None = None,
 ) -> list[DiaryDay]:
@@ -191,9 +216,13 @@ def build_days(
 
     mark_records: dict[dt.date, list[MarkRecord]] = defaultdict(list)
     seen: dict[tuple, int] = defaultdict(int)
-    for mark in sorted(marks, key=lambda m: (m.date or dt.date.min, m.id)):
-        if not mark.date or not mark.value:
+    seen_mark_ids: set[str] = set()
+    for mark in sorted(marks, key=lambda m: (m.date or dt.date.min, m.id, m.lesson_id not in numbers)):
+        value = str(mark.value).strip() if mark.value is not None else ""
+        if not mark.date or not value or (mark.id and mark.id in seen_mark_ids):
             continue
+        if mark.id:
+            seen_mark_ids.add(mark.id)
         kind = (mark.work_type or DEFAULT_WORK).strip()
         content = (mark.work_name or "").strip()
         key = (mark.date, mark.subject_name, kind, content)
@@ -204,7 +233,7 @@ def build_days(
             date=mark.date,
             assignment_type=kind,
             content=content,
-            mark=str(mark.value).strip(),
+            mark=value,
             weight=_int(mark.weight),
             comment=(mark.comment or "").strip(),
             lesson_number=numbers.get(mark.lesson_id or ""),
@@ -251,7 +280,7 @@ def build_days(
                 room=next((item.room.strip() for item in variants if item.room and item.room.strip()), ""),
                 teacher=next((item.teacher for item in variants if item.teacher), ""),
                 topic=next((item.theme.strip() for item in variants if item.theme and item.theme.strip()), ""),
-                absence=next((item.skip_type.strip() for item in variants if item.skip_type and item.skip_type.strip()), ""),
+                absence=next((code for item in variants if (code := _absence(item))), ""),
                 marks=tuple(
                     m for m in mark_records.get(date, ())
                     if m.subject == lesson.subject_name and m.lesson_number == number

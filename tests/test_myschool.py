@@ -90,6 +90,27 @@ def test_duplicate_lesson_slots_keep_records_from_all_ids():
     assert [item.text for item in physics.homework] == ["§13"]
 
 
+def test_duplicate_mark_ids_have_one_record_but_distinct_assignments_remain():
+    lessons, marks, homeworks = parsed()
+    duplicate = marks[0].model_copy(update={"lesson_id": None})
+    days = build_days(lessons, [duplicate, *marks, marks[1]], homeworks)
+    assert [mark.mark for mark in days[0].marks] == ["4", "5"]
+    assert days[0].marks[0].lesson_number == 2
+
+
+@pytest.mark.parametrize(("code", "description", "expected"), [
+    ("3", "Пропуск по болезни", "Б"),
+    ("1", "Без уважительной причины", "НП"),
+    ("3", "Уважительная причина", "УП"),
+    ("3", None, "Н"),
+    ("0", "Присутствовал", ""),
+])
+def test_myschool_numeric_attendance_uses_readable_code(code, description, expected):
+    lesson = ms.Lesson.model_validate({**LESSONS[0], "type_value": code,
+                                     "skipping_description": description})
+    assert build_days([lesson], [], [])[0].lessons[0].absence == expected
+
+
 def test_homework_text_is_flattened_and_due_date_is_day():
     tomorrow = build_days(*parsed())[1]
     assert [(h.text, h.due_date, h.comment) for h in tomorrow.homework] == [
