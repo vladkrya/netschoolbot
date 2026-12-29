@@ -1231,7 +1231,7 @@ function openSubject(subject, key, existingBody = null, data = state.totals) {
   const whatIfCard = body.querySelector('.whatif');
   const refreshWhatIf = bindWhatIf(whatIfCard, marks, `${subject.subject}|${key}`, subject.subject,
     { mode: savedCarry, previousMarks, previousAverage: subject.totals?.terms?.[previous?.key]?.average ?? weightedAverage(previousMarks) },
-    data.subjects.flatMap((item) => item.marks || []));
+    data.subjects.flatMap((item) => item.marks || []), data.myschool === true || isMyschool());
   bindThresholds(whatIfCard, subject.subject, () => {
     const strong = body.querySelector('[data-avg]');
     if (avg != null) strong.className = avgClass(avg, thresholdsFor(subject.subject));
@@ -1376,11 +1376,11 @@ function markKeys(marks) {
   });
 }
 
-function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks) {
+function bindWhatIf(card, marks, id, subjectName, carry = {}, allMarks = marks, myschool = false) {
   const gradedMarks = [...marks, ...allMarks].filter((mark) => !isAttendance(mark) && weightedAverage([mark]) != null);
   const detected = [...new Set(gradedMarks.map((mark) => parseWeight(mark.weight)).filter((weight) => weight != null))];
   const weightLabel = (weight) => {
-    if (isMyschool()) return formatWeight(weight);
+    if (myschool) return formatWeight(weight);
     const types = [...new Set(gradedMarks.filter((mark) => Number(mark.weight) === weight).map((mark) => mark.type).filter(Boolean))];
     return types.length === 1 ? `${formatWeight(weight)} · ${types[0]}` : formatWeight(weight);
   };

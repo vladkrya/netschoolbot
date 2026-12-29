@@ -189,7 +189,8 @@ def _absence(lesson: Any) -> str:
     if "уваж" in description:
         return "УП"
     if code.isdecimal():
-        return "Н" if int(code) else ""
+        # Коды витрины сверены с отметками того же ученика в СГО.
+        return {"0": "", "1": "УП", "3": "Б"}.get(code, "Н")
     if description and any(word in description for word in ("пропуск", "отсутств", "неявка")):
         return "Н"
     return code

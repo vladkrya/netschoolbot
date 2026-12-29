@@ -102,7 +102,9 @@ def test_duplicate_mark_ids_have_one_record_but_distinct_assignments_remain():
     ("3", "Пропуск по болезни", "Б"),
     ("1", "Без уважительной причины", "НП"),
     ("3", "Уважительная причина", "УП"),
-    ("3", None, "Н"),
+    ("3", None, "Б"),
+    ("1", None, "УП"),
+    ("2", None, "Н"),
     ("0", "Присутствовал", ""),
 ])
 def test_myschool_numeric_attendance_uses_readable_code(code, description, expected):

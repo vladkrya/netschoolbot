@@ -1867,11 +1867,14 @@ class TestMarksQuarters:
         data = (await response.json())["data"]
         assert data["has_totals"] is True
         assert data["mobile"] is False
+        assert data["myschool"] is True
         subjects = {item["subject"]: item for item in data["subjects"]}
         assert subjects["Физика"]["totals"] == {
             "terms": {"q1": {"mark": "5", "average": None}}, "year": "4", "final": "5",
         }
         assert subjects["История"]["totals"]["terms"]["h1"]["mark"] == "4"
+        cached = await client.get(f"{BASE}/api/marks", params={"token": token})
+        assert (await cached.json())["data"]["myschool"] is True
 
     async def test_marks_carry_quarter(self, client, app_context, token):
         app_context.diary.marks = [record(0, date=dt.date(2026, 11, 20))]
