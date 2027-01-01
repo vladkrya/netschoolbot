@@ -432,6 +432,7 @@ async def robots(request: web.Request) -> web.Response:
         f"Allow: {base}/status$",
         f"Allow: {base}/privacy$",
         f"Allow: {base}/status/data",
+        f"Allow: {base}/status/region/",
         f"Allow: {base}/static/",
         f"Allow: {base}/api/account/config$",
         "Disallow: /",
@@ -443,6 +444,10 @@ async def robots(request: web.Request) -> web.Response:
 
 async def sitemap(request: web.Request) -> web.Response:
     url = _site_url(request)
+    region_urls = "".join(
+        f"  <url><loc>{url}status/region/{status.region_slug(target.host)}</loc></url>\n"
+        for target in status.regional_targets(request)
+    )
     body = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -450,6 +455,7 @@ async def sitemap(request: web.Request) -> web.Response:
         f"  <url><loc>{url}demo</loc></url>\n"
         f"  <url><loc>{url}status</loc></url>\n"
         f"  <url><loc>{url}privacy</loc></url>\n"
+        f"{region_urls}"
         "</urlset>\n"
     )
     return web.Response(text=body, content_type="application/xml")

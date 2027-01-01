@@ -154,6 +154,7 @@
 {% endfor %}
 </head>
 <body>
+{% if not token and not demo %}<noscript><p>Сетевой город не работает? <a href="{{ base }}/status">Проверьте статус серверов СГО по регионам</a>.</p></noscript>{% endif %}
 <div class="app-lock boot-splash" id="bootSplash" role="status" aria-live="polite">
   <div><span class="boot-spinner" aria-hidden="true"></span><p>Запускаем СГОшку…</p></div>
 </div>

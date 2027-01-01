@@ -307,6 +307,35 @@ async def test_status_page_is_public(client):
     assert (await response.json()) == {"ok": True}
 
 
+async def test_regional_status_html_and_sitemap(client, app_context):
+    import json
+    import re
+
+    async def probe(target):
+        return Probe(True, 300)
+
+    service, _ = make_service(app_context.db, prober=probe)
+    app_context.status = service
+    await service.probe_all()
+    page = await client.get("/mini/status/region/tomsk")
+    assert page.status == 200
+    html = await page.text()
+    assert 'href="https://example.ru/mini/status/region/tomsk"' in html
+    assert 'data-region-host="sgo.tomedu.ru"' in html
+    assert "Томская область" in html and "Работает" in html
+    assert "Доступность за 24 ч: 100.0%" in html
+    assert html.count('class="snapshot-row"') == 1
+    schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html).group(1))
+    assert schema["@graph"][1]["@type"] == "Dataset"
+    assert (await client.get("/mini/status/region/unknown")).status == 404
+    sitemap = await (await client.get("/sitemap.xml")).text()
+    assert "<loc>https://example.ru/mini/status/region/tomsk</loc>" in sitemap
+    assert "/status/region/sgo.new.ru" in sitemap
+    assert "/status/region/chelyabinsk" not in sitemap
+    robots = await (await client.get("/robots.txt")).text()
+    assert "Allow: /mini/status/region/" in robots
+
+
 async def test_public_websocket_signals_checks_and_reports_and_cleans_up(client, app_context):
     service = app_context.status
     async with client.ws_connect("/mini/status/ws") as socket:

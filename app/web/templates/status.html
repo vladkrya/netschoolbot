@@ -3,33 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- Ищут страницу запросами «сетевой город не работает», «сбой СГО»:
-       эти слова — в заголовке, описании и тексте внизу страницы. -->
-  <title>Сетевой город не работает? Статус серверов и сбои сейчас</title>
-  <meta name="description" content="Не работает «Сетевой город» (СГО, NetSchool)? Не получается войти? Проверьте, сбой ли это сейчас: доступность серверов электронного дневника по регионам онлайн, история сбоев и жалобы пользователей. Неофициальный сервис.">
-  <meta name="keywords" content="сетевой город не работает, сбой сетевого города, СГО не работает, NetSchool не работает, нетскул, не могу войти в сетевой город, ошибка входа сетевой город, электронный дневник не работает">
+  <title>{{ title }}</title>
+  <meta name="description" content="{{ description }}">
   <link rel="canonical" href="{{ canonical }}">
-  <meta property="og:title" content="Сетевой город не работает? Статус серверов">
-  <meta property="og:description" content="Доступность серверов «Сетевого города» по регионам онлайн: сбои, обновления, жалобы">
+  <meta property="og:title" content="{{ title }}">
+  <meta property="og:description" content="{{ description }}">
   <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <script type="application/ld+json">{{ schema | tojson }}</script>
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="{{ base }}/static/icon-192.png">
   <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/status/status.css">
   <script type="module" src="{{ base }}/static/v{{ version }}/status/status.js"></script>
 </head>
-<body data-base="{{ base }}"{% if embed %} class="embed"{% endif %}>
+<body data-base="{{ base }}" data-region-host="{{ region_host }}"{% if embed %} class="embed"{% endif %}>
   <main class="page">
     <header class="top">
       <div>
-        <h1>Статус «Сетевого города»</h1>
-        <p class="muted">Проверяем веб и мобильное API отдельно. Результаты обновляются автоматически.</p>
+        <h1>{% if embed %}Статус «Сетевого города»{% else %}Сетевой город (СГО) не работает сегодня?{% if region %} — {{ region }}{% endif %}{% endif %}</h1>
+        <p class="muted">Статус «Сетевого города». Проверяем веб и мобильное API отдельно. Результаты обновляются автоматически.</p>
       </div>
       <button class="primary" type="button" data-report>Сообщить о сбое</button>
     </header>
 
     <section class="banner" id="banner" aria-live="polite">
       <span class="banner-icon" aria-hidden="true">…</span>
-      <div><strong id="banner-title">Загружаем…</strong><div class="muted" id="banner-sub"></div></div>
+      <div><strong id="banner-title">{% if down %}Недоступных серверов: {{ down }}{% elif issues %}Регионов с проблемами: {{ issues }}{% elif checked %}Проверенные серверы доступны{% else %}Проверяем серверы{% endif %}</strong><div class="muted" id="banner-sub">{% if checked %}Проверено серверов: {{ checked }}{% else %}Ожидаем результаты проверки.{% endif %}</div></div>
     </section>
 
     <div class="controls" role="toolbar" aria-label="Период и поиск">
@@ -56,7 +55,16 @@
         <span class="axis-row"><span id="strip-from">24 ч назад</span><span>сейчас</span></span>
         <span>доступн.</span><span></span>
       </div>
-      <div id="hosts" class="hosts"></div>
+      <div id="hosts" class="hosts">
+        {% for host in hosts %}
+        <div class="snapshot-row">
+          <a href="{{ base }}/status/region/{{ host.slug }}">{{ host.region }}</a>
+          <span>{{ host.label }}</span>
+          <span>Доступность за 24 ч: {{ '%.1f' | format(host.uptime_24h) ~ '%' if host.uptime_24h is not none else '—' }} · Жалоб: {{ host.reports_24h }}</span>
+          <small class="muted">{{ host.host }} · Проверка: {{ host.checked }} · Последний успешный ответ: {{ host.last_ok }}</small>
+        </div>
+        {% endfor %}
+      </div>
       <details class="status-help muted">
         <summary>Как считаем статус</summary>
         <p>Проценты и график — результаты проверок страницы входа без авторизации. Мобильное API проверяем отдельно по адресу из каталога ИРТех. 401 без токена считается ответом API, 403 — отказом в доступе. Успешный ответ не гарантирует загрузку дневника. В карточках также учитываются обезличенные итоги фоновых проверок дневников за 30 минут, без ошибок входа. Начало сбоя — первая неудача в текущей серии; разрыв между проверками не означает восстановление.</p>
@@ -82,11 +90,25 @@
     <section class="card about">
       <h2>Почему не работает «Сетевой город»</h2>
       <p>«Сетевой город. Образование» (СГО, NetSchool, «Нетскул») — электронный дневник, который в каждом регионе работает на своём сервере. Поэтому сбой обычно касается не всех сразу, а одного региона: в таблице выше видно, отвечает ли сервер вашего региона прямо сейчас и сколько людей пожаловались.</p>
-      <p>Если сервер вашего региона зелёный, а войти не получается или дневник не открывается, — попробуйте выйти и войти заново или открыть сайт в другом браузере. Если сервер красный, это сбой на стороне «Сетевого города»: остаётся подождать, обычно его чинят за несколько часов. Не видите своей проблемы — нажмите «Сообщить о сбое», это поможет другим.</p>
+      <h3>Не получается войти в СГО или через Госуслуги?</h3>
+      <p>Проверьте статус сервера вашего региона, затем откройте страницу входа в другом браузере или сети. Если ошибка касается учётной записи или привязки Госуслуг, обратитесь в школу.</p>
+      <h3>Не загружаются оценки, расписание или домашние задания?</h3>
+      <p>Обновите дневник и проверьте выбранную учебную неделю. Если страницы входа доступны, а дневник выдаёт ошибку, сообщите о сбое: мониторинг учитывает такие проблемы отдельно.</p>
+      <h3>Ошибка 503 или сайт не открывается</h3>
+      <p>HTTP 503 означает временную недоступность сервиса. Если проверка подтверждает сбой, попробуйте зайти позже. При недоступности только с наших серверов проверьте сайт самостоятельно через другую сеть.</p>
+      <h3>Как узнать, когда Сетевой город заработает?</h3>
+      <p>Откройте <a href="{{ base }}/">СГОшку</a> и подключите школьный дневник. При проблемах с сервером приложение предлагает подписаться на уведомление о восстановлении.</p>
       <p>Страницу ведёт СГОшка — неофициальное приложение для «Сетевого города» в Telegram и браузере, независимый проект, не связанный с ИРТех, разработчиком дневника: оценки, домашние задания и расписание без входа на сайт, и уведомления о новых оценках.</p>
     </section>
 
-    <footer class="muted">Обновлено <span id="updated">—</span> · СГОшка v{{ app_version }} · <a href="{{ base }}/api/v1/docs#status-api">API статуса</a> · <a href="{{ base }}/privacy">Политика конфиденциальности</a></footer>
+    {% if not embed %}
+    <nav class="card region-directory" aria-label="Статус СГО по регионам">
+      <h2>Сетевой город по регионам</h2>
+      {% if region %}<p><a href="{{ base }}/status">Все регионы и общая статистика сбоев</a></p>{% endif %}
+      <ul>{% for slug, name in regions %}<li><a href="{{ base }}/status/region/{{ slug }}">{{ name }}</a></li>{% endfor %}</ul>
+    </nav>
+    {% endif %}
+    <footer class="muted">Обновлено <span id="updated">{{ updated }}</span> · СГОшка v{{ app_version }} · <a href="{{ base }}/api/v1/docs#status-api">API статуса</a> · <a href="{{ base }}/privacy">Политика конфиденциальности</a></footer>
   </main>
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>

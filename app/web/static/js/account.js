@@ -79,7 +79,7 @@ function heroHtml() {
       <p class="ld-note">Неофициальное приложение. Не связано с «Сетевым городом», «Моей школой», Госуслугами, ИРТехом, школами и органами образования.</p>
       <div class="ld-actions">
         <button class="btn ld-demo" type="button" data-landing-route="demo">▶ Демо-режим</button>
-        <button class="btn outline ld-status" type="button" data-landing-route="status"><i class="ld-status-dot" aria-hidden="true"></i>Статус серверов</button>
+        <a class="btn outline ld-status" href="${base}/status" data-landing-route="status"><i class="ld-status-dot" aria-hidden="true"></i>Статус серверов</a>
       </div>
       <span class="ld-helper" aria-hidden="true" hidden>
         <i class="ld-helper-leg"></i><i class="ld-helper-leg"></i>

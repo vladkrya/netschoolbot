@@ -249,3 +249,8 @@ footer { font-size: 12px; text-align: center; margin-top: 8px; }
 .route-help { font-size: 13px; margin: 0 0 12px; }
 
 .region-url { display: block; width: fit-content; margin: -4px 20px 10px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+.snapshot-row { display: grid; gap: 4px; padding: 10px 6px; border-top: 1px solid var(--border); }
+.snapshot-row a { font-weight: 600; }
+.region-directory ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; padding-left: 20px; }
+.about h3 { margin: 18px 0 6px; font-size: 15px; }

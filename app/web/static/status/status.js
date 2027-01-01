@@ -3,6 +3,7 @@ import { watchStatus } from './live.js';
 import { availability } from './availability.js';
 
 const base = document.body.dataset.base || '';
+const regionHost = document.body.dataset.regionHost || '';
 const $ = (selector) => document.querySelector(selector);
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -515,11 +516,27 @@ async function load() {
     if (!response.ok) throw new Error(response.status);
     const result = await response.json();
     if (requestedRange !== range) { loadAgain = true; return; }
+    if (regionHost) {
+      result.hosts = result.hosts.filter((host) => host.host === regionHost);
+      for (const key of ['incidents', 'versions', 'reports']) {
+        result[key] = result[key].filter((item) => item.host === regionHost);
+      }
+      const host = result.hosts[0];
+      if (host) {
+        result.overview = {
+          down: host.bars.map((share) => Number(share != null && share < 0.5)),
+          checked: host.bars.map((share) => Number(share != null)),
+          reports: host.report_bars,
+        };
+      } else {
+        result.overview = Object.fromEntries(Object.entries(result.overview).map(([key, values]) => [key, values.map(() => 0)]));
+      }
+    }
     data = result;
     clockOffset = result.generated_at - Date.now() / 1000;
     render();
   } catch (error) {
-    if (!data) {
+    if (!data && !$('#hosts').children.length) {
       $('#banner-title').textContent = 'Не удалось загрузить статус';
       $('#banner-sub').textContent = 'Обновите страницу через минуту.';
     }

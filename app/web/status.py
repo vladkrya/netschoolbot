@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+from datetime import datetime, timezone
 
 import aiohttp_jinja2
 from aiohttp import web
@@ -15,6 +17,59 @@ from .. import __version__
 from .api import CONTEXT
 
 routes = web.RouteTableDef()
+logger = logging.getLogger(__name__)
+
+REGION_SLUGS = {
+    "netschool.edu22.info": "altai-krai", "region.obramur.ru": "amur",
+    "sgo.volganet.ru": "volgograd", "region.zabedu.ru": "zabaikalie",
+    "edu.admoblkaluga.ru": "kaluga", "school.sgo41.ru": "kamchatka",
+    "netschool.eduportal44.ru": "kostroma", "sgo.rso23.ru": "krasnodar",
+    "e-school.obr.lenreg.ru": "leningrad", "sgo.prim-edu.ru": "primorye",
+    "sgo.altaiobr04.ru": "altai", "deti.obr03.ru": "buryatia",
+    "sgo.edu-ri.ru": "ingushetia", "giseo.rkomi.ru": "komi",
+    "sgo.mari-el.gov.ru": "mari-el", "sgo.e-mordovia.ru": "mordovia",
+    "sgo.e-yakutia.ru": "yakutia", "e-school.ryazan.gov.ru": "ryazan",
+    "asurso.ru": "samara", "netcity.admsakhalin.ru": "sakhalin",
+    "sgo.tvobr.ru": "tver", "sgo.tomedu.ru": "tomsk",
+    "sgo.cit73.ru": "ulyanovsk", "sgo.edu-74.ru": "chelyabinsk",
+    "journal.nschg.ru": "chernogolovka", "net-school.cap.ru": "chuvashia",
+    "sgo.yanao.ru": "yanao",
+}
+
+
+def region_slug(host: str) -> str:
+    return REGION_SLUGS.get(host, host)
+
+
+def regional_targets(request: web.Request):
+    return [target for target in _service(request).targets() if target.region]
+
+
+def region_status(host: dict, now: float) -> str:
+    """Те же условия доступности, что в status/availability.js."""
+    check = host.get("latest_check")
+    at = (check or {}).get("checked_at") or host.get("checked_at")
+    mobile = check.get("mobile") if check else host.get("mobile")
+    if host["state"] == "blocked" and mobile is not True:
+        return "Недоступен с наших серверов"
+    if not at or now - at > 180:
+        return "Проверяем"
+    web_ok = check.get("ok") if check else (
+        True if host.get("web_state") in ("up", "slow") else False if host.get("error") else None
+    )
+    if web_ok is False and (mobile is False or not host.get("in_app")):
+        return "Сервер недоступен"
+    if host.get("diary_issues"):
+        return "Проблемы с дневниками"
+    if web_ok is True:
+        return "Веб работает" if host.get("in_app") and mobile is False else "Работает"
+    if mobile is True:
+        return "Мобильное API работает"
+    return "Проверяем"
+
+
+def time_label(timestamp: float | None) -> str:
+    return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%d.%m.%Y %H:%M UTC") if timestamp else "—"
 
 
 def _service(request: web.Request):
@@ -25,18 +80,56 @@ def _service(request: web.Request):
 async def status_page(request: web.Request) -> web.Response:
     from .server import STATIC_VERSION, _base, _site_url
 
-    # embed=1 — экран «Статус серверов» в приложении: без заголовка (он у
-    # экрана свой) и в теме приложения.
+    slug = request.match_info.get("slug")
+    targets = regional_targets(request)
+    target = next((t for t in targets if region_slug(t.host) == slug), None)
+    if slug and target is None:
+        raise web.HTTPNotFound()
+    canonical = f"{_site_url(request)}status" + (f"/region/{slug}" if slug else "")
+    region = target.region if target else ""
+    title = f"Сетевой город не работает? {'Сбои сегодня — ' + region if region else 'СГО: сбои и статус сегодня'}"
+    description = (f"Сетевой город (СГО) — {region}. " if region else "Не работает Сетевой город (СГО, NetSchool) сегодня? ") + (
+        "Проверьте доступность серверов электронного дневника, историю сбоев, ошибки входа и жалобы пользователей. Неофициальный сервис."
+    )
+    snapshot = None
+    try:
+        snapshot = await asyncio.wait_for(_service(request).summary(), timeout=5)
+    except Exception:
+        logger.exception("Не удалось собрать HTML-сводку статуса")
+    hosts = []
+    if snapshot:
+        for host in snapshot["hosts"]:
+            if target and host["host"] != target.host:
+                continue
+            hosts.append({**host, "label": region_status(host, snapshot["generated_at"]),
+                          "slug": region_slug(host["host"]), "checked": time_label(host.get("checked_at")),
+                          "last_ok": time_label(host.get("last_ok_at"))})
+    down = sum(h["label"] == "Сервер недоступен" for h in hosts)
+    issues = sum(h["label"] == "Проблемы с дневниками" for h in hosts)
+    checked = sum(h["label"] not in ("Проверяем", "Недоступен с наших серверов") for h in hosts)
+    schema = {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebPage", "name": title, "url": canonical, "description": description, "inLanguage": "ru"},
+        {"@type": "Dataset", "name": "Мониторинг доступности Сетевого города" + (f" — {region}" if region else ""),
+         "description": description, "url": canonical, "inLanguage": "ru",
+         "creator": {"@type": "Organization", "name": "СГОшка", "url": _site_url(request)},
+         "variableMeasured": ["Доступность серверов", "Жалобы пользователей", "История сбоев"]},
+    ]}
     theme = request.query.get("theme", "")
     response = aiohttp_jinja2.render_template(
         "status.html", request,
         {"base": _base(request), "version": STATIC_VERSION, "app_version": __version__,
-         "embed": request.query.get("embed") == "1",
-         "theme": theme if theme in ("light", "dark") else "",
-         "canonical": f"{_site_url(request)}status"},
+         "embed": request.query.get("embed") == "1", "theme": theme if theme in ("light", "dark") else "",
+         "canonical": canonical, "title": title, "description": description, "schema": schema,
+         "region": region, "region_host": target.host if target else "", "hosts": hosts,
+         "regions": [(region_slug(t.host), t.region) for t in targets],
+         "updated": time_label(snapshot["generated_at"]) if snapshot else "—",
+         "down": down, "issues": issues, "checked": checked},
     )
     response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+routes.get("/status/region/{slug}")(status_page)
 
 
 @routes.get("/status/")
