@@ -113,6 +113,16 @@
 
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 
+  <dialog id="login-methods-dialog" aria-labelledby="login-methods-title">
+    <h2 id="login-methods-title">Доступные способы входа</h2>
+    <p id="login-methods-region" class="muted"></p>
+    <ul id="login-methods-list" class="login-methods-list"></ul>
+    <p class="muted">Способы входа определены по данным сервера «Сетевого города» этого региона.</p>
+    <form method="dialog" class="actions">
+      <button type="submit" class="primary">Понятно</button>
+    </form>
+  </dialog>
+
   <dialog id="report-dialog">
     <form id="report-form" method="dialog">
       <h2>Сообщить о сбое</h2>

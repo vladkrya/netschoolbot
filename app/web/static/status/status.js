@@ -275,10 +275,35 @@ const ROUTE_OUTAGE_HOSTS = new Set([
 const routeOutage = (host) => ROUTE_OUTAGE_HOSTS.has(host.host) && availability(host, serverNow()).state === 'down';
 
 const observedVersions = (host) => host.observed_versions?.length ? host.observed_versions : (host.version ? [host.version] : []);
-const loginMethodText = (host) => ({
-  password: 'Логин и пароль', esia: 'Госуслуги', both: 'Госуслуги и логин и пароль',
-  none: 'Нет доступных способов входа',
-}[host.login_method] || 'Нет данных');
+const LOGIN_METHODS = {
+  esia: { label: 'Госуслуги', description: 'Вход через учётную запись Госуслуг (ЕСИА).' },
+  password: { label: 'Логин и пароль', description: 'Вход с логином и паролем, которые выдала школа.' },
+};
+
+function loginMethodsFor(host) {
+  if (host.login_method === 'both') return ['esia', 'password'];
+  return ['esia', 'password'].includes(host.login_method) ? [host.login_method] : [];
+}
+
+function openLoginMethods(host) {
+  const dialog = $('#login-methods-dialog');
+  $('#login-methods-region').textContent = name(host);
+  $('#login-methods-list').replaceChildren(...loginMethodsFor(host).map((method) =>
+    el('li', {}, el('b', {}, LOGIN_METHODS[method].label), el('p', {}, LOGIN_METHODS[method].description))));
+  dialog.showModal();
+}
+
+function loginBadges(host) {
+  const methods = loginMethodsFor(host);
+  if (!methods.length) return host.login_method === 'none' ? 'Нет доступных способов входа' : 'Нет данных';
+  const badges = methods.map((method, index) => el('button', {
+    class: `login-badge ${method}`, type: 'button', 'aria-haspopup': 'dialog',
+    'aria-label': `${LOGIN_METHODS[method].label} — доступные способы входа, ${name(host)}`,
+    onclick: () => openLoginMethods(host),
+  }, index === 1 ? 'логин и пароль' : LOGIN_METHODS[method].label));
+  return el('span', { class: 'login-methods' }, badges[0],
+    badges[1] ? [el('span', { class: 'login-plus', 'aria-hidden': 'true' }, '+'), badges[1]] : '');
+}
 
 function hostDetails(host) {
   const incidents = data.incidents.filter((i) => i.host === host.host).slice(0, 5);
@@ -306,7 +331,7 @@ function hostDetails(host) {
       el('dt', {}, observedVersions(host).length > 1 ? 'Версии' : 'Версия'),
       el('dd', {}, observedVersions(host).length ? [el('code', {}, observedVersions(host).join(', ')),
         observedVersions(host).length === 1 && observedVersions(host)[0] === host.version && host.version_changed_at ? ` · с ${when(host.version_changed_at)}` : ''] : 'неизвестна'),
-      el('dt', {}, 'Способы входа'), el('dd', {}, loginMethodText(host)),
+      el('dt', {}, 'Способы входа'), el('dd', {}, loginBadges(host)),
       el('dt', {}, 'Мобильное API'), el('dd', {}, mobileText(host)),
       el('dt', {}, 'Отклик'), el('dd', {}, host.avg_latency_ms == null ? '—' : `${(host.avg_latency_ms / 1000).toFixed(1)} с в среднем за сутки`),
       el('dt', {}, 'Проверка'), el('dd', {}, lastCheck),
@@ -385,8 +410,7 @@ function hostRow(host) {
     el('button', { class: 'host-row', type: 'button', 'aria-expanded': String(isOpen), onclick: toggle },
       el('span', { class: 'host-name' },
         el('span', { class: 'region' }, el('i', { class: `dot ${state.tone}`, 'aria-hidden': 'true' }), name(host)),
-        el('span', { class: 'addr' }, sub.join(' · ')),
-        host.login_method ? el('span', { class: 'addr', title: loginMethodText(host) }, loginMethodText(host)) : ''),
+        el('span', { class: 'addr' }, sub.join(' · '))),
       el('span', { class: 'state-label' }, state.label),
       strip,
       el('span', { class: 'nums' },
@@ -399,6 +423,7 @@ function hostRow(host) {
           : ''),
       el('span', { class: 'chevron', 'aria-hidden': 'true' }, isOpen ? '▴' : '▾'),
     ),
+    host.login_method ? el('div', { class: 'host-login-methods' }, loginBadges(host)) : '',
     el('a', { class: 'region-url', href: host.url, target: '_blank', rel: 'noopener' }, host.url.replace(/^https?:\/\//, '')),
     isOpen ? hostDetails(host) : '',
   );
