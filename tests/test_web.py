@@ -737,7 +737,8 @@ class TestData:
         assert data["quarters"][0]["short"] == "1/3"
 
     async def test_marks_use_school_terms_when_known(self, client, app_context, token):
-        year = 2026 if dt.date.today().month >= 9 else 2025
+        today = dt.date.today()
+        year = today.year if today.month >= 9 else today.year - 1
         app_context.diary.terms = [
             {"name": f"{n} полугодие", "startDate": start, "endDate": end}
             for n, start, end in (
