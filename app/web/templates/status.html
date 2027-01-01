@@ -16,20 +16,43 @@
   <link rel="stylesheet" href="{{ base }}/static/v{{ version }}/status/status.css">
   <script type="module" src="{{ base }}/static/v{{ version }}/status/status.js"></script>
 </head>
-<body data-base="{{ base }}" data-region-host="{{ region_host }}"{% if embed %} class="embed"{% endif %}>
+<body data-base="{{ base }}" data-region-host="{{ region_host }}" {% if region %}class="regional{% if embed %} embed{% endif %}"{% elif embed %}class="embed"{% endif %}>
   <main class="page">
+    {% if region %}
+    <nav class="region-back" aria-label="Навигация"><a href="{{ base }}/status">← Все регионы</a></nav>
+    <header class="region-hero">
+      <div class="region-heading">
+        <p class="muted region-eyebrow">Сетевой город. Образование</p>
+        <h1>{{ region }}</h1>
+        <p class="muted">Работает ли электронный дневник СГО сегодня?</p>
+        <a class="region-source" href="{{ region_url }}" target="_blank" rel="noopener">{{ region_host }} ↗</a>
+      </div>
+      {% set label = region_snapshot.get('label', 'Проверяем') %}
+      {% set tone = 'critical' if label == 'Сервер недоступен' else 'warning' if label == 'Проблемы с дневниками' else 'good' if label in ('Работает', 'Веб работает', 'Мобильное API работает') else 'none' %}
+      <section class="banner region-banner {{ tone }}" id="banner" aria-live="polite">
+        <span class="banner-icon" aria-hidden="true">{{ '✓' if tone == 'good' else '!' if tone in ('critical', 'warning') else '…' }}</span>
+        <div><strong id="banner-title">{{ label }}</strong><div class="muted" id="banner-sub">Последняя проверка: {{ region_snapshot.get('checked', '—') }}</div></div>
+      </section>
+      <div class="region-metrics">
+        <div><span class="muted">Доступность за 24 ч</span><strong id="region-uptime">{{ '%.1f' | format(region_snapshot.uptime_24h) ~ '%' if region_snapshot.get('uptime_24h') is not none else '—' }}</strong></div>
+        <div><span class="muted">Жалоб за 24 ч</span><strong id="region-reports">{{ region_snapshot.get('reports_24h', '—') }}</strong></div>
+        <div><span class="muted">Отклик за 24 ч</span><strong id="region-latency">{{ ('%.1f' | format(region_snapshot.avg_latency_ms / 1000)) ~ ' с' if region_snapshot.get('avg_latency_ms') is not none else '—' }}</strong></div>
+      </div>
+      <div class="region-actions"><button class="primary" type="button" data-report>Сообщить о сбое</button><a href="{{ base }}/" class="region-secondary">Уведомления о восстановлении в СГОшке ↗</a></div>
+    </header>
+    {% else %}
     <header class="top">
       <div>
-        <h1>{% if embed %}Статус «Сетевого города»{% else %}Сетевой город (СГО) не работает сегодня?{% if region %} — {{ region }}{% endif %}{% endif %}</h1>
+        <h1>{% if embed %}Статус «Сетевого города»{% else %}Сетевой город (СГО) не работает сегодня?{% endif %}</h1>
         <p class="muted">Статус «Сетевого города». Проверяем веб и мобильное API отдельно. Результаты обновляются автоматически.</p>
       </div>
       <button class="primary" type="button" data-report>Сообщить о сбое</button>
     </header>
-
     <section class="banner" id="banner" aria-live="polite">
       <span class="banner-icon" aria-hidden="true">…</span>
       <div><strong id="banner-title">{% if down %}Недоступных серверов: {{ down }}{% elif issues %}Регионов с проблемами: {{ issues }}{% elif checked %}Проверенные серверы доступны{% else %}Проверяем серверы{% endif %}</strong><div class="muted" id="banner-sub">{% if checked %}Проверено серверов: {{ checked }}{% else %}Ожидаем результаты проверки.{% endif %}</div></div>
     </section>
+    {% endif %}
 
     <div class="controls" role="toolbar" aria-label="Период и поиск">
       <div class="segmented" id="range">
@@ -37,7 +60,7 @@
         <button type="button" data-range="7d" aria-pressed="false">7 дней</button>
         <button type="button" data-range="30d" aria-pressed="false">30 дней</button>
       </div>
-      <input type="search" id="search" placeholder="Регион" aria-label="Поиск региона">
+      {% if not region %}<input type="search" id="search" placeholder="Регион" aria-label="Поиск региона">{% endif %}
       <button type="button" id="refresh-status">Обновить</button>
       <span class="muted" id="live-status" role="status">Подключаемся…</span>
     </div>
@@ -48,17 +71,17 @@
     </section>
 
     <section class="card">
-      <h2>Доступность по регионам</h2>
+      <h2>{{ "История доступности и сведения о сервере" if region else "Доступность по регионам" }}</h2>
       <p class="muted route-help">Проценты — доля удачных проверок веб-API. Полоска желтеет и когда у людей не грузятся дневники, даже если сайт при этом отвечает.</p>
-      <div class="hosts-head" aria-hidden="true">
+      {% if not region %}<div class="hosts-head" aria-hidden="true">
         <span>Регион</span><span></span>
         <span class="axis-row"><span id="strip-from">24 ч назад</span><span>сейчас</span></span>
         <span>доступн.</span><span></span>
-      </div>
+      </div>{% endif %}
       <div id="hosts" class="hosts">
         {% for host in hosts %}
         <div class="snapshot-row">
-          <a href="{{ base }}/status/region/{{ host.slug }}">{{ host.region }}</a>
+          {% if region %}<strong>{{ host.region }}</strong>{% else %}<a href="{{ base }}/status/region/{{ host.slug }}">{{ host.region }}</a>{% endif %}
           <span>{{ host.label }}</span>
           <span>Доступность за 24 ч: {{ '%.1f' | format(host.uptime_24h) ~ '%' if host.uptime_24h is not none else '—' }} · Жалоб: {{ host.reports_24h }}</span>
           <small class="muted">{{ host.host }} · Проверка: {{ host.checked }} · Последний успешный ответ: {{ host.last_ok }}</small>
@@ -78,18 +101,36 @@
       </div>
     </section>
 
+    {% if region %}
+    <section class="card region-feedback" aria-labelledby="feedback-title">
+      <div class="card-head"><h2 id="feedback-title">Что сейчас не работает у пользователей</h2><span class="muted">За последние 24 часа</span></div>
+      <p class="muted">Выберите свою проблему. Жалоба учитывается в статистике региона. Подробности можно передать администратору в форме.</p>
+      <div id="region-kinds" class="region-kinds">
+        {% for kind, name in report_kinds.items() %}
+        <button type="button" data-report-kind="{{ kind }}"><span>{{ name }}</span><strong>{{ region_snapshot.get('reports_by_kind_24h', {}).get(kind, 0) if region_snapshot else '—' }}</strong></button>
+        {% endfor %}
+      </div>
+      <h3>Последние сигналы</h3>
+      <div class="list" id="region-signals">
+        {% for report in region_snapshot.get('recent_reports_24h', []) %}
+        <div class="item"><i class="dot accent" aria-hidden="true"></i><div>{{ report_kinds.get(report.kind, 'Другое') }}</div></div>
+        {% else %}<div class="empty">{{ 'За последние сутки жалоб пока нет' if region_snapshot else 'Данные пока недоступны' }}</div>{% endfor %}
+      </div>
+    </section>
+    {% endif %}
     <section class="card">
+      <h2>{{ "История событий" if region else "События" }}</h2>
       <div class="segmented small" id="feed-tabs" role="tablist">
         <button type="button" data-tab="incidents" aria-pressed="true">Сбои</button>
         <button type="button" data-tab="versions" aria-pressed="false">Обновления</button>
-        <button type="button" data-tab="reports" aria-pressed="false">Жалобы</button>
+        {% if not region %}<button type="button" data-tab="reports" aria-pressed="false">Жалобы</button>{% endif %}
       </div>
       <div id="feed" class="list"></div>
     </section>
 
     <section class="card about">
-      <h2>Почему не работает «Сетевой город»</h2>
-      <p>«Сетевой город. Образование» (СГО, NetSchool, «Нетскул») — электронный дневник, который в каждом регионе работает на своём сервере. Поэтому сбой обычно касается не всех сразу, а одного региона: в таблице выше видно, отвечает ли сервер вашего региона прямо сейчас и сколько людей пожаловались.</p>
+      <h2>Почему не работает «Сетевой город»{% if region %} — {{ region }}{% endif %}</h2>
+      <p>«Сетевой город. Образование» (СГО, NetSchool, «Нетскул») — электронный дневник, который в каждом регионе работает на своём сервере. Поэтому сбой обычно касается не всех сразу, а одного региона: выше видно, отвечает ли сервер вашего региона прямо сейчас и сколько людей пожаловались.</p>
       <h3>Не получается войти в СГО или через Госуслуги?</h3>
       <p>Проверьте статус сервера вашего региона, затем откройте страницу входа в другом браузере или сети. Если ошибка касается учётной записи или привязки Госуслуг, обратитесь в школу.</p>
       <h3>Не загружаются оценки, расписание или домашние задания?</h3>
@@ -105,7 +146,7 @@
     <nav class="card region-directory" aria-label="Статус СГО по регионам">
       <h2>Сетевой город по регионам</h2>
       {% if region %}<p><a href="{{ base }}/status">Все регионы и общая статистика сбоев</a></p>{% endif %}
-      <ul>{% for slug, name in regions %}<li><a href="{{ base }}/status/region/{{ slug }}">{{ name }}</a></li>{% endfor %}</ul>
+      <ul>{% for slug, name, host in regions %}<li><a data-status-host="{{ host }}" href="{{ base }}/status/region/{{ slug }}"{% if host == region_host %} aria-current="page"{% endif %}>{{ name }}</a></li>{% endfor %}</ul>
     </nav>
     {% endif %}
     <footer class="muted">Обновлено <span id="updated">{{ updated }}</span> · СГОшка v{{ app_version }} · <a href="{{ base }}/api/v1/docs#status-api">API статуса</a> · <a href="{{ base }}/privacy">Политика конфиденциальности</a></footer>
@@ -133,7 +174,7 @@
         <legend>Что случилось</legend>
         <div id="report-kinds" class="kinds"></div>
       </fieldset>
-      <label><span>Подробности <span class="muted">(необязательно)</span></span>
+      <label><span>Подробности для администратора <span class="muted">(необязательно)</span></span>
         <textarea name="comment" maxlength="500" rows="3" placeholder="Например: после входа пустой дневник"></textarea>
       </label>
       <label class="trap" aria-hidden="true">Сайт <input name="website" tabindex="-1" autocomplete="off"></label>

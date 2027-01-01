@@ -14,6 +14,7 @@ import aiohttp_jinja2
 from aiohttp import web
 
 from .. import __version__
+from ..status.service import REPORT_KINDS
 from .api import CONTEXT
 
 routes = web.RouteTableDef()
@@ -121,7 +122,9 @@ async def status_page(request: web.Request) -> web.Response:
          "embed": request.query.get("embed") == "1", "theme": theme if theme in ("light", "dark") else "",
          "canonical": canonical, "title": title, "description": description, "schema": schema,
          "region": region, "region_host": target.host if target else "", "hosts": hosts,
-         "regions": [(region_slug(t.host), t.region) for t in targets],
+         "region_url": target.url if target else "", "region_snapshot": hosts[0] if target and hosts else {},
+         "report_kinds": REPORT_KINDS,
+         "regions": [(region_slug(t.host), t.region, t.host) for t in targets],
          "updated": time_label(snapshot["generated_at"]) if snapshot else "—",
          "down": down, "issues": issues, "checked": checked},
     )

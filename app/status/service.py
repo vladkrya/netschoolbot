@@ -690,11 +690,19 @@ class StatusService:
         report_bars: dict[str, list[int]] = {t.host: [0] * count for t in targets}
         reports_total = [0] * count
         reports_day: dict[str, int] = {}
+        reports_by_kind: dict[str, dict[str, int]] = {}
+        recent_reports: dict[str, list[dict]] = {}
         for report in reports:
             if report["host"] not in report_bars:
                 continue
+            host = report["host"]
             if report["created_at"] >= now - 86400:
-                reports_day[report["host"]] = reports_day.get(report["host"], 0) + 1
+                reports_day[host] = reports_day.get(host, 0) + 1
+                kinds = reports_by_kind.setdefault(host, {})
+                kinds[report["kind"]] = kinds.get(report["kind"], 0) + 1
+                latest = recent_reports.setdefault(host, [])
+                if len(latest) < 10:
+                    latest.append({"kind": report["kind"], "created_at": report["created_at"]})
             index = int((report["created_at"] - since) // size)
             if 0 <= index < count and report["host"] in report_bars:
                 report_bars[report["host"]][index] += 1
@@ -744,6 +752,8 @@ class StatusService:
                 "uptime_24h": None if blocked else _share(day.get(target.host)),
                 "avg_latency_ms": _latency(day.get(target.host)),
                 "reports_24h": reports_day.get(target.host, 0),
+                "reports_by_kind_24h": reports_by_kind.get(target.host, {}),
+                "recent_reports_24h": recent_reports.get(target.host, []),
                 "bars": bars[target.host],
                 "report_bars": report_bars[target.host],
                 "diary_bars": diary_bars[target.host],

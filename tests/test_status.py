@@ -317,6 +317,8 @@ async def test_regional_status_html_and_sitemap(client, app_context):
     service, _ = make_service(app_context.db, prober=probe)
     app_context.status = service
     await service.probe_all()
+    assert await service.report(DOWN, "login", "private details 123", "1.1.1.1") is None
+    assert await service.report(MORDOVIA, "slow", "other region", "1.1.1.1") is None
     page = await client.get("/mini/status/region/tomsk")
     assert page.status == 200
     html = await page.text()
@@ -325,6 +327,16 @@ async def test_regional_status_html_and_sitemap(client, app_context):
     assert "Томская область" in html and "Работает" in html
     assert "Доступность за 24 ч: 100.0%" in html
     assert html.count('class="snapshot-row"') == 1
+    assert 'class="region-hero"' in html and 'id="region-kinds"' in html
+    assert 'id="region-reports">1<' in html
+    assert 'data-report-kind="login"' in html
+    assert "private details 123" not in html and "other region" not in html
+    for period in ("24h", "30d"):
+        data = await (await client.get(f"/mini/status/data?range={period}")).json()
+        regional = next(host for host in data["hosts"] if host["host"] == DOWN)
+        assert regional["reports_by_kind_24h"] == {"login": 1}
+        assert [item["kind"] for item in regional["recent_reports_24h"]] == ["login"]
+        assert all(set(item) == {"kind", "created_at"} for item in regional["recent_reports_24h"])
     schema = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html).group(1))
     assert schema["@graph"][1]["@type"] == "Dataset"
     assert (await client.get("/mini/status/region/unknown")).status == 404

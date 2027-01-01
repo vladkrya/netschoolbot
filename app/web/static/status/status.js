@@ -5,6 +5,7 @@ import { availability } from './availability.js';
 const base = document.body.dataset.base || '';
 const regionHost = document.body.dataset.regionHost || '';
 const $ = (selector) => document.querySelector(selector);
+const regionLinks = new Map([...document.querySelectorAll('[data-status-host]')].map((link) => [link.dataset.statusHost, link.href]));
 const SVG = 'http://www.w3.org/2000/svg';
 
 const ERRORS = {
@@ -244,9 +245,9 @@ function barChart(container, title, values, color, describe) {
 function renderCharts() {
   const css = getComputedStyle(document.documentElement);
   const { down, checked, reports } = data.overview;
-  barChart($('#chart-down'), 'Недоступных серверов', down, css.getPropertyValue('--critical').trim(), (i, v) => {
+  barChart($('#chart-down'), regionHost ? 'Периоды недоступности веб-сервера' : 'Недоступных серверов', down, css.getPropertyValue('--critical').trim(), (i, v) => {
     const hosts = data.hosts.filter((h) => h.bars[i] != null && h.bars[i] < 0.5).map(name);
-    return `<div class="row">Недоступно<span class="num">${v} из ${checked[i]}</span></div>`
+    return (regionHost ? `<div class="row">${!checked[i] ? 'Нет проверок' : v ? 'Сервер не отвечал' : 'Сервер отвечал'}</div>` : `<div class="row">Недоступно<span class="num">${v} из ${checked[i]}</span></div>`)
       + (hosts.length ? `<div class="row">${esc(hosts.slice(0, 6).join(', '))}${hosts.length > 6 ? '…' : ''}</div>` : '');
   });
   barChart($('#chart-reports'), 'Жалоб от пользователей', reports, css.getPropertyValue('--series-reports').trim(), (i, v) => {
@@ -305,7 +306,7 @@ function loginBadges(host) {
     badges[1] ? [el('span', { class: 'login-plus', 'aria-hidden': 'true' }, '+'), badges[1]] : '');
 }
 
-function hostDetails(host) {
+function hostDetails(host, showHistory = true) {
   const incidents = data.incidents.filter((i) => i.host === host.host).slice(0, 5);
   const versions = data.versions.filter((v) => v.host === host.host).slice(0, 5);
   const lastCheck = host.checked_at
@@ -339,12 +340,12 @@ function hostDetails(host) {
       el('dt', {}, 'Успешных проверок'), el('dd', {}, `${pct(host.uptime)} за выбранный период`),
       host.reports_24h ? [el('dt', {}, 'Жалобы'), el('dd', {}, `${host.reports_24h} за сутки`)] : '',
     ),
-    incidents.length ? [el('h3', {}, 'Сбои за период'), el('ul', {}, incidents.map((i) => el('li', {},
+    showHistory && incidents.length ? [el('h3', {}, 'Сбои за период'), el('ul', {}, incidents.map((i) => el('li', {},
       `${when(i.start)} — ${i.ongoing ? 'продолжается' : `~${duration(i.end - i.start)}`}`,
       i.error ? `, ${errorText(i.error)}` : '')))] : '',
-    versions.length > 1 || versions[0]?.previous ? [el('h3', {}, 'Обновления'), el('ul', {}, versions.map((v) => el('li', {},
+    showHistory && (versions.length > 1 || versions[0]?.previous) ? [el('h3', {}, 'Обновления'), el('ul', {}, versions.map((v) => el('li', {},
       `${when(v.changed_at)}: `, el('code', {}, v.version), v.previous ? el('span', { class: 'muted' }, ` (была ${v.previous})`) : '')))] : '',
-    el('button', { class: 'small', type: 'button', onclick: () => openReport(host.host) }, 'Сообщить о сбое'),
+    showHistory ? el('button', { class: 'small', type: 'button', onclick: () => openReport(host.host) }, 'Сообщить о сбое') : '',
   );
 }
 
@@ -355,8 +356,7 @@ function mobileText(host) {
   return `${host.mobile ? 'отвечает' : 'не отвечает'}${host.mobile_uptime != null ? ` · ${pct(host.mobile_uptime)} за период` : ''}`;
 }
 
-function hostRow(host) {
-  const state = availability(host, serverNow());
+function availabilityStrip(host) {
   const blocked = host.state === 'blocked';
   const strip = el('div', { class: `strip${blocked ? ' blocked' : host.bars.length > 60 ? ' dense' : ''}`, role: 'img',
     'aria-label': blocked ? `${name(host)}: пока нет истории проверок` : `Доступность ${name(host)}: ${pct(host.uptime)}` });
@@ -396,6 +396,13 @@ function hostRow(host) {
       });
     });
   }
+  return strip;
+}
+
+function hostRow(host) {
+  const state = availability(host, serverNow());
+  const blocked = host.state === 'blocked';
+  const strip = availabilityStrip(host);
   const isOpen = expanded.has(host.host);
   const sub = [];
   if (host.error === 'maintenance') sub.push('технические работы');
@@ -425,11 +432,32 @@ function hostRow(host) {
     ),
     host.login_method ? el('div', { class: 'host-login-methods' }, loginBadges(host)) : '',
     el('a', { class: 'region-url', href: host.url, target: '_blank', rel: 'noopener' }, host.url.replace(/^https?:\/\//, '')),
+    regionLinks.has(host.host) ? el('a', { class: 'region-page-link', href: regionLinks.get(host.host) }, 'Статус региона →') : '',
     isOpen ? hostDetails(host) : '',
   );
 }
 
+function renderRegion() {
+  const host = data.hosts[0];
+  if (!host) return;
+  $('#region-uptime').textContent = pct(host.uptime_24h);
+  $('#region-reports').textContent = host.reports_24h;
+  $('#region-latency').textContent = host.avg_latency_ms == null ? '—' : `${(host.avg_latency_ms / 1000).toFixed(1)} с`;
+  const start = data.range === '24h' ? '24 ч назад' : data.range === '7d' ? '7 дней назад' : '30 дней назад';
+  $('#hosts').replaceChildren(el('div', { class: 'region-availability' }, availabilityStrip(host),
+    el('div', { class: 'axis-row' }, el('span', {}, start), el('span', {}, 'Сейчас'))), hostDetails(host, false));
+  document.querySelectorAll('[data-report-kind]').forEach((button) => {
+    button.querySelector('strong').textContent = host.reports_by_kind_24h?.[button.dataset.reportKind] || 0;
+  });
+  const reports = host.recent_reports_24h || [];
+  $('#region-signals').replaceChildren(...(reports.length ? reports.map((report) => el('div', { class: 'item' },
+    el('i', { class: 'dot accent', 'aria-hidden': 'true' }),
+    el('div', {}, data.kinds[report.kind] || 'Другое', el('div', { class: 'when' }, ago(report.created_at))))) :
+    [el('div', { class: 'empty' }, 'За последние сутки жалоб пока нет')]));
+}
+
 function renderHosts() {
+  if (regionHost) { renderRegion(); return; }
   // Недоступные с наших серверов — в самом конце: о самом регионе они ничего не говорят.
   const order = { down: 0, issues: 1, up: 2, unknown: 3, blocked: 4 };
   const hosts = data.hosts.filter(matches)
@@ -511,7 +539,19 @@ function renderBanner() {
   } else {
     sub = `${checked.length} ${plural(checked.length, 'регион доступен', 'региона доступны', 'регионов доступны')}`;
   }
-  banner.className = `banner ${cls}`;
+  if (regionHost) {
+    const host = data.hosts[0];
+    if (host) {
+      const current = availability(host, serverNow());
+      cls = current.tone;
+      title = current.label;
+      icon = cls === 'good' ? '✓' : ['critical', 'warning'].includes(cls) ? '!' : '…';
+      const checkedAt = host.latest_check?.checked_at ?? host.checked_at;
+      sub = checkedAt ? `Последняя проверка: ${ago(checkedAt)}` : 'Ожидаем результаты проверки';
+      if (current.state === 'down' && host.down_since) sub += ` · Сбой длится ${duration(serverNow() - host.down_since)}`;
+    }
+  }
+  banner.className = `banner${regionHost ? ' region-banner' : ''} ${cls}`;
   banner.querySelector('.banner-icon').textContent = icon;
   $('#banner-title').textContent = title;
   $('#banner-sub').textContent = sub;
@@ -584,7 +624,7 @@ document.querySelectorAll('#range button').forEach((button) => {
   });
 });
 
-$('#search').addEventListener('input', (event) => {
+$('#search')?.addEventListener('input', (event) => {
   query = event.target.value.trim().toLowerCase();
   if (data) { renderHosts(); renderLists(); }
 });
@@ -601,16 +641,16 @@ window.addEventListener('scroll', hideTip, { passive: true });
 const dialog = $('#report-dialog');
 const form = $('#report-form');
 
-function openReport(host) {
+function openReport(host, kind) {
   if (!data) return;
   const select = $('#report-host');
   const hosts = [...data.hosts].sort((a, b) => name(a).localeCompare(name(b), 'ru'));
   select.replaceChildren(el('option', { value: '' }, 'Выберите регион'),
     ...hosts.map((h) => el('option', { value: h.host }, name(h))));
-  select.value = host || '';
+  select.value = host || regionHost || '';
   const kinds = $('#report-kinds');
   kinds.replaceChildren(...Object.entries(data.kinds).map(([value, label], i) =>
-    el('label', {}, el('input', { type: 'radio', name: 'kind', value, checked: i === 0 }), label)));
+    el('label', {}, el('input', { type: 'radio', name: 'kind', value, checked: kind ? value === kind : i === 0 }), label)));
   form.comment.value = '';
   form.website.value = '';
   const error = $('#report-error');
@@ -619,7 +659,8 @@ function openReport(host) {
   dialog.showModal();
 }
 
-document.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', () => openReport('')));
+document.querySelectorAll('[data-report]').forEach((b) => b.addEventListener('click', () => openReport(regionHost)));
+document.querySelectorAll('[data-report-kind]').forEach((b) => b.addEventListener('click', () => openReport(regionHost, b.dataset.reportKind)));
 dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
 
 form.addEventListener('submit', async (event) => {

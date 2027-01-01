@@ -273,3 +273,42 @@ button.login-badge:hover { background: color-mix(in srgb, currentColor 18%, var(
 .snapshot-row a { font-weight: 600; }
 .region-directory ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 16px; padding-left: 20px; }
 .about h3 { margin: 18px 0 6px; font-size: 15px; }
+
+/* Самостоятельная региональная страница мониторинга. */
+.regional .page { max-width: 860px; }
+.region-back { margin-bottom: 14px; }
+.region-back a, .region-source { color: var(--accent); text-decoration: none; font-weight: 600; }
+.region-hero { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 24px; margin-bottom: 20px; }
+.region-heading h1 { font-size: clamp(26px, 5vw, 36px); letter-spacing: -.025em; margin: 4px 0 6px; }
+.region-heading p { margin: 0 0 8px; }
+.region-eyebrow { font-size: 13px; font-weight: 600; }
+.region-source { font-size: 14px; overflow-wrap: anywhere; }
+.region-banner { margin: 22px 0 16px; padding: 16px; background: var(--bg); }
+.region-banner strong { font-size: 22px; }
+.region-banner .banner-icon { width: 42px; height: 42px; }
+.region-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 20px; }
+.region-metrics > div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.region-metrics span { font-size: 12px; }
+.region-metrics strong { font-size: clamp(20px, 4vw, 28px); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.region-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.region-actions .primary { padding: 11px 20px; }
+.region-secondary { font-size: 13px; color: var(--accent); }
+.regional .card { padding: 20px; }
+.region-availability { display: grid; gap: 9px; margin-bottom: 12px; }
+.region-availability .strip { height: 28px; }
+.region-availability .axis-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.regional .host-details { margin: 10px 0 0; padding: 14px; }
+.region-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 14px 0 20px; }
+.region-kinds button { text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; }
+.region-kinds strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.region-feedback h3 { font-size: 15px; margin: 0 0 10px; }
+.region-page-link { display: inline-block; font-size: 12px; margin: 0 20px 10px; color: var(--accent); }
+.region-directory a[aria-current="page"] { font-weight: 700; }
+@media (max-width: 520px) {
+  .region-hero, .regional .card { padding: 16px; border-radius: 14px; }
+  .region-metrics { gap: 7px; }
+  .region-metrics > div { padding: 9px; }
+  .region-metrics span { font-size: 11px; }
+  .region-actions .primary { width: 100%; }
+  .region-kinds { grid-template-columns: 1fr; }
+}
