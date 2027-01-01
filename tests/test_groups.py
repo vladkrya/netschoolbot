@@ -57,7 +57,7 @@ async def test_outage_and_update_reach_only_matching_groups(db):
     assert sent == []  # одна неудача — ещё не простой
     await rounds(service, now, 1)
     assert [chat for chat, _ in sent] == [CHAT]
-    assert "🔴 <b>Челябинская область</b> не отвечает — timeout" in sent[0][1]
+    assert "🔴 <b>Томская область</b> не отвечает — timeout" in sent[0][1]
     assert "https://ns.example/status" in sent[0][1]
     await rounds(service, now, 2)
     assert len(sent) == 1  # о том же простое повторно не пишем
@@ -67,7 +67,7 @@ async def test_outage_and_update_reach_only_matching_groups(db):
     await rounds(service, now, 10)
     texts = "\n".join(text for _, text in sent)
     assert [chat for chat, _ in sent] == [CHAT, CHAT]
-    assert "🆕 <b>Челябинская область</b>: 5.40 → 5.41" in texts
+    assert "🆕 <b>Томская область</b>: 5.40 → 5.41" in texts
     assert f"снова работает (не отвечал ~{4 * PROBE_EVERY_S // 60} мин)" in texts
 
     # Мордовия обновилась — уходит и в группу с одной Мордовией.

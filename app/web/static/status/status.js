@@ -269,9 +269,15 @@ const BLOCKED_TEXT = 'Сервер не отвечает на запросы с 
 const ROUTE_OUTAGE_HOSTS = new Set([
   'sgo.volganet.ru', 'netschool.eduportal44.ru', 'sgo.prim-edu.ru', 'deti.obr03.ru',
   'giseo.rkomi.ru', 'sgo.mari-el.gov.ru', 'sgo.e-yakutia.ru', 'e-school.ryazan.gov.ru',
-  'asurso.ru', 'netcity.admsakhalin.ru', 'sgo.tomedu.ru', 'sgo.edu-74.ru', 'sgo.yanao.ru',
+  'asurso.ru', 'netcity.admsakhalin.ru', 'sgo.tomedu.ru',
 ]);
 const routeOutage = (host) => ROUTE_OUTAGE_HOSTS.has(host.host) && availability(host, serverNow()).state === 'down';
+
+const observedVersions = (host) => host.observed_versions?.length ? host.observed_versions : (host.version ? [host.version] : []);
+const loginMethodText = (host) => ({
+  password: 'Логин и пароль', esia: 'Госуслуги', both: 'Госуслуги и логин и пароль',
+  none: 'Нет доступных способов входа',
+}[host.login_method] || 'Нет данных');
 
 function hostDetails(host) {
   const incidents = data.incidents.filter((i) => i.host === host.host).slice(0, 5);
@@ -296,7 +302,10 @@ function hostDetails(host) {
     host.latest_check?.mobile_error ? el('p', { class: 'notice' }, `Мобильное API: ${errorText(host.latest_check.mobile_error)}.`) : '',
     el('dl', { class: 'facts' },
       el('dt', {}, 'Адрес'), el('dd', {}, el('a', { href: host.url, target: '_blank', rel: 'noopener' }, host.url)),
-      el('dt', {}, 'Версия'), el('dd', {}, host.version ? [el('code', {}, host.version), host.version_changed_at ? ` · с ${when(host.version_changed_at)}` : ''] : 'неизвестна'),
+      el('dt', {}, observedVersions(host).length > 1 ? 'Версии' : 'Версия'),
+      el('dd', {}, observedVersions(host).length ? [el('code', {}, observedVersions(host).join(', ')),
+        observedVersions(host).length === 1 && observedVersions(host)[0] === host.version && host.version_changed_at ? ` · с ${when(host.version_changed_at)}` : ''] : 'неизвестна'),
+      el('dt', {}, 'Способы входа'), el('dd', {}, loginMethodText(host)),
       el('dt', {}, 'Мобильное API'), el('dd', {}, mobileText(host)),
       el('dt', {}, 'Отклик'), el('dd', {}, host.avg_latency_ms == null ? '—' : `${(host.avg_latency_ms / 1000).toFixed(1)} с в среднем за сутки`),
       el('dt', {}, 'Проверка'), el('dd', {}, lastCheck),
@@ -365,7 +374,7 @@ function hostRow(host) {
   const sub = [];
   if (host.error === 'maintenance') sub.push('технические работы');
   else if (state.state === 'down' && host.down_since) sub.push(`текущий сбой ~${duration(serverNow() - host.down_since)}`);
-  else if (host.version) sub.push(host.version);
+  else if (observedVersions(host).length) sub.push(observedVersions(host).join(', '));
   if (host.app_disabled) sub.push('отключён в приложении');
   const toggle = () => {
     if (expanded.has(host.host)) expanded.delete(host.host); else expanded.add(host.host);
@@ -375,7 +384,8 @@ function hostRow(host) {
     el('button', { class: 'host-row', type: 'button', 'aria-expanded': String(isOpen), onclick: toggle },
       el('span', { class: 'host-name' },
         el('span', { class: 'region' }, el('i', { class: `dot ${state.tone}`, 'aria-hidden': 'true' }), name(host)),
-        el('span', { class: 'addr' }, sub.join(' · '))),
+        el('span', { class: 'addr' }, sub.join(' · ')),
+        host.login_method ? el('span', { class: 'addr', title: loginMethodText(host) }, loginMethodText(host)) : ''),
       el('span', { class: 'state-label' }, state.label),
       strip,
       el('span', { class: 'nums' },
@@ -464,10 +474,7 @@ function renderBanner() {
   if (down.length) {
     cls = 'critical'; icon = '!';
     title = `${down.length} ${plural(down.length, 'сервер недоступен', 'сервера недоступны', 'серверов недоступны')}`;
-    const routed = down.filter(routeOutage);
-    sub = routed.length
-      ? `У СГОшки проблема с маршрутом проверки: статус ${routed.length === down.length ? 'этих регионов' : 'части регионов'} может быть неточным. Откройте регион — там есть пояснение.`
-      : down.map(name).join(', ');
+    sub = down.map(name).join(', ');
   } else if (issues.length) {
     cls = 'warning'; icon = '!';
     title = `${issues.length} ${plural(issues.length, 'регион с проблемами', 'региона с проблемами', 'регионов с проблемами')}`;

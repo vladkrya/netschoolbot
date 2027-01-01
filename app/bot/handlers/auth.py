@@ -129,12 +129,13 @@ def _cancel_keyboard() -> InlineKeyboardMarkup:
 async def start_login(message: Message, state: FSMContext) -> None:
     await state.clear()
     try:
-        from netschoolpy import list_regions
+        from ...netschool.regions import supported_regions
+
+        regions = sorted(supported_regions())
     except ImportError:
         await reply(message, "⚠️ Библиотека «Сетевого города» недоступна. Сообщите администратору.")
         return
 
-    regions = list_regions()
     await state.set_state(Login.region)
     await state.update_data(regions=regions)
 
@@ -236,9 +237,9 @@ async def choose_region(callback: CallbackQuery, state: FSMContext) -> None:
         await state.clear()
         return
 
-    from netschoolpy import REGIONS
+    from ...netschool.regions import supported_regions
 
-    url = REGIONS.get(region)
+    url = supported_regions().get(region)
     if not url:
         await reply(callback, "Для этого региона нет адреса. Введите его вручную: /login")
         await state.clear()

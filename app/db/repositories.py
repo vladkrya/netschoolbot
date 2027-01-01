@@ -2395,17 +2395,21 @@ class SgoStatusRepository:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    async def add_probes(self, rows: list[tuple[str, float, bool, int, str, bool | None]]) -> None:
+    async def add_probes(self, rows: list[tuple[str, float, bool, int, str, bool | None]], *,
+                         observations: dict[str, tuple[str, str]] | None = None) -> None:
+        observations = observations or {}
         await self._db.execute_many(
-            "INSERT INTO sgo_probes (host, at, ok, latency_ms, error, mobile) VALUES (?, ?, ?, ?, ?, ?)",
-            [(host, at, int(ok), latency, error, None if mobile is None else int(mobile))
+            "INSERT INTO sgo_probes (host, at, ok, latency_ms, error, mobile, version, login_method) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [(host, at, int(ok), latency, error, None if mobile is None else int(mobile),
+              *observations.get(host, ("", "")))
              for host, at, ok, latency, error, mobile in rows],
         )
 
     async def recent_probes(self, since: float) -> list[dict]:
         """Проверки с `since`, новые первыми — для текущего состояния."""
         rows = await self._db.fetch_all(
-            "SELECT host, at, ok, latency_ms, error, mobile FROM sgo_probes WHERE at >= ? ORDER BY at DESC",
+            "SELECT host, at, ok, latency_ms, error, mobile, version, login_method FROM sgo_probes WHERE at >= ? ORDER BY at DESC",
             (since,),
         )
         return [dict(row) for row in rows]

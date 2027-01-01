@@ -1198,18 +1198,18 @@ class WebLogin:
 
 @routes.get("/api/sgo/regions")
 async def sgo_regions(request: web.Request) -> web.Response:
-    from netschoolpy import REGIONS
+    from ..netschool.regions import supported_regions
 
-    return web.json_response({"ok": True, "data": {"items": sorted(REGIONS)}})
+    return web.json_response({"ok": True, "data": {"items": sorted(supported_regions())}})
 
 
 def _region_url(body_or_query: Any) -> str:
-    from netschoolpy import REGIONS
+    from ..netschool.regions import supported_regions
 
     region = str(body_or_query.get("region") or "")
     url = str(body_or_query.get("url") or "").strip().rstrip("/")
     if region:
-        return REGIONS.get(region, "")
+        return supported_regions().get(region, "")
     return url if url.startswith("https://") else ""
 
 

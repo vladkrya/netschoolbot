@@ -1183,6 +1183,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE users ADD COLUMN password_rejected INTEGER NOT NULL DEFAULT 0;
     """,
 
+    """
+    ALTER TABLE sgo_probes ADD COLUMN version TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sgo_probes ADD COLUMN login_method TEXT NOT NULL DEFAULT '';
+    """,
+
 ]
 
 

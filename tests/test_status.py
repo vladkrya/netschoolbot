@@ -13,14 +13,17 @@ from app.status.service import (
 from app.web.server import create_app
 from tests.test_bot_handlers import app as app_context  # noqa: F401 — фикстура
 
-DOWN = "sgo.edu-74.ru"  # Челябинская область — есть и в справочнике, и в каталоге
+DOWN = "sgo.tomedu.ru"  # Томская область — есть и в справочнике, и в каталоге
 MORDOVIA = "sgo.e-mordovia.ru"
 CATALOG = [
     {"name": "Респ. Мордовия", "url": f"https://{MORDOVIA}/api/mobile", "unavailable": False},
-    {"name": "Челябинская область", "url": f"https://{DOWN}/api/mobile", "unavailable": True,
+    {"name": "Томская область", "url": f"https://{DOWN}/api/mobile", "unavailable": True,
      "comment": "С 1 сентября  приложение\nзаменяется"},
     {"name": "Новый регион", "url": "https://sgo.new.ru/api/mobile"},
     {"name": "Demo school", "url": "https://nc-rel-mobile-m.ir-tech.ru/api/mobile"},
+    {"name": "ЯНАО", "url": "https://sgo.yanao.ru/api/mobile"},
+    {"name": "Челябинская область", "url": "https://sgo.edu-74.ru/api/mobile"},
+    {"name": "Краснодарский край", "url": "https://sgo.rso23.ru/api/mobile"},
 ]
 
 
@@ -36,6 +39,7 @@ def make_service(db, prober=None, notify=None, catalog=None, now=None):
 
 def test_targets_merge_catalog_and_regions():
     targets = {t.host: t for t in merge_targets(CATALOG)}
+    assert not {"sgo.yanao.ru", "sgo.edu-74.ru", "sgo.rso23.ru"} & targets.keys()
     assert "nc-rel-mobile-m.ir-tech.ru" not in targets  # служебные серверы ИРТех
     assert targets[MORDOVIA].region == "Республика Мордовия"  # полное имя из справочника
     assert targets[MORDOVIA].mobile_url == f"https://{MORDOVIA}/api/mobile"
@@ -214,7 +218,8 @@ async def test_http_prober_checks_web_and_mobile(monkeypatch):
         if request.url.path == "/webapi/logindata":
             if request.url.host == "maint.ru":
                 return httpx.Response(200, text="<html>Технические работы</html>")
-            return httpx.Response(200, json={"version": "5.58.7"})
+            return httpx.Response(200, json={"version": "5.58.7", "schoolLogin": True, "esiaLogin": True,
+                                             "esiaMainAuth": request.url.host == "bad.ru"})
         if request.url.path == "/api/mobile/users":
             return httpx.Response(401 if request.url.host == "ok.ru" else 502)
         return httpx.Response(404)
@@ -223,9 +228,9 @@ async def test_http_prober_checks_web_and_mobile(monkeypatch):
     monkeypatch.setattr(prober, "_client", lambda url, timeout: httpx.AsyncClient(
         transport=httpx.MockTransport(handler)))
     probe = await prober(Target("ok.ru", "https://ok.ru", "Регион", mobile_url="https://ok.ru/api/mobile"))
-    assert probe.ok and probe.version == "5.58.7" and probe.mobile is True
+    assert probe.ok and probe.version == "5.58.7" and probe.mobile is True and probe.login_method == "both"
     probe = await prober(Target("bad.ru", "https://bad.ru", "Регион", mobile_url="https://bad.ru/api/mobile"))
-    assert probe.ok and probe.mobile is False
+    assert probe.ok and probe.mobile is False and probe.login_method == "esia"
     probe = await prober(Target("maint.ru", "https://maint.ru", "Регион"))
     assert not probe.ok and probe.error == "maintenance" and probe.mobile is None
 
@@ -244,7 +249,7 @@ async def test_reports_are_limited_and_alert_admin(db):
     for index in range(2, REPORT_ALERT_COUNT + 1):
         assert sent == []
         assert await service.report(DOWN, "login", "<b>пусто</b>", f"2.2.2.{index}") is None
-    assert len(sent) == 1 and DOWN in sent[0] and "Челябинская" in sent[0]
+    assert len(sent) == 1 and DOWN in sent[0] and "Томская" in sent[0]
     assert "&lt;b&gt;пусто&lt;/b&gt;" in sent[0]
     await service.report(DOWN, "down", "", "3.3.3.3")
     assert len(sent) == 1  # не чаще раза в час
@@ -421,7 +426,7 @@ async def test_app_alerts_when_server_is_back_and_on_update(db, users):
         now[0] += PROBE_EVERY_S
 
     info = await alerts.info(1, f"https://{DOWN}/")
-    assert info["state"] == "down" and info["region"] == "Челябинская область" and info["down_since"]
+    assert info["state"] == "down" and info["region"] == "Томская область" and info["down_since"]
     assert info["subscribed"] == {"up": False, "updates": False}
     info = await alerts.subscribe(1, f"https://{DOWN}/", "up", True)
     assert info["subscribed"]["up"]
@@ -435,7 +440,7 @@ async def test_app_alerts_when_server_is_back_and_on_update(db, users):
         now[0] += PROBE_EVERY_S
     await alerts.check()
     texts = [text for _, text, _ in sent]
-    assert any("снова работает" in t and "Челябинская" in t for t in texts)
+    assert any("снова работает" in t and "Томская" in t for t in texts)
     assert any("5.40 → 5.41" in t for t in texts)
     assert (await alerts.info(1, f"https://{DOWN}/"))["subscribed"] == {"up": False, "updates": True}
 
@@ -738,3 +743,28 @@ async def test_summary_is_prepared_with_checks_and_built_once(db):
     await asyncio.sleep(0)
     await asyncio.gather(*service._building.values())
     assert builds == ["7d", "24h", "7d"]
+
+
+async def test_observed_versions_and_login_method_survive_restart(db):
+    version = "5.63.3"
+
+    async def prober(target):
+        return Probe(True, 100, version=version, login_method="password")
+
+    service, now = make_service(db, prober)
+    await service.probe_all()
+    now[0] += PROBE_EVERY_S
+    version = "5.63.4"
+    await service.probe_all()
+    now[0] += PROBE_EVERY_S
+    restarted, _ = make_service(db, prober, now=now)
+    host = next(h for h in (await restarted.summary())["hosts"] if h["host"] == MORDOVIA)
+    assert host["observed_versions"] == ["5.63.3", "5.63.4"]
+    assert host["version"] == "5.63.3"
+    assert host["login_method"] == "password"
+    for _ in range(10):
+        await restarted.probe_all()
+        now[0] += PROBE_EVERY_S
+    host = next(h for h in (await restarted.summary())["hosts"] if h["host"] == MORDOVIA)
+    assert host["observed_versions"] == ["5.63.4"]
+    assert host["version"] == "5.63.4"

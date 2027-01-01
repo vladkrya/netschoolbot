@@ -34,6 +34,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from ..netschool.regions import EXCLUDED_HOSTS, supported_regions
+
 if TYPE_CHECKING:
     from ..db.repositories import SgoStatusRepository
     from .groups import GroupBroadcast
@@ -126,6 +128,7 @@ class Probe:
     # None — мобильное API не проверяли (региона нет в приложении).
     mobile: bool | None = None
     mobile_error: str = ""
+    login_method: str = ""
 
 
 Prober = Callable[[Target], Awaitable[Probe]]
@@ -139,16 +142,14 @@ def merge_targets(catalog: list[dict]) -> list[Target]:
     веб-версии, у Сахалина — с портом), мобильный адрес и пометки — из
     каталога. Волгограда в каталоге нет — он остаётся из справочника.
     """
-    from netschoolpy import REGIONS
-
     targets: dict[str, Target] = {}
-    for region, url in REGIONS.items():
+    for region, url in supported_regions().items():
         host = host_of(url)
         targets[host] = Target(host, url.rstrip("/"), region)
     for item in catalog:
         api = (item.get("url") or "").rstrip("/")
         host = host_of(api)
-        if not api or not host or host.endswith(SERVICE_HOSTS):
+        if not api or not host or host in EXCLUDED_HOSTS or host.endswith(SERVICE_HOSTS):
             continue
         known = targets.get(host)
         site = api.removesuffix("/api/mobile")
@@ -218,7 +219,8 @@ class HttpProber:
                 except ValueError:
                     payload = None
                 if isinstance(payload, dict) and payload.get("version"):
-                    web = Probe(True, ms, version=str(payload["version"]).strip()[:40])
+                    web = Probe(True, ms, version=str(payload["version"]).strip()[:40],
+                                login_method=_login_method(payload))
                 else:
                     web = Probe(False, ms, error="invalid_response")
         except asyncio.CancelledError:
@@ -411,7 +413,10 @@ class StatusService:
         await self._repo.add_probes([
             (target.host, at, result.ok, result.latency_ms, result.error, result.mobile)
             for target, result in zip(targets, results)
-        ])
+        ], observations={
+            target.host: (result.version, result.login_method)
+            for target, result in zip(targets, results) if result.ok
+        })
         self._latest_checks = {
             target.host: {"checked_at": at, "ok": result.ok,
                           "latency_ms": result.latency_ms, "error": result.error,
@@ -686,6 +691,8 @@ class StatusService:
         reports_total = [0] * count
         reports_day: dict[str, int] = {}
         for report in reports:
+            if report["host"] not in report_bars:
+                continue
             if report["created_at"] >= now - 86400:
                 reports_day[report["host"]] = reports_day.get(report["host"], 0) + 1
             index = int((report["created_at"] - since) // size)
@@ -708,6 +715,9 @@ class StatusService:
             last_ok = last_successes.get(target.host)
             mobile = next((p["mobile"] for p in probes if p["mobile"] is not None), None)
             version = versions.get(target.host)
+            observed = [p["version"] for p in probes if p["ok"] and p["version"]][:VERSION_CONFIRMATIONS]
+            observed_versions = sorted(set(observed))
+            login_method = next((p["login_method"] for p in probes if p["ok"] and p["login_method"]), "")
             hosts.append(_account_view({
                 "host": target.host,
                 "url": target.url,
@@ -721,6 +731,8 @@ class StatusService:
                 "down_since": ongoing.get(target.host),
                 "version": version["version"] if version else "",
                 "version_changed_at": version["changed_at"] if version else None,
+                "observed_versions": observed_versions or ([version["version"]] if version else []),
+                "login_method": login_method,
                 "mobile_url": target.mobile_url,
                 "latest_check": self._latest_checks.get(target.host),
                 "in_app": bool(target.mobile_url),
@@ -794,6 +806,22 @@ class StatusService:
             })
         incidents.sort(key=lambda i: i["start"], reverse=True)
         return incidents
+
+
+def _login_method(payload: dict) -> str:
+    if not any(key in payload for key in ("schoolLogin", "esiaLogin", "esiaMainAuth")):
+        return ""
+    from netschoolpy import LoginMethods
+
+    methods = LoginMethods.from_raw(payload)
+    password = methods.password and not methods.esia_main
+    if methods.esia and password:
+        return "both"
+    if methods.esia:
+        return "esia"
+    if password:
+        return "password"
+    return "none"
 
 
 def _account_view(host: dict, account: dict | None) -> dict:
