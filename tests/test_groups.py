@@ -64,7 +64,7 @@ async def test_outage_and_update_reach_only_matching_groups(db):
 
     state.update(down=False, version="5.41")
     sent.clear()
-    await rounds(service, now, 2)
+    await rounds(service, now, 10)
     texts = "\n".join(text for _, text in sent)
     assert [chat for chat, _ in sent] == [CHAT, CHAT]
     assert "🆕 <b>Челябинская область</b>: 5.40 → 5.41" in texts
@@ -78,7 +78,7 @@ async def test_outage_and_update_reach_only_matching_groups(db):
         return Probe(True, 100, version="2" if target.host == MORDOVIA else ("5.41" if target.host == DOWN else "1"))
 
     service._prober = mordovia_update
-    await rounds(service, now, 1)
+    await rounds(service, now, 10)
     assert {chat for chat, _ in sent} == {CHAT, OTHER}
 
 
@@ -220,3 +220,29 @@ async def test_admin_adds_and_configures_group(app_context):
     message = admin_message("/groups")
     await groups_list(message, app_context)
     assert "Учителя" in message.texts and "регионы: все" in message.texts
+
+
+async def test_flapping_versions_do_not_spam_groups(db):
+    version = "5.63.3"
+
+    async def prober(target):
+        return Probe(True, 100, version=version if target.host == DOWN else "1")
+
+    service, now, repo, sent = await setup(db, prober)
+    await repo.add(CHAT, "Все", now[0])
+    await rounds(service, now, 1)
+    for _ in range(12):
+        version = "5.63.4"
+        await rounds(service, now, 3)
+        version = "5.63.3"
+        await rounds(service, now, 3)
+    assert sent == []
+    version = "5.63.4"
+    await rounds(service, now, 10)
+    assert len(sent) == 1
+    version = "5.63.3"
+    await rounds(service, now, 10)
+    assert len(sent) == 1
+    now[0] += 3600
+    await rounds(service, now, 1)
+    assert len(sent) == 2

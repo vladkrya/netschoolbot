@@ -62,23 +62,25 @@ async def test_probes_build_states_incidents_and_versions(db):
         now[0] += PROBE_EVERY_S
         rounds[0] += 1
     version["v"] = "5.41"
-    await service.probe_all()
+    for _ in range(10):
+        await service.probe_all()
+        now[0] += PROBE_EVERY_S
 
     data = await service.summary("24h")
     hosts = {h["host"]: h for h in data["hosts"]}
     assert "sgo.new.ru" in hosts  # список — из каталога
     assert hosts[DOWN]["state"] == "down" and hosts[DOWN]["error"] == "timeout"
-    assert hosts[DOWN]["uptime"] == round(100 / 6, 2) and hosts[DOWN]["down_since"] == 1_000_000.0 + PROBE_EVERY_S
+    assert hosts[DOWN]["uptime"] == round(100 / 15, 2) and hosts[DOWN]["down_since"] == 1_000_000.0 + PROBE_EVERY_S
     assert hosts[DOWN]["app_disabled"] and hosts[DOWN]["notice"]
     assert hosts[DOWN]["mobile"] is False
     assert hosts[MORDOVIA]["state"] == "up" and hosts[MORDOVIA]["uptime"] == 100
     assert hosts[MORDOVIA]["mobile"] is True and hosts[MORDOVIA]["in_app"]
     assert hosts["sgo.volganet.ru"]["mobile"] is None and not hosts["sgo.volganet.ru"]["in_app"]
     assert hosts[MORDOVIA]["version"] == "5.41"
-    assert hosts[MORDOVIA]["bars"][-1] == 1 and hosts[DOWN]["bars"][-1] == round(1 / 6, 3)
+    assert hosts[MORDOVIA]["bars"][-1] == 1 and hosts[DOWN]["bars"][-1] == 0
     assert data["overview"]["down"][-1] == 1
     [incident] = data["incidents"]
-    assert incident["host"] == DOWN and incident["ongoing"] and incident["probes"] == 5
+    assert incident["host"] == DOWN and incident["ongoing"] and incident["probes"] == 14
     assert any(v["host"] == MORDOVIA and v["previous"] == "5.40" for v in data["versions"])
 
 
@@ -428,7 +430,9 @@ async def test_app_alerts_when_server_is_back_and_on_update(db, users):
     await alerts.check()
     assert sent == []  # всё ещё лежит
     up.update(v=True, version="5.41")
-    await service.probe_all()
+    for _ in range(10):
+        await service.probe_all()
+        now[0] += PROBE_EVERY_S
     await alerts.check()
     texts = [text for _, text, _ in sent]
     assert any("снова работает" in t and "Челябинская" in t for t in texts)

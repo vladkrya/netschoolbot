@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger("netschoolbot.status")
 
 PROBE_EVERY_S = 60
+VERSION_CONFIRMATIONS = 10
+VERSION_CHANGE_INTERVAL_S = 3600
 PROBE_TIMEOUT_S = 20
 MOBILE_TIMEOUT_S = 10
 # Каталог регионов мобильного приложения меняется редко.
@@ -316,6 +318,7 @@ class StatusService:
         self._alerted: dict[str, float] = {}
         self._live: dict[str, tuple[float, dict]] = {}
         self._latest_checks: dict[str, dict] = {}
+        self._version_candidates: dict[str, tuple[str, int]] = {}
         self._counted: dict[tuple[int, str], float] = {}
         self._listeners: set[asyncio.Queue] = set()
         self._revision = 0
@@ -416,13 +419,27 @@ class StatusService:
             for target, result in zip(targets, results)
         }
         changed: dict[str, tuple[str, str]] = {}
+        versions = await self._repo.versions()
         for target, result in zip(targets, results):
-            if result.version:
-                previous = await self._repo.save_version(target.host, result.version, at)
-                if previous and previous != result.version:
-                    changed[target.host] = (previous, result.version)
-                    logger.info("«Сетевой город» %s: версия %s → %s", target.host, previous, result.version,
-                                extra={"public": True})
+            host = target.host
+            current = versions.get(host)
+            if not result.ok or not result.version or (current and current["version"] == result.version):
+                self._version_candidates.pop(host, None)
+                continue
+            if current:
+                candidate, count = self._version_candidates.get(host, ("", 0))
+                count = count + 1 if candidate == result.version else 1
+                self._version_candidates[host] = (result.version, count)
+                if count < VERSION_CONFIRMATIONS:
+                    continue
+                if current["previous"] and at - current["changed_at"] < VERSION_CHANGE_INTERVAL_S:
+                    continue
+            previous = await self._repo.save_version(host, result.version, at)
+            self._version_candidates.pop(host, None)
+            if previous and previous != result.version:
+                changed[host] = (previous, result.version)
+                logger.info("«Сетевой город» %s: версия %s → %s", host, previous, result.version,
+                            extra={"public": True})
         # Сначала новая сводка, потом сигнал: по нему страницы получат её готовой.
         self._generation += 1
         await self._prepare()
