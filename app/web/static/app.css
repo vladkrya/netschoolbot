@@ -1767,7 +1767,10 @@ body::after {
   backdrop-filter: blur(14px);
   -webkit-mask-image: linear-gradient(to top, #000 45%, transparent);
   mask-image: linear-gradient(to top, #000 45%, transparent);
+  transition: opacity .25s ease;
 }
+/* Свёрнутая панель размывает только содержимое под своей круглой кнопкой. */
+body:has(> .bottom-nav.nav-compact)::after { opacity: 0; }
 /* На одну раскладку без отрисовки: WebKit заново ставит fixed-элементы по
    окну (repin.js). Не display: none — тот перезапускал бы их анимации. */
 html.repin body::after, html.repin .bottom-nav, html.repin .fab, html.repin .hw-fog { position: absolute !important; }
