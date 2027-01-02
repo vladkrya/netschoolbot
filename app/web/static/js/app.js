@@ -134,7 +134,7 @@ function switchTab(name) {
   });
   syncHeaderHeight();
   pageScroller().scrollTo(0, 0);
-  window.dispatchEvent(new Event('netschool:tab'));
+  window.dispatchEvent(new Event('netschool:tabchanged'));
   banner('');
   return TABS[name]();
 }
@@ -477,7 +477,7 @@ function initNav() {
   document.addEventListener('scroll', scrollNav, { capture: true, passive: true });
   mobile.addEventListener('change', resetCompact);
   window.addEventListener('netschool:nav', resetCompact);
-  window.addEventListener('netschool:tab', resetCompact);
+  window.addEventListener('netschool:tabchanged', resetCompact);
   window.addEventListener('netschool:screen', resetCompact);
 
   window.addEventListener('netschool:nav', () => {
