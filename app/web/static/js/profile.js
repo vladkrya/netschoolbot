@@ -37,15 +37,8 @@ import { openSearch } from './search.js';
 import { openChildren } from './children.js';
 import { openScheduleImage } from './schedimage.js';
 
-function applyNewPanel(profile) {
-  let enabled = false;
-  try { enabled = localStorage.getItem('ns-new-panel') === 'on'; } catch {}
-  document.documentElement.classList.toggle('new-panel', Boolean(profile?.admin && !profile.readonly && !demo && enabled));
-}
-
 export async function loadProfile(force = false) {
   if (state.profile && !force) {
-    applyNewPanel(state.profile);
     return state.profile;
   }
   const { data } = await api('/api/profile');
@@ -54,7 +47,6 @@ export async function loadProfile(force = false) {
     if (data.notifications) Object.assign(data.notifications, localSettings(path, body));
   }
   state.profile = data;
-  applyNewPanel(data);
   setViceCityAccess(data.vice_city);
   setHalloweenAccess(data.vice_city && data.halloween);
   window.dispatchEvent(new CustomEvent('netschool:profile', { detail: data }));
@@ -499,8 +491,6 @@ function render() {
     </section>
     <section class="drawer-section">
       <div class="drawer-heading">Оформление</div>
-      ${data.admin && !readonly && !demo ? `<label class="switch-row"><span>Новая панель<span class="muted small switch-note">Liquid Glass · только для владельца</span></span>
-        <input type="checkbox" switch class="switch" id="newPanel" ${document.documentElement.classList.contains('new-panel') ? 'checked' : ''}></label>` : ''}
       ${winterSettings(winter)}
       ${!winter && data.unity ? `<label class="switch-row unity-row"><span>День народного единства<span class="muted small switch-note">4 ноября · праздничная тема</span></span>
         <input type="checkbox" switch class="switch" id="unityOn" ${unity ? 'checked' : ''}></label>` : ''}
@@ -717,10 +707,6 @@ function checkReferences() {
 function bindDrawer() {
   const body = settingsRoot();
   const toolActions = new Map();
-  body.querySelector('#newPanel')?.addEventListener('change', (event) => {
-    try { localStorage.setItem('ns-new-panel', event.target.checked ? 'on' : 'off'); } catch {}
-    applyNewPanel(state.profile);
-  });
   const managedSelectors = {
     theme: '[name="theme"], [data-theme-set]', design: '#designMode', unity: '#unityOn',
     halloween: '#halloweenOn', motion: '#motionLevel', confetti: '#confettiShow',

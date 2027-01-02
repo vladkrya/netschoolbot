@@ -126,3 +126,19 @@ test('loading a new module does not delete older cached module graphs', async ()
   assert.equal((await h.context.cacheFirst({ url: origin + '/static/v' + newVersion + '/js/boot.js' }, event)).status, 200);
   assert.equal(deletes, 0);
 });
+
+test('status navigation shows the updating screen even with a cached status page', async () => {
+  const h = worker({ fetch: async () => new Response('unavailable', {
+    status: 503, headers: { 'X-Netschool-Down': '1' },
+  }), cache: { match: async () => new Response('cached status') } });
+  for (const path of ['/status', '/status/region/tula', '/mini/netschool/status']) {
+    const response = await h.context.networkFirst({ url: origin + path, mode: 'navigate' }, event);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('X-Netschool-Offline'), 'down');
+    const html = await response.text();
+    assert.match(html, /Обновляем приложение/);
+    assert.match(html, /data:image\/webp;base64,/);
+    assert.match(html, /update-logo-frame/);
+    assert.match(html, /logo-lift/);
+  }
+});

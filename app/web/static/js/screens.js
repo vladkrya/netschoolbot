@@ -190,13 +190,17 @@ export function pushScreen(title, subtitle = '') {
   }
   $('screens').appendChild(screen);
   stack.push(screen);
+  window.dispatchEvent(new Event('netschool:screen'));
   syncBackButton();
   return screen.querySelector('.screen-body');
 }
 
 export function popScreen() {
   const screen = stack.pop();
-  if (screen) leave(screen);
+  if (screen) {
+    leave(screen);
+    window.dispatchEvent(new Event('netschool:screen'));
+  }
   syncBackButton();
 }
 

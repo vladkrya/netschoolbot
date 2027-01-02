@@ -90,7 +90,12 @@ const appDown = (response) => response.headers.get('X-Netschool-Down') === '1'
   || (DOWN_STATUSES.includes(response.status) && !(response.headers.get('Content-Type') || '').includes('application/json'));
 
 const ICON_OFFLINE = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.3a10 10 0 0 1 13 0M9 15.8a5 5 0 0 1 6 0"/><path d="M12 19.5h.01"/><path d="m3 3 18 18"/></svg>';
-const ICON_UPDATING = '<svg class="spin" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>';
+const UPDATE_SCENE = `<div class="update-scene" aria-hidden="true">
+  <div class="update-glow"></div>
+  <div class="update-shadow"></div>
+  <div class="update-logo-frame"><img class="update-logo" width="92" height="92" alt="" src="data:image/webp;base64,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"></div>
+  <div class="update-dots"><i></i><i></i><i></i></div>
+</div>`;
 
 // Страница, когда сохранённой копии нет (её стёрли после неверных PIN или
 // дневник ещё не открывали): без сети — «Нет подключения», при перезапуске
@@ -107,12 +112,25 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--
 font:16px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}
 main{max-width:340px}.icon{width:56px;height:56px;margin:0 auto 16px;border-radius:18px;display:grid;place-items:center;
 color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
-.spin{animation:spin 1.6s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* Embedded logo: this scene works while the application server is unavailable. */
+.update-scene{position:relative;width:200px;height:152px;margin:0 auto 20px;isolation:isolate}
+.update-glow{position:absolute;inset:0 12px 12px;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent) 15%,transparent),transparent 68%);z-index:-1}
+.update-shadow{position:absolute;top:104px;left:62px;width:76px;height:13px;border-radius:50%;background:var(--accent);filter:blur(8px);opacity:.12;animation:logo-shadow 3s ease-in-out infinite}
+.update-logo-frame{position:absolute;top:16px;left:54px;width:92px;height:92px;border-radius:23px;overflow:hidden;animation:logo-lift 3s ease-in-out infinite}
+.update-logo{display:block;width:100%;height:100%}
+.update-logo-frame::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 26%,#d8ecff42 50%,transparent 74%);transform:translateX(-140%);opacity:0;animation:logo-shine 3s linear infinite}
+.update-dots{position:absolute;bottom:5px;left:0;right:0;display:flex;justify-content:center;gap:6px}
+.update-dots i{width:5px;height:5px;border-radius:50%;background:var(--accent);animation:dot-pulse 1.5s ease-in-out infinite}
+.update-dots i:nth-child(2){animation-delay:.2s}.update-dots i:nth-child(3){animation-delay:.4s}
+@keyframes logo-lift{0%,16%,84%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.025)}}
+@keyframes logo-shadow{0%,16%,84%,100%{opacity:.12;transform:scaleX(1)}50%{opacity:.06;transform:scaleX(.83)}}
+@keyframes logo-shine{0%,57%{transform:translateX(-140%);opacity:0}65%{opacity:1}90%{opacity:1}97%,100%{transform:translateX(140%);opacity:0}}
+@keyframes dot-pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.update-logo-frame,.update-logo-frame::after,.update-shadow,.update-dots i{animation:none}}
 h1{font-size:23px;font-weight:650;letter-spacing:-.4px;margin:0 0 8px}p{margin:0 0 22px;color:var(--muted)}
 button{border:0;border-radius:14px;padding:13px 26px;font:inherit;font-weight:600;color:#fff;background:var(--accent)}
 </style></head><body><main>
-<div class="icon">${icon}</div>
+${icon === UPDATE_SCENE ? icon : `<div class="icon">${icon}</div>`}
 <h1>${title}</h1>
 <p>${text}</p>
 <button type="button" onclick="location.reload()">${button}</button>
@@ -123,8 +141,8 @@ setInterval(()=>fetch(${JSON.stringify(new URL('./sw.js', self.registration.scop
 </script></body></html>`;
 const OFFLINE_PAGE = statusPage(ICON_OFFLINE, 'Нет подключения к интернету',
   'Сохранённых данных на этом устройстве нет. Чтобы открыть дневник, подключитесь к сети.', 'Повторить');
-const UPDATING_PAGE = statusPage(ICON_UPDATING, 'Обновляем приложение',
-  'Через минуту всё заработает. Страница откроется сама, как только сервер ответит.', 'Перезапустить');
+const UPDATING_PAGE = statusPage(UPDATE_SCENE, 'Обновляем приложение',
+  'Скоро всё заработает. Страница откроется автоматически, как только сервер ответит.', 'Перезапустить');
 const offlinePage = (down) => new Response(down ? UPDATING_PAGE : OFFLINE_PAGE, {
   status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Netschool-Offline': down ? 'down' : '1' },
 });
@@ -161,6 +179,7 @@ async function networkFirst(request, event) {
   const cache = await caches.open(CACHE).catch(() => null);
   const limit = new URL(request.url).searchParams.has('refresh') ? REFRESH_LIMIT_MS : NETWORK_LIMIT_MS;
   const navigate = request.mode === 'navigate';
+  const statusNavigation = navigate && /\/status(?:\/region\/[^/]+)?\/?$/.test(new URL(request.url).pathname);
   const network = limitedFetch(request, limit).then(async (response) => {
     // Приложение перезапускается — как без сети: сохранённое или «Обновляем».
     if (appDown(response)) throw Object.assign(new Error('Приложение перезапускается'), { response });
@@ -179,6 +198,8 @@ async function networkFirst(request, event) {
     return response;
   });
   const fromCache = async (error, preferCurrent = false) => {
+    // Публичный статус должен показывать перезапуск, даже если его HTML уже сохранён.
+    if (statusNavigation && error?.response) return offlinePage(true);
     const saved = cache && await (async () => {
       return await cache.match(cacheKey(request))
         || await legacyDiary(cache, request)
@@ -204,7 +225,7 @@ async function networkFirst(request, event) {
   // Перезапуск на новую версию (update.js) ждёт сеть: через 3 секунды
   // отдавалась старая копия страницы, а с ней и старая версия приложения.
   const params = new URL(request.url).searchParams;
-  const wait = params.has('refresh') || (navigate && params.has('update')) ? 0
+  const wait = statusNavigation || params.has('refresh') || (navigate && params.has('update')) ? 0
     : navigate ? PAGE_TIMEOUT_MS : API_TIMEOUT_MS;
   if (!wait) return network.catch((error) => { markOffline(); return fromCache(error); });
   if (seemsOffline() && wait) {

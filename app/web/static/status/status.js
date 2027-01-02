@@ -578,6 +578,12 @@ async function load() {
   const timeout = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetch(`${base}/status/data?range=${requestedRange}`, { cache: 'no-store', signal: controller.signal });
+    if (response.headers.get('X-Netschool-Down') === '1' ||
+        ([502, 503, 504, 520, 521, 522, 523, 524].includes(response.status) &&
+         !(response.headers.get('Content-Type') || '').includes('application/json'))) {
+      location.reload();
+      return;
+    }
     if (!response.ok) throw new Error(response.status);
     const result = await response.json();
     if (requestedRange !== range) { loadAgain = true; return; }

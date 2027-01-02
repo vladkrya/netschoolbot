@@ -134,6 +134,7 @@ function switchTab(name) {
   });
   syncHeaderHeight();
   pageScroller().scrollTo(0, 0);
+  window.dispatchEvent(new Event('netschool:tab'));
   banner('');
   return TABS[name]();
 }
@@ -360,12 +361,11 @@ function initNav() {
   let items = [...nav.querySelectorAll('.nav-item')];
   window.addEventListener('netschool:nav', () => { items = [...nav.querySelectorAll('.nav-item')]; });
   // Масштаб раздутой капли в покое; по ходу движения она вытягивается.
-  const BASE_SX = 1.22;
-  const BASE_SY = 1.18;
+  const BASE_SX = 1.38;
+  const BASE_SY = 1.54;
   let drag = null;
   let frame = 0;
   let lastRelease = -Infinity;
-  const liquid = () => document.documentElement.classList.contains('new-panel');
 
   const geometry = () => {
     // Отступ 4px внутри рамки — как у .nav-glider в app.css.
@@ -384,17 +384,13 @@ function initNav() {
     const target = drag.x - left - cell / 2;
     drag.v = (drag.v + (target - drag.pos) * 0.32) * 0.5;
     drag.pos += drag.v;
-    const baseX = liquid() ? 1.38 : BASE_SX;
-    const baseY = liquid() ? 1.54 : BASE_SY;
     const extra = Math.min(Math.abs(drag.v) * 0.012, 0.32);
-    drag.sx += (baseX + extra - drag.sx) * 0.35;
-    drag.sy += (baseY - extra * 0.4 - drag.sy) * 0.32;
-    const sy = liquid() ? drag.sy : BASE_SY - (drag.sx - BASE_SX) / 2;
-    const inset = liquid() ? 0 : Math.max(0, (cell * (drag.sx - 1)) / 2 - 4);
-    drag.pos = Math.max(inset, Math.min(inner - cell - inset, drag.pos));
+    drag.sx += (BASE_SX + extra - drag.sx) * 0.35;
+    drag.sy += (BASE_SY - extra * 0.4 - drag.sy) * 0.32;
+    drag.pos = Math.max(0, Math.min(inner - cell, drag.pos));
     nav.style.setProperty('--x', `${drag.pos.toFixed(2)}px`);
     nav.style.setProperty('--sx', drag.sx.toFixed(3));
-    nav.style.setProperty('--sy', sy.toFixed(3));
+    nav.style.setProperty('--sy', drag.sy.toFixed(3));
 
     // Щелчок — когда в новый пункт входит палец, а не капля: та вылетает из
     // прежней вкладки и пролетала бы мимо соседних, щёлкая на каждой.
@@ -421,10 +417,69 @@ function initNav() {
   // Капля появляется, только когда палец повели или задержали: на быстрый
   // тап страница не меняется, и Safari честно доставляет клик подписи-
   // переключателю (иначе iOS не щёлкает). Тап переключает обычный click.
-  const HOLD_MS = 180;
+  const HOLD_MS = 75;
   const MOVE_PX = 6;
   let pending = null;
   let holdTimer = 0;
+
+  const mobile = matchMedia('(max-width: 1023px)');
+  const setCompact = (compact) => {
+    nav.classList.toggle('nav-compact', compact);
+    items.forEach((item) => {
+      const active = item.classList.contains('active');
+      item.inert = compact && !active;
+      if (active && compact) {
+        item.setAttribute('aria-expanded', 'false');
+      } else {
+        item.removeAttribute('aria-expanded');
+      }
+    });
+  };
+  let scroller = topScreen() || pageScroller();
+  let previousTop = scroller?.scrollTop || 0;
+  let distance = 0;
+  const resetCompact = () => {
+    setCompact(false);
+    scroller = topScreen() || pageScroller();
+    previousTop = scroller?.scrollTop || 0;
+    distance = 0;
+  };
+  const scrollNav = (event) => {
+    if (!mobile.matches) return;
+    const current = topScreen() || pageScroller();
+    if (!current || (event.target !== current && !(event.target === document && current === document.scrollingElement))) return;
+    const top = Math.max(0, Math.min(current.scrollTop, current.scrollHeight - current.clientHeight));
+    if (scroller !== current) {
+      scroller = current;
+      previousTop = top;
+      distance = 0;
+      setCompact(false);
+      return;
+    }
+    const delta = top - previousTop;
+    previousTop = top;
+    if (top < 12 || nav.classList.contains('no-lens') || (!topScreen() && state.tab === 'assistant')) {
+      setCompact(false);
+      distance = 0;
+      return;
+    }
+    const keyboardFocus = nav.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+    if (drag || pending || keyboardFocus || !delta) return;
+    distance = Math.sign(delta) === Math.sign(distance) ? distance + delta : delta;
+    if (distance > 36 && !nav.classList.contains('nav-compact')) {
+      setCompact(true);
+      distance = 0;
+    } else if (distance < -24 && nav.classList.contains('nav-compact')) {
+      setCompact(false);
+      distance = 0;
+    }
+  };
+  document.addEventListener('scroll', scrollNav, { capture: true, passive: true });
+  mobile.addEventListener('change', resetCompact);
+  window.addEventListener('netschool:nav', resetCompact);
+  window.addEventListener('netschool:tab', resetCompact);
+  window.addEventListener('netschool:screen', resetCompact);
+
   window.addEventListener('netschool:nav', () => {
     clearTimeout(holdTimer);
     pending = null;
@@ -463,11 +518,11 @@ function initNav() {
   };
 
   nav.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || drag || pending || stillMotion()) return;
+    if (event.button !== 0 || drag || pending || stillMotion() || nav.classList.contains('nav-compact')) return;
     // На компьютере панель — колонка слева (wide.css): там капля не нужна.
     if (getComputedStyle(nav).flexDirection === 'column') return;
     pending = { id: event.pointerId, x: event.clientX, startX: event.clientX, mouse: event.pointerType === 'mouse' };
-    holdTimer = setTimeout(begin, liquid() ? 75 : HOLD_MS);
+    holdTimer = setTimeout(begin, HOLD_MS);
   });
 
   nav.addEventListener('pointermove', (event) => {
@@ -507,6 +562,11 @@ function initNav() {
   nav.addEventListener('click', (event) => {
     const item = event.target.closest('.nav-item');
     if (!item || performance.now() - lastRelease < 500) return;
+    if (nav.classList.contains('nav-compact')) {
+      resetCompact();
+      tap('light');
+      return;
+    }
     activate(item.dataset.tab, false);
   });
 }
